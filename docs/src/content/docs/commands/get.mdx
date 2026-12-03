@@ -13,7 +13,7 @@ envx get <project> <key>
 
 `get` resolves the merged environment for a project and prints the value of a single key. The key is matched case-insensitively, so `HOST` and `host` resolve to the same value.
 
-Secret references print masked as `secret://group/key` unless you pass `--reveal`, which decrypts and prints the plaintext.
+Secret references print masked (for example `secret://group/key`) unless you pass `--reveal`, which resolves and prints the plaintext from the [Secrets store](../../concepts/secrets-store/) or a [Secrets provider](../../concepts/secrets-providers/).
 
 ## Arguments
 

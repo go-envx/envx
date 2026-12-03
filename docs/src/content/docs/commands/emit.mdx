@@ -11,7 +11,7 @@ import ExampleBox from '#components/ExampleBox.astro';
 envx emit <project> --target <format>
 ```
 
-`emit` fully resolves and decrypts one project's environment and renders it to a delivery target. It reveals every value through the ordinary resolution path, so a value that cannot be resolved or decrypted aborts the command before any output is written. `emit` fails closed and never produces a partial result.
+`emit` fully resolves one project's environment and renders it to a delivery target. It reveals every value through the ordinary resolution path, including secrets from the [Secrets store](../../concepts/secrets-store/) and [Secrets providers](../../concepts/secrets-providers/), so a value that cannot be resolved or decrypted aborts the command before any output is written. `emit` fails closed and never produces a partial result.
 
 The target environment is chosen like any other setting: the `--env` flag, `ENVX_ENV`, an `env` setting in `envx.yaml`, or the first declared environment.
 
