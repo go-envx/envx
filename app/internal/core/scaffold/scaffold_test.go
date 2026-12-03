@@ -3,6 +3,7 @@ package scaffold_test
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"testing/fstest"
@@ -161,6 +162,40 @@ func TestCreateIgnoresLocalFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := "dist/\nenvx.local.*\n"; string(data) != want {
+		t.Errorf(".gitignore = %q, want %q", data, want)
+	}
+}
+
+// TestCreateSkipsRuleWhenLocalEnvIgnored verifies no rule is appended when Git
+// already ignores the default local env file.
+func TestCreateSkipsRuleWhenLocalEnvIgnored(t *testing.T) {
+	t.Parallel()
+
+	service := scaffold.Service{Templates: fstest.MapFS{
+		"demo/envx.yaml": {Data: []byte("root")},
+	}}
+	dir := t.TempDir()
+	cmd := exec.CommandContext(t.Context(), "git", "init", "--quiet")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	ignore := filepath.Join(dir, ".gitignore")
+	if err := os.WriteFile(ignore, []byte("*.env\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.Create(scaffold.CreateParams{
+		Template: "demo", TargetDir: dir, Force: true,
+	}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	data, err := filex.Read(ignore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "*.env\n"; string(data) != want {
 		t.Errorf(".gitignore = %q, want %q", data, want)
 	}
 }
