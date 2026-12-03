@@ -36,16 +36,23 @@ type Var struct {
 	File string
 }
 
+// loaded is the cached result of reading the process environment and local env
+// file.
+type loaded struct {
+	vars map[string]Var
+	file string
+}
+
 // Lookup serves host variables from the process environment and an optional
 // variables file. The process environment wins. It reads both once, on first use,
 // and is safe for concurrent use. A nil *Lookup is empty.
 type Lookup struct {
-	load func() (map[string]Var, error)
+	load func() (loaded, error)
 }
 
 // NewLookup returns a Lookup that defers all reads to its first use.
 func NewLookup(opts Options) *Lookup {
-	return &Lookup{load: sync.OnceValues(func() (map[string]Var, error) {
+	return &Lookup{load: sync.OnceValues(func() (loaded, error) {
 		return read(opts)
 	})}
 }
@@ -55,17 +62,30 @@ func From(environ []string) *Lookup {
 	return NewLookup(Options{Environ: func() []string { return environ }})
 }
 
+// File returns the effective local env file path after applying ENVX_LOCAL_ENV,
+// or an empty string when no file is configured.
+func (l *Lookup) File() (string, error) {
+	if l == nil {
+		return "", nil
+	}
+	res, err := l.load()
+	if err != nil {
+		return "", err
+	}
+	return res.file, nil
+}
+
 // Get returns the named variable and whether it is present. An empty value is
 // present.
 func (l *Lookup) Get(name string) (Var, bool, error) {
 	if l == nil {
 		return Var{}, false, nil
 	}
-	vars, err := l.load()
+	res, err := l.load()
 	if err != nil {
 		return Var{}, false, err
 	}
-	v, ok := vars[name]
+	v, ok := res.vars[name]
 	return v, ok, nil
 }
 
@@ -74,11 +94,11 @@ func (l *Lookup) All() (map[string]Var, error) {
 	if l == nil {
 		return map[string]Var{}, nil
 	}
-	vars, err := l.load()
+	res, err := l.load()
 	if err != nil {
 		return nil, err
 	}
-	return maps.Clone(vars), nil
+	return maps.Clone(res.vars), nil
 }
 
 // Values returns every variable's value by name.
@@ -95,7 +115,7 @@ func (l *Lookup) Values() (map[string]string, error) {
 }
 
 // read merges the file under the process environment.
-func read(opts Options) (map[string]Var, error) {
+func read(opts Options) (loaded, error) {
 	environ := os.Environ
 	if opts.Environ != nil {
 		environ = opts.Environ
@@ -111,14 +131,14 @@ func read(opts Options) (map[string]Var, error) {
 	if override := process[FileVar]; override != "" {
 		abs, err := filepath.Abs(override)
 		if err != nil {
-			return nil, fmt.Errorf("resolving %s: %w", FileVar, err)
+			return loaded{}, fmt.Errorf("resolving %s: %w", FileVar, err)
 		}
 		file = abs
 	}
 	if file != "" {
-		fileVars, err := readFile(file)
+		fileVars, err := ReadFile(file)
 		if err != nil {
-			return nil, err
+			return loaded{}, err
 		}
 		for name, value := range fileVars {
 			vars[name] = Var{Value: value, File: file}
@@ -127,11 +147,16 @@ func read(opts Options) (map[string]Var, error) {
 	for name, value := range process {
 		vars[name] = Var{Value: value}
 	}
-	return vars, nil
+	return loaded{vars: vars, file: file}, nil
 }
 
-// readFile parses a dotenv file; a missing file is empty.
-func readFile(path string) (map[string]string, error) {
+// Parse decodes dotenv content into a map of variable names to values.
+func Parse(content string) (map[string]string, error) {
+	return godotenv.Unmarshal(content)
+}
+
+// ReadFile parses a dotenv file; a missing file returns a nil map and no error.
+func ReadFile(path string) (map[string]string, error) {
 	//nolint:gosec // the path is the configured local env file
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -140,7 +165,7 @@ func readFile(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
-	values, err := godotenv.Unmarshal(string(data))
+	values, err := Parse(string(data))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

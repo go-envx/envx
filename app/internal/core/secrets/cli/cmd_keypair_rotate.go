@@ -17,9 +17,9 @@ const (
 		Replace GROUP's keypair and re-encrypt every value in the group under the new
 		public key. The current private key must be available so existing values can
 		be decrypted and re-encrypted. The new public key is written to secrets.yaml
-		and the new private key to the configured private-key file; when the current
-		key comes from a higher-priority environment source, rotation into the local
-		key file is refused. Private-key material is never printed.
+		and the new private key to the configured local env file; when the current
+		key comes from a higher-priority process environment variable, rotation into
+		the local env file is refused. Private-key material is never printed.
 	`
 	rotateExample = `
 		envx keypair rotate production

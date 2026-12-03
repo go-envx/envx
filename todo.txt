@@ -1,4 +1,3 @@
-keypair: have Retain write a "# <GROUP> public key: <key>" comment above each entry in envx.local.keys (the parser already skips # lines), optionally with a creation timestamp, so a human can match a private key to its public key. Alternative: show the fingerprint in `keypair inspect`.
 validate: consider optional lightweight value schema definition/validation in envx.yaml (e.g., required, enum, basic type/pattern)
 secrets: evaluate OS keychain support via zalando/go-keyring as an optional private-key lookup/storage backend
 run: consider optional --redact flag (default false) to redact secret-derived values from child stdout/stderr

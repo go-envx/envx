@@ -609,7 +609,6 @@ Examples on this page are collapsed by default to keep it scannable.
   # envx.yaml
   secrets:
     path: secrets.yaml
-    keysPath: envx.local.keys
     cipher: age
     providers:
       op:
@@ -621,12 +620,6 @@ Examples on this page are collapsed by default to keep it scannable.
   <SchemaMeta type="string" />
 
   The secrets store file, relative to the manifest. **Default Value:** `secrets.yaml`
-
-### `keysPath`
-
-  <SchemaMeta type="string" />
-
-  The private-key file, relative to the manifest. Keep it out of version control. **Default Value:** `envx.local.keys`, beside the store
 
 ### `cipher`
 
@@ -790,8 +783,9 @@ Examples on this page are collapsed by default to keep it scannable.
           db_password: encrypted-age:CySH...
       ```
 
-      ```ini title="envx.local.keys"
-      DEVELOPMENT=AGE-SECRET-KEY-1...
+      ```dotenv title="envx.local.env"
+      # created at 2026-12-03 21:03:31 with age-public-key:age1...
+      ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-1..."
       ```
     </Fragment>
     <Fragment slot="commands">

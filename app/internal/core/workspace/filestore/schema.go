@@ -15,8 +15,6 @@ import (
 const (
 	// defaultSecretsFilename is the store filename used when the manifest names none.
 	defaultSecretsFilename = "secrets.yaml"
-	// defaultKeysFilename is the private-key filename placed beside the store by default.
-	defaultKeysFilename = "envx.local.keys"
 	// defaultLocalEnvFilename is the machine-local variables file beside the manifest.
 	defaultLocalEnvFilename = "envx.local.env"
 	// defaultCipher is the algorithm used when the manifest names none.
@@ -111,24 +109,17 @@ func (s settingsYAML) toDomain() workspace.Settings {
 
 type secretsConfigYAML struct {
 	SecretsPath string        `yaml:"path"`
-	KeysPath    string        `yaml:"keysPath"`
 	Cipher      string        `yaml:"cipher"`
 	Providers   providersYAML `yaml:"providers"`
 }
 
-// toDomain resolves store and key paths against root; the key file defaults
-// beside the store.
+// toDomain resolves the store path against root.
 func (s secretsConfigYAML) toDomain(root string) workspace.SecretsConfig {
 	secretsPath := s.SecretsPath
 	if secretsPath == "" {
 		secretsPath = defaultSecretsFilename
 	}
 	secretsPath = filex.ResolvePath(root, secretsPath)
-
-	keysPath := filepath.Join(filepath.Dir(secretsPath), defaultKeysFilename)
-	if s.KeysPath != "" {
-		keysPath = filex.ResolvePath(root, s.KeysPath)
-	}
 
 	algorithm := s.Cipher
 	if algorithm == "" {
@@ -137,7 +128,6 @@ func (s secretsConfigYAML) toDomain(root string) workspace.SecretsConfig {
 
 	return workspace.SecretsConfig{
 		SecretsPath: secretsPath,
-		KeysPath:    keysPath,
 		Cipher:      algorithm,
 		Providers:   s.Providers.toDomain(),
 	}

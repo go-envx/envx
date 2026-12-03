@@ -15,7 +15,7 @@ const (
 	generateShort = "Generate a missing secret-group keypair"
 	generateLong  = `
 		Generate a keypair for GROUP and write its public key to secrets.yaml and
-		its private key to the configured private-key file. Existing groups are
+		its private key to the configured local env file. Existing groups are
 		rejected; use 'envx keypair rotate' to replace an existing keypair.
 	`
 	generateExample = `

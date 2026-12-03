@@ -16,6 +16,7 @@ import (
 	"github.com/go-envx/envx/app/internal/core/validate"
 	"github.com/go-envx/envx/app/internal/core/value"
 	"github.com/go-envx/envx/app/internal/core/workspace"
+	"github.com/go-envx/envx/app/internal/lib/hostenv"
 	"github.com/go-envx/envx/app/internal/testutil"
 )
 
@@ -131,6 +132,44 @@ func TestNewEnvServiceReadsHostOnce(t *testing.T) {
 	}
 }
 
+// TestRotateKeypairAppendsToLocalEnv verifies rotating a keypair appends a new
+// ENVX_PRIVATE_KEY_<GROUP> entry to envx.local.env and decrypts with it.
+func TestRotateKeypairAppendsToLocalEnv(t *testing.T) {
+	t.Parallel()
+
+	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
+	f, _ := countingFactory()
+	manager, err := f.NewSecretsService(workspaceDir)
+	if err != nil {
+		t.Fatalf("NewSecretsService: %v", err)
+	}
+	gen, err := manager.GenerateKeypair("app")
+	if err != nil {
+		t.Fatalf("GenerateKeypair: %v", err)
+	}
+	if _, err := manager.SetSecret("app", "token", func() (string, error) {
+		return "s3cr3t", nil
+	}); err != nil {
+		t.Fatalf("SetSecret: %v", err)
+	}
+	rot, err := manager.RotateKeypair("app")
+	if err != nil {
+		t.Fatalf("RotateKeypair: %v", err)
+	}
+	if rot.Keypair.PublicKey == gen.Keypair.PublicKey {
+		t.Error("RotateKeypair did not replace the public key")
+	}
+
+	service, err := f.NewEnvService(workspaceDir)
+	if err != nil {
+		t.Fatalf("NewEnvService: %v", err)
+	}
+	got, err := service.Get(env.GetParams{Project: "app", Key: "token", Reveal: true})
+	if err != nil || got.Value != "s3cr3t" {
+		t.Errorf("Get after rotate = %q, %v; want s3cr3t", got.Value, err)
+	}
+}
+
 // localEnvWorkspace returns a workspace whose only private key lives in a local
 // env file next to it, with a secret and a {{REGION}} reference to resolve.
 func localEnvWorkspace(t *testing.T) (dir, key string) {
@@ -148,14 +187,13 @@ func localEnvWorkspace(t *testing.T) (dir, key string) {
 	if _, err := manager.SetSecret("app", "token", plaintext); err != nil {
 		t.Fatalf("SetSecret: %v", err)
 	}
-	keysPath := filepath.Join(dir, "envx.local.keys")
-	//nolint:gosec // test-local path
-	data, err := os.ReadFile(keysPath)
+	localEnvPath := filepath.Join(dir, "envx.local.env")
+	vars, err := hostenv.ReadFile(localEnvPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, key, _ = strings.Cut(strings.TrimSpace(string(data)), "=")
-	if err := os.Remove(keysPath); err != nil {
+	key = vars["ENVX_PRIVATE_KEY_APP"]
+	if err := os.Remove(localEnvPath); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(dir, "env", "app.yaml"),

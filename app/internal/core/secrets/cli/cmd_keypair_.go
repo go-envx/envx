@@ -10,8 +10,8 @@ const (
 	keypairShort = "Manage a secret group's keypair"
 	keypairLong  = `
 		Generate, inspect, or rotate the asymmetric keypair for one secret group.
-		Managed public keys are stored in secrets.yaml; private keys are stored in the
-		configured git-ignored envx.local.keys file.
+		Managed public keys are stored in secrets.yaml; private keys are stored in
+		the configured git-ignored local env file (envx.local.env by default).
 	`
 )
 

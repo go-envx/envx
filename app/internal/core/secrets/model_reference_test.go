@@ -76,9 +76,10 @@ func TestNormalizeGroup(t *testing.T) {
 		wantErr bool
 	}{
 		{group: "API", want: "api"},
-		{group: "my-app_1", want: "my-app_1"},
+		{group: "my_app_1", want: "my_app_1"},
 		{group: "", wantErr: true},
 		{group: "  ", wantErr: true},
+		{group: "my-app", wantErr: true},
 		{group: "a b", wantErr: true},
 		{group: "a/b", wantErr: true},
 		{group: "a=b", wantErr: true},

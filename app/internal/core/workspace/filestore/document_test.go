@@ -72,7 +72,6 @@ func TestParseDocumentAppliesDefaults(t *testing.T) {
 
 	const manifestPath = "/work/envx.yaml"
 	root := filepath.Dir(manifestPath)
-	absKeys := filepath.Join(string(filepath.Separator), "etc", "envx.local.keys")
 	base := str.Dedent(`
 		environments: [dev]
 		projects:
@@ -88,11 +87,10 @@ func TestParseDocumentAppliesDefaults(t *testing.T) {
 			body: base,
 			secrets: workspace.SecretsConfig{
 				SecretsPath: filepath.Join(root, "secrets.yaml"),
-				KeysPath:    filepath.Join(root, "envx.local.keys"),
 				Cipher:      "age",
 			},
 		},
-		"keys default beside a custom store": {
+		"custom store and cipher": {
 			body: base + str.Dedent(`
 				secrets:
 				  path: private/secrets.yaml
@@ -100,28 +98,7 @@ func TestParseDocumentAppliesDefaults(t *testing.T) {
 			`),
 			secrets: workspace.SecretsConfig{
 				SecretsPath: filepath.Join(root, "private", "secrets.yaml"),
-				KeysPath:    filepath.Join(root, "private", "envx.local.keys"),
 				Cipher:      "nacl-box",
-			},
-		},
-		"relative keys resolve against the manifest": {
-			body: base + str.Dedent(`
-				secrets:
-				  path: private/secrets.yaml
-				  keysPath: keys/envx.local.keys
-			`),
-			secrets: workspace.SecretsConfig{
-				SecretsPath: filepath.Join(root, "private", "secrets.yaml"),
-				KeysPath:    filepath.Join(root, "keys", "envx.local.keys"),
-				Cipher:      "age",
-			},
-		},
-		"absolute keys stay rooted": {
-			body: base + "secrets:\n  keysPath: " + absKeys + "\n",
-			secrets: workspace.SecretsConfig{
-				SecretsPath: filepath.Join(root, "secrets.yaml"),
-				KeysPath:    absKeys,
-				Cipher:      "age",
 			},
 		},
 	}

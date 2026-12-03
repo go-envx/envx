@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/app/internal/lib/filex"
+	"github.com/go-envx/envx/app/internal/lib/hostenv"
 	"github.com/go-envx/envx/app/internal/testutil"
 )
 
@@ -184,7 +184,7 @@ func basicWorkspace(t *testing.T) string {
 
 // secretWorkspace creates a workspace whose app project references one
 // encrypted secret (app/api_key = s3cr3t). It returns the manifest path and the
-// ENVX_PRIVATE_KEY entry that decrypts it.
+// ENVX_PRIVATE_KEY_APP entry that decrypts it.
 func secretWorkspace(t *testing.T) (cfg, privateKeyEnv string) {
 	t.Helper()
 	work := t.TempDir()
@@ -200,11 +200,11 @@ func secretWorkspace(t *testing.T) (cfg, privateKeyEnv string) {
 
 	mustEnvx(t, nil, "keypair", "generate", "app", "--config", cfg)
 	mustEnvx(t, nil, "secrets", "set", "app", "api_key", "s3cr3t", "--config", cfg)
-	privateKey, err := filex.Read(filepath.Join(work, "envx.local.keys"))
+	vars, err := hostenv.ReadFile(filepath.Join(work, "envx.local.env"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return cfg, "ENVX_PRIVATE_KEY=" + string(privateKey)
+	return cfg, "ENVX_PRIVATE_KEY_APP=" + vars["ENVX_PRIVATE_KEY_APP"]
 }
 
 // writeFile writes body to path, creating parent directories.

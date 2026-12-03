@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode"
 )
 
 // scheme is the reference prefix reserved for the secrets store. Only values
@@ -70,13 +69,19 @@ func (r Reference) normalized() (Reference, error) {
 	return Reference{Group: group, Key: r.Key}, nil
 }
 
-// NormalizeGroup validates a group name and returns its canonical lowercase form.
+// NormalizeGroup validates a group name and returns its canonical lowercase
+// form. Group names may contain ASCII letters, digits, and underscores so
+// ENVX_PRIVATE_KEY_<GROUP> is always a valid environment variable name.
 func NormalizeGroup(group string) (string, error) {
-	if strings.TrimSpace(group) == "" {
+	if group == "" {
 		return "", errors.New("secret group is empty")
 	}
-	if strings.IndexFunc(group, unicode.IsSpace) >= 0 ||
-		strings.ContainsAny(group, "/=") || strings.HasPrefix(group, "#") {
+	for i := range len(group) {
+		c := group[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+			(c >= '0' && c <= '9') || c == '_' {
+			continue
+		}
 		return "", fmt.Errorf("invalid secret group %q", group)
 	}
 	return strings.ToLower(group), nil

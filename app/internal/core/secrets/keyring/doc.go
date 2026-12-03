@@ -1,4 +1,3 @@
-// Package keyring stores private keys in a local file and resolves them with
-// the application's lookup policy: group-specific environment key, shared
-// environment key, then local storage.
+// Package keyring stores private keys as ENVX_PRIVATE_KEY_<GROUP> entries in
+// the local env file and resolves them with process-environment precedence.
 package keyring

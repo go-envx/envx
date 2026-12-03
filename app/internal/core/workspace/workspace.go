@@ -54,10 +54,9 @@ type Settings struct {
 }
 
 // SecretsConfig configures the workspace-level secrets store. A loaded workspace
-// carries absolute paths and a non-empty Cipher.
+// carries an absolute SecretsPath and a non-empty Cipher.
 type SecretsConfig struct {
 	SecretsPath string
-	KeysPath    string
 	Cipher      string
 	// Providers declares the enabled external providers.
 	Providers ProvidersConfig

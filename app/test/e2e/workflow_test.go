@@ -59,7 +59,7 @@ func TestPackThenRun(t *testing.T) {
 // TestPackFiltersAndDecryptsSecrets is the end-to-end secret path: it packs a
 // workspace with one encrypted, referenced secret and confirms the bundle store
 // keeps only that secret (no public keys), fails closed without the private
-// key, and decrypts at runtime with ENVX_PRIVATE_KEY.
+// key, and decrypts at runtime with ENVX_PRIVATE_KEY_<GROUP>.
 func TestPackFiltersAndDecryptsSecrets(t *testing.T) {
 	t.Parallel()
 
@@ -89,7 +89,7 @@ func TestPackFiltersAndDecryptsSecrets(t *testing.T) {
 		t.Error("run from bundle succeeded without a private key")
 	}
 
-	// With ENVX_PRIVATE_KEY, the bundle decrypts at runtime.
+	// With ENVX_PRIVATE_KEY_APP, the bundle decrypts at runtime.
 	res := mustEnvx(t, []string{privateKey}, runArgs...)
 	if got := strings.TrimSpace(res.stdout); got != "s3cr3t" {
 		t.Errorf("decrypted API_KEY = %q, want s3cr3t", got)
@@ -196,11 +196,9 @@ func TestLocalEnvFile(t *testing.T) {
 			writeFile(t, filepath.Join(work, "env", "app.yaml"),
 				"API_KEY: secret://app/api_key\nURL: \"api.{{REGION}}\"\nDECLARED: ns\n")
 
-			keysPath := filepath.Join(work, "envx.local.keys")
-			_, key, _ := strings.Cut(strings.TrimSpace(
-				strings.TrimPrefix(privateKey, "ENVX_PRIVATE_KEY="),
-			), "=")
-			if err := os.Remove(keysPath); err != nil {
+			localEnvPath := filepath.Join(work, "envx.local.env")
+			key := strings.TrimPrefix(privateKey, "ENVX_PRIVATE_KEY_APP=")
+			if err := os.Remove(localEnvPath); err != nil {
 				t.Fatal(err)
 			}
 			env := tt.place(t, work, key)

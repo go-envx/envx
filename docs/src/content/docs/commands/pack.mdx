@@ -108,7 +108,7 @@ The examples below pack this workspace:
 Run the bundle by pointing `--config` at its manifest and supplying the private key:
 
 ```sh
-ENVX_PRIVATE_KEY="$KEY" envx run api --env production \
+ENVX_PRIVATE_KEY_PRODUCTION="$KEY" envx run api --env production \
   --config ./dist/envx.yaml -- node server.js
 ```
 
@@ -140,7 +140,7 @@ CMD ["envx", "run", "--", "node", "dist/server.js"]
 `pack` trims the bundle's manifest to the environments and projects it carries, so `envx run` needs neither `--env` nor a `project` name.
 
 :::danger[Keep the private key out of the image]
-Never copy or bake the private key into the image. Inject `ENVX_PRIVATE_KEY` at runtime instead, from your orchestrator or secret manager. See [Secrets store](../../concepts/secrets-store/#private-key-lookup).
+Never copy or bake the private key into the image. Inject `ENVX_PRIVATE_KEY_<GROUP>` at runtime instead, from your orchestrator or secret manager. See [Secrets store](../../concepts/secrets-store/#private-key-lookup).
 :::
 
 ## Flags

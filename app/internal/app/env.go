@@ -17,8 +17,8 @@ type valueResolverFactory struct {
 	hostEnv *hostenv.Lookup
 	// secretsReader reads the workspace secrets store.
 	secretsReader secrets.Reader
-	// keysPath locates the private keyring file.
-	keysPath string
+	// localEnvPath locates the machine-local env file holding private keys.
+	localEnvPath string
 	// cipher decrypts stored values.
 	cipher secrets.Decrypter
 	// providers declares the enabled external providers.
@@ -30,7 +30,7 @@ type valueResolverFactory struct {
 func (f valueResolverFactory) newValueResolver(
 	params env.ResolverParams,
 ) (env.ValueResolver, error) {
-	keys, err := keyring.New(f.keysPath, f.hostEnv)
+	keys, err := keyring.New(f.localEnvPath, f.hostEnv)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func envService(o workspaceOptions) (*env.Service, error) {
 	factory := valueResolverFactory{
 		hostEnv:       o.hostEnv,
 		secretsReader: store,
-		keysPath:      o.workspace.Secrets.KeysPath,
+		localEnvPath:  o.workspace.LocalEnvPath,
 		cipher:        cipher,
 		providers:     o.workspace.Secrets.Providers,
 	}

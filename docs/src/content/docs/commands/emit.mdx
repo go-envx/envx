@@ -81,9 +81,9 @@ The examples below emit from this `api` workspace, where `development/db_passwor
         db_password: encrypted-age:BxRG...
     ```
 
-    ```ini title="envx.local.keys"
-    DEVELOPMENT=AGE-SECRET-KEY-1...
-    PRODUCTION=AGE-SECRET-KEY-1...
+    ```dotenv title="envx.local.env"
+    ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-1..."
+    ENVX_PRIVATE_KEY_PRODUCTION="age-private-key:AGE-SECRET-KEY-1..."
     ```
   </Fragment>
   <Fragment slot="files">

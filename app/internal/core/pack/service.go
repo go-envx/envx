@@ -58,7 +58,7 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 		return nil, errors.New("secrets store is required")
 	}
 	protected := []string{ws.Path}
-	localPaths := []string{ws.Secrets.SecretsPath, ws.Secrets.KeysPath, ws.LocalEnvPath}
+	localPaths := []string{ws.Secrets.SecretsPath, ws.LocalEnvPath}
 	for _, path := range localPaths {
 		if path != "" {
 			protected = append(protected, path)

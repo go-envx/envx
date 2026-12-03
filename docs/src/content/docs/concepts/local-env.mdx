@@ -9,6 +9,10 @@ import ExampleBox from '#components/ExampleBox.astro';
 
 The `envx.local.env` file holds variables that are intended for local usage rather than a shared deployment target. The values are read by `envx` as host variables, so a value in the file behaves like an exported variable you do not have to export.
 
+:::danger[Never commit `envx.local.env`]
+`envx.local.env` should only be used to hold local keys and values. Anyone who obtains it can read the contents, and removing it from git history does not undo the exposure. Keep it in `.gitignore`, and if it is ever committed or shared, rotate any affected keys.
+:::
+
 ## Key concepts
 
 - **Dotenv format.** The file uses standard dotenv syntax and all values must be literal. Variable substitution and secret references are not supported. `$VAR` expands, so use single quotes for any literal value containing a `$`.
@@ -19,11 +23,8 @@ The `envx.local.env` file holds variables that are intended for local usage rath
 ```dotenv title="envx.local.env"
 BWS_ACCESS_TOKEN=0.abc...
 DEV_EMAIL=dev@example.com
+ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-1..."
 ```
-
-:::danger[Never commit `envx.local.env`]
-`envx.local.env` should only be used to hold local keys and values. Anyone who obtains it can read the contents, and removing it from git history does not undo the exposure. Keep it in `.gitignore`, and if it is ever committed or shared, rotate any affected keys.
-:::
 
 ## Location
 
@@ -55,8 +56,8 @@ The examples below use this `api` workspace:
 
     ```dotenv title="envx.local.env"
     DEV_EMAIL=dev@example.com
-    ENVX_PRIVATE_KEY_DEVELOPMENT=AGE-SECRET-KEY-1...
     BWS_ACCESS_TOKEN=0.abc...
+    ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-1..."
     ```
   </Fragment>
   <Fragment slot="files">
@@ -127,6 +128,9 @@ envx run api -- printenv API_TOKEN
 envx run api -- printenv BWS_ACCESS_TOKEN
 # (not set; printenv exits 1)
 
-envx emit api --target dotenv | grep BWS_ACCESS_TOKEN
+envx run api -- printenv ENVX_PRIVATE_KEY_DEVELOPMENT
+# (not set; printenv exits 1)
+
+envx emit api --target dotenv | grep -E 'BWS_ACCESS_TOKEN|ENVX_PRIVATE_KEY_DEVELOPMENT'
 # (no output; undeclared keys are excluded)
 ```

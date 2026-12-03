@@ -47,6 +47,9 @@ func TestNilLookupIsEmpty(t *testing.T) {
 	if err != nil || all == nil || len(all) != 0 {
 		t.Errorf("All = (%v, %v), want empty non-nil map", all, err)
 	}
+	if file, err := l.File(); file != "" || err != nil {
+		t.Errorf("File = (%q, %v), want empty", file, err)
+	}
 }
 
 func TestDefaultEnvironUsesProcess(t *testing.T) {

@@ -22,7 +22,7 @@ import (
 func TestPackWritesPerProjectDirectories(t *testing.T) {
 	t.Parallel()
 	f := newSampleFixture(t)
-	f.write(t, "envx.local.keys", "shared: PRIVATE\n")
+	f.write(t, "envx.local.env", "ENVX_PRIVATE_KEY_SHARED=\"PRIVATE\"\n")
 	out := filepath.Join(t.TempDir(), "dist")
 
 	result := f.pack(t, PackParams{Environments: []string{"production"}, OutDir: out})
@@ -326,13 +326,13 @@ func TestPackOmitsStore(t *testing.T) {
 func TestPackStandardizesManifest(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name     string
-		block    string
-		keepKeys bool
+		name       string
+		block      string
+		keepCipher bool
 	}{
 		{
 			"keeps other settings",
-			"secrets:\n  path: private/vault.yaml\n  keysPath: k\n",
+			"secrets:\n  path: private/vault.yaml\n  cipher: nacl-box\n",
 			true,
 		},
 		{"drops empty block", "secrets:\n  path: private/vault.yaml\n", false},
@@ -361,11 +361,11 @@ func TestPackStandardizesManifest(t *testing.T) {
 			if strings.Contains(manifest, "vault.yaml") {
 				t.Errorf("manifest kept the source secrets path:\n%s", manifest)
 			}
-			if got := strings.Contains(manifest, "keysPath:"); got != tt.keepKeys {
-				t.Errorf("keysPath kept = %t, want %t:\n%s", got, tt.keepKeys, manifest)
+			if got := strings.Contains(manifest, "cipher:"); got != tt.keepCipher {
+				t.Errorf("cipher kept = %t, want %t:\n%s", got, tt.keepCipher, manifest)
 			}
-			if got := strings.Contains(manifest, "secrets:"); got != tt.keepKeys {
-				t.Errorf("secrets block kept = %t, want %t:\n%s", got, tt.keepKeys, manifest)
+			if got := strings.Contains(manifest, "secrets:"); got != tt.keepCipher {
+				t.Errorf("secrets block kept = %t, want %t:\n%s", got, tt.keepCipher, manifest)
 			}
 		})
 	}
@@ -550,10 +550,6 @@ func TestPackRejectsOutputContainingSources(t *testing.T) {
 		{"store directory", func(t *testing.T, f *fixture) string {
 			f.useStore(t, "vault/secrets.yaml")
 			return filepath.Join(f.root, "vault")
-		}},
-		{"key directory", func(t *testing.T, f *fixture) string {
-			f.ws.Secrets.KeysPath = f.write(t, "keys/envx.local.keys", "shared: PRIVATE\n")
-			return filepath.Join(f.root, "keys")
 		}},
 		{"unselected project directory", func(t *testing.T, f *fixture) string {
 			f.project("other", "other/x")
