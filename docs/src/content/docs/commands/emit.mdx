@@ -5,6 +5,8 @@ sidebar:
   order: 8
 ---
 
+import ExampleBox from '#components/ExampleBox.astro';
+
 ```sh
 envx emit <project> --target <format>
 ```
@@ -25,14 +27,21 @@ The target environment is chosen like any other setting: the `--env` flag, `ENVX
 
 | Target | Output |
 | --- | --- |
+| `dotenv` | `KEY=value` lines. |
+| `json` | A flat JSON object. |
 | `k8s` | Canonical Kubernetes resources: a `ConfigMap` and/or `Secret`, with each value as its own data key. Consume them with `envFrom`. |
 | `k8s-bundle` | The same slice packed into a single data key holding one JSON blob, so the resource can be volume-mounted as one file. |
-| `json` | A flat JSON object. |
-| `dotenv` | `KEY=value` lines. |
 
-`--only` restricts the output to one slice: `secrets` for secret-derived values or `config` for the plain ones. Without it, everything is emitted, and `k8s` produces both a `Secret` and a `ConfigMap`.
+## Slices
 
-By default the Kubernetes targets name their resources `<project>-config` and `<project>-secrets`, and a merged bundle is `<project>-config-secrets`. An explicit `--name` is used verbatim instead. A `k8s-bundle` data key, which is also the mounted filename, defaults to `config.json` (`secrets.json` for a secrets-only bundle). `--key` overrides it, and its extension (`.json` or `.env`) picks the body format.
+`--only` restricts the output to one slice:
+
+| Slice | Includes |
+| --- | --- |
+| `secrets` | Secret-derived values. |
+| `config` | Plain values that do not derive from secrets. |
+
+Without `--only`, everything is emitted, and `k8s` produces both a `Secret` and a `ConfigMap`.
 
 ## Output
 
@@ -44,21 +53,203 @@ A file written with `--output` holds unencrypted values. Do not commit it, and k
 
 ## Examples
 
+The examples below emit from this `api` workspace, where `development/db_password` decrypts to `dev-pass` and `production/db_password` decrypts to `s3cr3t`:
+
+<ExampleBox>
+  <Fragment slot="manifest">
+    ```yaml
+    # envx.yaml
+    environments:
+      - development
+      - production
+
+    projects:
+      api:
+        includes:
+          - db
+    ```
+
+    ```yaml
+    # secrets.yaml
+    public-keys:
+      development: age1...
+      production: age1...
+    secrets:
+      development:
+        db_password: encrypted-age:AwQF...
+      production:
+        db_password: encrypted-age:BxRG...
+    ```
+
+    ```ini title="envx.local.keys"
+    DEVELOPMENT=AGE-SECRET-KEY-1...
+    PRODUCTION=AGE-SECRET-KEY-1...
+    ```
+  </Fragment>
+  <Fragment slot="files">
+    ```yaml
+    # db.yaml
+    db:
+      host: # set per environment
+      port: 5432
+      password: # set per environment
+    ```
+
+    ```yaml
+    # db.development.yaml
+    db:
+      host: localhost
+      password: secret://development/db_password
+    ```
+
+    ```yaml
+    # db.production.yaml
+    db:
+      host: prod.internal
+      password: secret://production/db_password
+    ```
+  </Fragment>
+</ExampleBox>
+
+### Dotenv
+
+Emit every key for the default `development` environment:
+
 ```sh
-# KEY=value lines on stdout.
-envx emit api-service --target dotenv
+envx emit api --target dotenv
+```
 
-# Only the secret-derived values, as JSON, for production.
-envx emit api-service --target json --only secrets --env production
+```dotenv title="Output"
+DB_HOST=localhost
+DB_PASSWORD=dev-pass
+DB_PORT=5432
+```
 
-# A ConfigMap and a Secret for production.
-envx emit api-service --target k8s --env production
+Emit only config values for `production`:
 
-# A single mountable config file, named explicitly.
-envx emit api-service --target k8s-bundle --only config --name web
+```sh
+envx emit api --target dotenv --only config --env production
+```
 
-# Write to a file with private permissions.
-envx emit api-service --target k8s --env production --output ./secret.yaml
+```dotenv title="Output"
+DB_HOST=prod.internal
+DB_PORT=5432
+```
+
+### JSON
+
+Emit every key for the default `development` environment:
+
+```sh
+envx emit api --target json
+```
+
+```json title="Output"
+{
+  "DB_HOST": "localhost",
+  "DB_PASSWORD": "dev-pass",
+  "DB_PORT": "5432"
+}
+```
+
+Emit only secret-derived values for `production`:
+
+```sh
+envx emit api --target json --only secrets --env production
+```
+
+```json title="Output"
+{
+  "DB_PASSWORD": "s3cr3t"
+}
+```
+
+### Kubernetes
+
+By default the Kubernetes targets name their resources `<project>-config` and `<project>-secrets`, and a merged bundle is `<project>-config-secrets`. An explicit `--name` is used verbatim instead. A `k8s-bundle` data key, which is also the mounted filename, defaults to `config.json` (`secrets.json` for a secrets-only bundle). `--key` overrides it, and its extension (`.json` or `.env`) picks the body format.
+
+Emit a `ConfigMap` and a `Secret` for `production`:
+
+```sh
+envx emit api --target k8s --env production
+```
+
+```yaml title="Output"
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+data:
+  DB_HOST: prod.internal
+  DB_PORT: "5432"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-secrets
+type: Opaque
+data:
+  DB_PASSWORD: czNjcjN0
+```
+
+Emit a single mountable config file with an explicit resource name:
+
+```sh
+envx emit api --target k8s-bundle --only config --name web --env production
+```
+
+```yaml title="Output"
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web
+data:
+  config.json: |
+    {
+      "DB_HOST": "prod.internal",
+      "DB_PORT": "5432"
+    }
+```
+
+Emit a dotenv-formatted bundle by overriding `--key`:
+
+```sh
+envx emit api --target k8s-bundle --only config --key app.env --env production
+```
+
+```yaml title="Output"
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+data:
+  app.env: |
+    DB_HOST=prod.internal
+    DB_PORT=5432
+```
+
+Write the rendered manifests to a file `./secret.yaml` with private permissions:
+
+```sh
+envx emit api --target k8s --env production --output ./secret.yaml
+```
+
+```yaml title="secret.yaml"
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+data:
+  DB_HOST: prod.internal
+  DB_PORT: "5432"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-secrets
+type: Opaque
+data:
+  DB_PASSWORD: czNjcjN0
 ```
 
 ## Flags
