@@ -5,20 +5,25 @@ sidebar:
   order: 4
 ---
 
-The local env file holds variables that describe one machine rather than a deployment target: a private key, a provider token, or a developer's override of a declared key. envx reads it wherever it reads host variables, so a value in the file behaves like an exported variable you do not have to export.
+import ExampleBox from '#components/ExampleBox.astro';
 
-## Format
+The `envx.local.env` file holds variables that are intended for local usage rather than a shared deployment target. The values are read by `envx` as host variables, so a value in the file behaves like an exported variable you do not have to export.
 
-The file is a dotenv file, whatever its name. `$VAR` expands, so use single quotes for a literal `$`.
+## Key concepts
 
-```sh
-# envx.local.env
-ENVX_PRIVATE_KEY_PROD='AGE-SECRET-KEY-1...'
+- **Dotenv format.** The file uses standard dotenv syntax and all values must be literal. Variable substitution and secret references are not supported. `$VAR` expands, so use single quotes for any literal value containing a `$`.
+- **Local development.** A single file applies to the local machine. A missing file is treated as empty. It is not recommended for CI jobs or production containers to have a `envx.local.env` file.
+- **Process precedence.** If a value is also defined in the process environment, the process environment takes precedence over the local env file.
+- **Fail fast on syntax errors.** A malformed file fails every command that reads host variables, and the error names the file.
+
+```dotenv title="envx.local.env"
 BWS_ACCESS_TOKEN=0.abc...
 DEV_EMAIL=dev@example.com
 ```
 
-Values are literal. A `{{VAR}}` reference or a `secret://` reference in the file is not substituted or resolved.
+:::danger[Never commit `envx.local.env`]
+`envx.local.env` should only be used to hold local keys and values. Anyone who obtains it can read the contents, and removing it from git history does not undo the exposure. Keep it in `.gitignore`, and if it is ever committed or shared, rotate any affected keys.
+:::
 
 ## Location
 
@@ -28,39 +33,100 @@ envx looks for the file in this order:
 2. The [`localEnvPath`](../../configuration/schema/#localenvpath) key in `envx.yaml`.
 3. `envx.local.env` beside `envx.yaml`.
 
-The file is not per environment. A missing file is empty, even when `ENVX_LOCAL_ENV` names it, because a teammate or a CI job may have no file.
+## Examples
 
-## Precedence
+Every command that reads host variables reads the file: `get`, `explain`, `diff`, `run`, `emit`, `validate`, `secrets`, and `keypair`. (`ENVX_*` settings, `ENVX_CONFIG`, and `ENVX_LOCAL_ENV` are read from the process environment only.)
 
-For each variable, the first source that defines it wins:
+The examples below use this `api` workspace:
 
-1. The process environment.
-2. The local env file.
-3. The namespace files.
+<ExampleBox>
+  <Fragment slot="manifest">
+    ```yaml
+    # envx.yaml
+    environments:
+      - development
+      - production
 
-With [`overload`](../../configuration/schema/#overload) enabled, the namespace files win over the local env file, and the process environment still wins over both.
+    projects:
+      api:
+        includes:
+          - app
+    ```
 
-## What the file feeds
+    ```dotenv title="envx.local.env"
+    DEV_EMAIL=dev@example.com
+    ENVX_PRIVATE_KEY_DEVELOPMENT=AGE-SECRET-KEY-1...
+    BWS_ACCESS_TOKEN=0.abc...
+    ```
+  </Fragment>
+  <Fragment slot="files">
+    ```yaml
+    # app.yaml
+    api_token: # set per environment
+    ```
 
-Every command that reads host variables reads the file: `get`, `explain`, `diff`, `run`, `emit`, `validate`, `secrets`, and `keypair`. The file supplies:
+    ```yaml
+    # app.development.yaml
+    dev_email: ""
+    api_token: bws://00000000-0000-0000-0000-000000000000
+    ```
 
-- Provider credentials, such as `BWS_ACCESS_TOKEN`, `PASSWORDSTATE_API_KEY`, `OP_SERVICE_ACCOUNT_TOKEN`, and the other `OP_*` and `BWS_*` variables.
-- The private keys `ENVX_PRIVATE_KEY_<GROUP>` and `ENVX_PRIVATE_KEY`.
-- Values for [`{{VAR}}` substitution](../variable-substitution/).
-- Overrides of declared keys, such as `DEV_EMAIL`.
+    ```yaml
+    # app.production.yaml
+    api_token: bws://11111111-1111-1111-1111-111111111111
+    ```
+  </Fragment>
+</ExampleBox>
 
-The `ENVX_*` settings, `ENVX_CONFIG`, and `ENVX_LOCAL_ENV` are read from the process environment only. The file may contain them, but nothing reads them from there.
+### Overrides and `explain`
 
-## Behaviour in `run` and `explain`
+Read a declared key overridden by `envx.local.env`:
 
-[`run`](../../commands/run/) passes a file value to the child only when a namespace declares the key, for example `debug: ""` in a base file, or when you export the variable. A variable that only the file defines, such as a provider token or a private key, never reaches the child.
+```sh
+envx get api DEV_EMAIL
+# dev@example.com
+```
 
-[`explain`](../../commands/explain/) shows the file as the source of a value it supplied: `envx.local.env` relative to the workspace, or an absolute path with `--absolute` or when the file lies outside the workspace. A process variable shows `(process)`.
+Inspect its source with [`explain`](../../commands/explain/). Source paths are relative to the workspace by default, or absolute with `--absolute` (and when the file lies outside the workspace):
 
-## Errors
+```sh
+envx explain api DEV_EMAIL
+# KEY        TYPE    VALUE            SOURCE          STATUS
+# DEV_EMAIL  config  dev@example.com  envx.local.env  OK
+```
 
-A malformed file fails every command that reads host variables, and the error names the file.
+When the same key is set in the process environment, the process environment wins and `explain` reports `(process)`:
 
-## Git ignore
+```sh
+DEV_EMAIL=hello@example.com envx explain api DEV_EMAIL
+# KEY        TYPE    VALUE              SOURCE     STATUS
+# DEV_EMAIL  config  hello@example.com  (process)  OK
+```
 
-The `envx.local.*` rule that [`create`](../../commands/create/) and the key file add to `.gitignore` covers the default file. Name a custom file `envx.local.<ext>` so the same rule covers it, or ignore it yourself. envx never writes the local env file and never bundles it with [`pack`](../../commands/pack/).
+### Passing values with `run` and `emit`
+
+[`run`](../../commands/run/) and [`emit`](../../commands/emit/) only include a value from `envx.local.env` when a namespace declares the key. Variables defined only in `envx.local.env`, such as provider tokens or private keys, never reach the child process or emitted output (though `run` still passes through variables exported in your shell).
+
+Declared keys receive their value from `envx.local.env`:
+
+```sh
+envx run api -- printenv DEV_EMAIL
+# dev@example.com
+
+envx emit api --target dotenv
+# API_TOKEN=tok_dev_123
+# DEV_EMAIL=dev@example.com
+```
+
+Undeclared variables from `envx.local.env` are available to `envx` while resolving variable substitution and secret references, but are excluded from both the child environment and emitted output:
+
+```sh
+envx run api -- printenv API_TOKEN
+# tok_dev_123
+
+envx run api -- printenv BWS_ACCESS_TOKEN
+# (not set; printenv exits 1)
+
+envx emit api --target dotenv | grep BWS_ACCESS_TOKEN
+# (no output; undeclared keys are excluded)
+```
