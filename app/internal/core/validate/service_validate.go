@@ -270,8 +270,7 @@ func (s *Service) record(r *run, found diagnostic.Finding) {
 	}
 	level, ok := s.levels[found.Code]
 	if !ok {
-		def, _ := diagnostic.Lookup(found.Code)
-		level = def.Level
+		level = defaultLevel(found.Code)
 	}
 	if level == severity.None {
 		return

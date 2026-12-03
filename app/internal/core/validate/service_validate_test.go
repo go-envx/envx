@@ -90,6 +90,11 @@ func TestValidateGradesBySeverity(t *testing.T) {
 			map[string]string{"propertyNotDeclaredInBase": "warn"},
 			false, 2, 2, true,
 		},
+		{
+			"opt-in unavailable private key",
+			map[string]string{"privateKeyIsUnavailable": "warn"},
+			false, 2, 1, true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -99,6 +104,11 @@ func TestValidateGradesBySeverity(t *testing.T) {
 			overlayOnly := failing("PASSWORD", diagnostic.SecretReferenceNotFound)
 			overlayOnly.DeclaredInBase = false
 			f.explainer.entries["api"] = []env.ExplainEntry{overlayOnly}
+			f.inspector.audit = secrets.Audit{
+				Keypairs: []secrets.KeypairMetadata{
+					{Group: "remote", PrivateKeyStatus: secrets.PrivateKeyNotAvailable},
+				},
+			}
 
 			report := f.validate(t, ValidateParams{Strict: tt.strict})
 
@@ -152,7 +162,6 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 		{diagnostic.SecretIsNotReferenced, "shared/escaped"},
 		{diagnostic.SecretIsNotReferenced, "shared/foreign"},
 		{diagnostic.SecretIsNotReferenced, "shared/leaked"},
-		{diagnostic.PrivateKeyIsUnavailable, "remote"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("findings = %v, want %v", got, want)
@@ -210,6 +219,11 @@ func TestValidateReportsStoreProblemsOnce(t *testing.T) {
 				}
 			}
 			f.inspector.audit = tt.audit
+			if tt.code == diagnostic.PrivateKeyIsUnavailable {
+				f.ws.ValidateSeverities = map[string]string{
+					"privateKeyIsUnavailable": "warn",
+				}
+			}
 
 			report := f.validate(t, ValidateParams{})
 
@@ -482,7 +496,10 @@ func TestValidateSortsFindings(t *testing.T) {
 			{Group: "shared", PrivateKeyStatus: secrets.PrivateKeyNotAvailable},
 		},
 	}
-	f.ws.ValidateSeverities = map[string]string{"secretIsNotReferenced": "off"}
+	f.ws.ValidateSeverities = map[string]string{
+		"secretIsNotReferenced":   "off",
+		"privateKeyIsUnavailable": "warn",
+	}
 
 	report := f.validate(t, ValidateParams{})
 

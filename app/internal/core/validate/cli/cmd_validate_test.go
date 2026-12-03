@@ -34,6 +34,8 @@ type fakeFactory struct {
 	err error
 	// audit is returned by every store audit.
 	audit secrets.Audit
+	// severities configures workspace validate severity overrides.
+	severities map[string]string
 	// explains records every explain request.
 	explains []env.ExplainParams
 	// scopes records every audit scope.
@@ -53,7 +55,8 @@ func (f *fakeFactory) NewValidateService(configPath string) (*validate.Service, 
 		return nil, f.err
 	}
 	ws := workspace.Workspace{
-		Environments: []string{"production"},
+		Environments:       []string{"production"},
+		ValidateSeverities: f.severities,
 		Projects: map[string]workspace.Project{
 			"api": {Includes: []string{"env/app"}},
 		},
@@ -192,10 +195,16 @@ func TestValidateCommandStrict(t *testing.T) {
 			PrivateKeyStatus: secrets.PrivateKeyNotAvailable,
 		}},
 	}
-	if _, err := executeValidate(t, &fakeFactory{audit: warnOnly}); err != nil {
+	warnFactory := func() *fakeFactory {
+		return &fakeFactory{
+			audit:      warnOnly,
+			severities: map[string]string{"privateKeyIsUnavailable": "warn"},
+		}
+	}
+	if _, err := executeValidate(t, warnFactory()); err != nil {
 		t.Errorf("without --strict: err = %v, want nil", err)
 	}
-	_, err := executeValidate(t, &fakeFactory{audit: warnOnly}, "--strict")
+	_, err := executeValidate(t, warnFactory(), "--strict")
 	if !errors.Is(err, errValidationFailed) {
 		t.Errorf("with --strict: err = %v, want errValidationFailed", err)
 	}

@@ -72,7 +72,7 @@ var definitions = []Definition{
 	},
 	{
 		Code:    ExternalProviderNotEnabled,
-		Level:   severity.Warn,
+		Level:   severity.Error,
 		Summary: "a value using the scheme of an undeclared external provider",
 	},
 	{

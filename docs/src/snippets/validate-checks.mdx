@@ -1,0 +1,30 @@
+### env_resolution
+
+| Key | Default | Reports |
+| --- | --- | --- |
+| `circularVariableReference` | `error` | A variable substitution cycle. |
+| `externalProviderNotEnabled` | `error` | A value using the scheme of an undeclared external provider. |
+| `externalReferenceUnresolved` | `error` | An external reference the provider could not resolve. |
+| `invalidExternalReference` | `error` | A malformed reference for an enabled external provider. |
+| `invalidSecretReference` | `error` | A malformed secret reference. |
+| `propertyNotDeclaredInBase` | `off` | An overlay key its namespace base file never declares. |
+| `secretReferenceIsUnresolved` | `error` | A reference that passed every store check yet failed to decrypt. |
+| `secretReferenceNotFound` | `error` | A reference to a value absent from the store. |
+| `unresolvedVariableReference` | `error` | A substitution of an undefined variable. |
+
+### secrets_store
+
+| Key | Default | Reports |
+| --- | --- | --- |
+| `privateKeyIsInvalid` | `error` | A group whose private key is malformed or mismatched. |
+| `privateKeyIsUnavailable` | `off` | A group with no private key available in this context. |
+| `publicKeyIsMissing` | `error` | A group with stored secrets but no public key. |
+| `secretAlgorithmMismatch` | `error` | A value stored under a non-configured algorithm. |
+| `secretIsNotEncrypted` | `error` | A stored value left unencrypted. |
+| `secretIsNotReferenced` | `error` | A stored value no environment references. |
+
+### secrets_provider
+
+| Key | Default | Reports |
+| --- | --- | --- |
+| `externalProviderUnavailable` | `error` | A declared external provider that cannot be used. |

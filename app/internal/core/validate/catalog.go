@@ -4,15 +4,16 @@ import (
 	"slices"
 
 	"github.com/go-envx/envx/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/internal/lib/severity"
 )
 
 const (
 	// GroupStore checks read only the store audit: offline and instant.
-	GroupStore Group = "store"
+	GroupStore Group = "secrets_store"
 	// GroupProvider checks the external providers the merge references, offline.
-	GroupProvider Group = "provider"
+	GroupProvider Group = "secrets_provider"
 	// GroupResolution checks read each project's merge in each environment.
-	GroupResolution Group = "resolution"
+	GroupResolution Group = "env_resolution"
 )
 
 // groupOrder ranks groups for sorting findings.
@@ -78,4 +79,16 @@ func owner(code diagnostic.Code) Group {
 // values and referenced providers need the references the merge collects.
 func requiresMerge(code diagnostic.Code) bool {
 	return owner(code) != GroupStore || code == diagnostic.SecretIsNotReferenced
+}
+
+// defaultLevel returns the built-in validation severity for code.
+// PrivateKeyIsUnavailable defaults to off in workspace-wide validation because
+// neither developer laptops nor CI typically hold every environment's private
+// key; explain keeps it as warn for single-environment inspection.
+func defaultLevel(code diagnostic.Code) severity.Level {
+	if code == diagnostic.PrivateKeyIsUnavailable {
+		return severity.None
+	}
+	def, _ := diagnostic.Lookup(code)
+	return def.Level
 }

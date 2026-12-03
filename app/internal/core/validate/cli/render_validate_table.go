@@ -19,10 +19,11 @@ func (r validateRenderer) table(report validate.Report) error {
 		return err
 	}
 
-	headers := []string{"SCOPE", "KEY", "STATUS", "MESSAGE"}
+	headers := []string{"SEVERITY", "SCOPE", "KEY", "STATUS", "MESSAGE"}
 	rows := make([][]printer.Cell, 0, len(report.Findings))
 	for _, f := range report.Findings {
 		rows = append(rows, []printer.Cell{
+			{Text: f.Level.DisplayString(), Severity: f.Level},
 			{Text: r.scope(f)},
 			{Text: f.Key},
 			{Text: string(f.Code), Severity: f.Level},

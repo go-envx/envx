@@ -10,6 +10,7 @@ import ExampleBox from '#components/ExampleBox.astro';
 import ExampleControls from '#components/ExampleControls.astro';
 import KeyboardShortcut from '#components/KeyboardShortcut.astro';
 import SchemaMeta from '#components/SchemaMeta.astro';
+import ValidateChecks from '#snippets/validate-checks.mdx';
 
 `envx.yaml` is the workspace manifest: it declares your environments, your projects, the settings that shape how envx resolves them, and optionally your [secrets](#secrets) store and [validation](#validate) severities. This page is the structural reference for every key. To see a manifest built from scratch, follow [Getting Started](../../guide/getting-started/). To learn how envx locates the manifest, see [Discovery](../discovery/).
 
@@ -731,34 +732,80 @@ Examples on this page are collapsed by default to keep it scannable.
 
   Severity is set only here, never on the command line. The matching per-check flag on `validate` is the kebab-case twin of the key, for example `--secret-is-not-encrypted`, and selects which checks run.
 
-  | Key | Default | Reports |
-  | --- | --- | --- |
-  | `secretIsNotEncrypted` | `error` | A stored value left unencrypted. |
-  | `secretAlgorithmMismatch` | `error` | A value stored under a non-configured algorithm. |
-  | `secretIsNotReferenced` | `error` | A stored value no environment references. |
-  | `publicKeyIsMissing` | `error` | A group with stored secrets but no public key. |
-  | `privateKeyIsInvalid` | `error` | A group whose private key is malformed or mismatched. |
-  | `privateKeyIsUnavailable` | `warn` | A group with no private key available in this context. |
-  | `secretReferenceNotFound` | `error` | A reference to a value absent from the store. |
-  | `invalidSecretReference` | `error` | A malformed secret reference. |
-  | `secretReferenceIsUnresolved` | `error` | A reference that passed every store check yet failed to decrypt. |
-  | `circularVariableReference` | `error` | A variable substitution cycle. |
-  | `unresolvedVariableReference` | `error` | A substitution of an undefined variable. |
-  | `propertyNotDeclaredInBase` | `off` | An overlay key its namespace base file never declares. |
-  | `invalidExternalReference` | `error` | A malformed reference for an enabled external provider. |
-  | `externalProviderNotEnabled` | `warn` | A value using the scheme of an undeclared external provider. |
-  | `externalProviderUnavailable` | `error` | A declared external provider that cannot be used. |
-  | `externalReferenceUnresolved` | `error` | An external reference the provider could not resolve. |
+  <ValidateChecks />
 
   <ExampleAccordion>
   <ExampleBox>
     <Fragment slot="manifest">
       ```yaml
       # envx.yaml
+      environments:
+        - development
+        - production
+
       validate:
         privateKeyIsUnavailable: error
         propertyNotDeclaredInBase: warn
         secretIsNotReferenced: off
+
+      projects:
+        api:
+          includes:
+            - db
+      ```
+    </Fragment>
+    <Fragment slot="files">
+      ```yaml
+      # db.yaml
+      db:
+        host: # set per environment
+        password: # set per environment
+      ```
+
+      ```yaml
+      # db.development.yaml
+      db:
+        host: localhost
+        password: secret://development/db_password
+      ```
+
+      ```yaml
+      # db.production.yaml
+      db:
+        host: prod.internal
+        password: secret://production/db_password
+        pool_size: 50 # not declared in db.yaml
+      ```
+
+      ```yaml
+      # secrets.yaml
+      public-keys:
+        development: age1...
+        production: age1...
+      secrets:
+        development:
+          db_password: encrypted-age:AwQF...
+          old_token: encrypted-age:BxRG... # unused, suppressed by off
+        production:
+          db_password: encrypted-age:CySH...
+      ```
+
+      ```ini title="envx.local.keys"
+      DEVELOPMENT=AGE-SECRET-KEY-1...
+      ```
+    </Fragment>
+    <Fragment slot="commands">
+      ```sh
+      # privateKeyIsUnavailable is promoted to error,
+      # propertyNotDeclaredInBase is enabled as warn,
+      # and secretIsNotReferenced (old_token) is suppressed.
+      envx validate
+      # ✗ 1 error(s) found
+      # ⚠ 1 warning(s) found
+      #
+      # SEVERITY  SCOPE           KEY           STATUS                         MESSAGE
+      # error     secrets         production    PRIVATE_KEY_IS_UNAVAILABLE     no private key for this group in this context
+      # warning   api/production  DB_POOL_SIZE  PROPERTY_NOT_DECLARED_IN_BASE  declared only in an environment overlay, not the base file
       ```
     </Fragment>
   </ExampleBox>

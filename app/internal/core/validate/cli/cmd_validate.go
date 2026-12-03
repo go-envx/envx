@@ -24,16 +24,16 @@ const (
 		reports the problems a workspace-wide gate should catch before deploy. Its
 		checks fall into three groups by what they read, which is also their cost:
 
-		  store      offline, instant; reads only secrets.yaml and the keys file
-		             (unencrypted value, algorithm mismatch, unused value, missing
-		             public key, invalid private key, unavailable private key)
-		  provider   offline; checks that each external provider the merge
-		             references is declared and usable (CLI or credentials present)
-		  resolution merges each project and environment (dangling or undecryptable
-		             reference, invalid reference, variable-substitution cycle,
-		             undefined variable, malformed or unresolved external reference,
-		             and a key an environment overlay declares but its namespace
-		             base file does not)
+		  secrets_store    offline, instant; reads only secrets.yaml and the keys file
+		                   (unencrypted value, algorithm mismatch, unused value, missing
+		                   public key, invalid private key, unavailable private key)
+		  secrets_provider offline; checks that each external provider the merge
+		                   references is declared and usable (CLI or credentials present)
+		  env_resolution   merges each project and environment (dangling or undecryptable
+		                   reference, invalid reference, variable-substitution cycle,
+		                   undefined variable, malformed or unresolved external reference,
+		                   and a key an environment overlay declares but its namespace
+		                   base file does not)
 
 		By default every check runs. Passing any per-check flag runs only the named
 		checks and skips the cost of the rest, so a pre-commit hook can select just
@@ -46,9 +46,8 @@ const (
 		It never materializes plaintext (every reference is diagnosed through the
 		masked dry-run path) and it never aborts on a single failure: every problem
 		is collected and reported together. Errors always fail the command; --strict
-		additionally fails it on warnings (chiefly a private key that is absent in
-		this context, which is normal on a developer laptop but a failure for a
-		full-CI gate). Use --output=json for machine-readable output.
+		additionally fails it on warnings. Use --output=json for machine-readable
+		output.
 	`
 	validateExample = `
 		envx validate
