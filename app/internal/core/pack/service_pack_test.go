@@ -13,6 +13,7 @@ import (
 	"github.com/go-envx/envx/app/internal/core/secrets"
 	"github.com/go-envx/envx/app/internal/core/workspace"
 	"github.com/go-envx/envx/app/internal/testutil"
+	"gopkg.in/yaml.v3"
 )
 
 // TestPackWritesPerProjectDirectories verifies each project's selected files
@@ -180,6 +181,21 @@ func TestPackSelectsEnvironmentsAndProjects(t *testing.T) {
 		})
 		if !slices.Equal(result.Environments, []string{"development", "production"}) {
 			t.Errorf("environments = %v, want declared order", result.Environments)
+		}
+	})
+	t.Run("manifest declares only selected environments", func(t *testing.T) {
+		t.Parallel()
+		f := newSampleFixture(t)
+		out := filepath.Join(t.TempDir(), "dist")
+		f.pack(t, PackParams{Environments: []string{"production"}, OutDir: out})
+		var doc struct {
+			Environments []string `yaml:"environments"`
+		}
+		if err := yaml.Unmarshal([]byte(readFile(t, out, "envx.yaml")), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(doc.Environments, []string{"production"}) {
+			t.Errorf("manifest environments = %v, want [production]", doc.Environments)
 		}
 	})
 	t.Run("one project", func(t *testing.T) {

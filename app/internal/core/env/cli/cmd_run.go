@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	runUsage = "run <project> -- <command> [args...]"
+	runUsage = "run [project] -- <command> [args...]"
 	runShort = "Run a command with the merged environment for a project"
 	runLong  = `
 		Run executes a command with environment variables loaded from the
@@ -30,10 +30,12 @@ const (
 
 		The target environment is determined by the --env flag, the ENVX_ENV env
 		var, a manifest env setting, or defaults to the first environment declared
-		in envx.yaml.
+		in envx.yaml. The project may be omitted when the manifest declares exactly
+		one.
 	`
 	runExample = `
 		envx run api-service -- npm start
+		envx run -- npm start
 		envx run api-service --env=production -- node server.js
 		envx run api-service --overload -- ./run.sh
 		envx run api-service --ignore-errors -- ./run.sh
@@ -52,18 +54,22 @@ func NewRunCommand(f Factory) *cobra.Command {
 			switch {
 			case dash < 0:
 				return errors.New("missing '--' separator before the command to run")
-			case dash != 1:
-				return fmt.Errorf("run accepts exactly one project before '--', got %d", dash)
+			case dash > 1:
+				return fmt.Errorf("run accepts at most one project before '--', got %d", dash)
 			case len(args) == dash:
 				return errors.New("no command specified after '--'")
 			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments. Args validation guarantees exactly one project
-			// before "--", so args[0] is the project and args[1:] is the command to run.
-			project := args[0]
-			execArgs := args[1:]
+			// Extract command-line arguments. Args validation guarantees at most one
+			// project before "--". With none, the project stays empty and the service
+			// selects the only declared one.
+			var project string
+			execArgs := args
+			if cmd.ArgsLenAtDash() == 1 {
+				project, execArgs = args[0], args[1:]
+			}
 
 			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)

@@ -3,6 +3,7 @@ package pack
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/go-envx/envx/app/internal/lib/yamlx"
 	"gopkg.in/yaml.v3"
@@ -12,9 +13,11 @@ import (
 const defaultIndent = 2
 
 // rewriteManifest points each selected project's includes at its bundle
-// directory, removes unselected projects, and drops an explicit secrets path and
-// localEnvPath, preserving comments, key order, and formatting.
-func rewriteManifest(source []byte, bundles []projectBundle) ([]byte, error) {
+// directory, removes unselected projects and environments, and drops an explicit
+// secrets path and localEnvPath, preserving comments, key order, and formatting.
+func rewriteManifest(
+	source []byte, bundles []projectBundle, environments []string,
+) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(source, &doc); err != nil {
 		return nil, fmt.Errorf("parsing manifest: %w", err)
@@ -30,6 +33,7 @@ func rewriteManifest(source []byte, bundles []projectBundle) ([]byte, error) {
 	if err := rewriteIncludes(root, bundles); err != nil {
 		return nil, err
 	}
+	trimEnvironments(root, environments)
 	// The bundled store sits beside the manifest at the default path.
 	yamlx.DeleteMappingEntry(root, "localEnvPath")
 	if entry, found := yamlx.FindMappingEntry(root, "secrets"); found &&
@@ -49,6 +53,24 @@ func rewriteManifest(source []byte, bundles []projectBundle) ([]byte, error) {
 		return nil, fmt.Errorf("encoding manifest: %w", err)
 	}
 	return yamlx.PreserveBlankLines(source, out), nil
+}
+
+// trimEnvironments keeps only the selected environments in the declared list, so
+// the bundle never declares an environment whose overlays it does not carry and
+// the first-declared default resolves to a packed one.
+func trimEnvironments(root *yaml.Node, selected []string) {
+	entry, found := yamlx.FindMappingEntry(root, "environments")
+	if !found || entry.ValueNode == nil || entry.ValueNode.Kind != yaml.SequenceNode {
+		return
+	}
+	seq := entry.ValueNode
+	kept := seq.Content[:0]
+	for _, item := range seq.Content {
+		if slices.Contains(selected, item.Value) {
+			kept = append(kept, item)
+		}
+	}
+	seq.Content = kept
 }
 
 // rewriteIncludes replaces selected projects' includes with "<dir>/<stem>" and

@@ -5,43 +5,143 @@ sidebar:
   order: 9
 ---
 
+import ExampleBox from '#components/ExampleBox.astro';
+
 ```sh
 envx pack --out <dir>
 ```
 
-`pack` copies an environment-scoped subset of the workspace into an output directory that runs through the ordinary `envx run --config` pipeline. The bundle holds a manifest, each project's include files (the base namespace file plus only the selected environments' overlays), and a filtered secrets store containing only the values those environments reference.
+`pack` copies an environment-scoped subset of the workspace into an output directory that runs through the ordinary `envx run --config` pipeline. The bundle contains:
 
-Nothing is decrypted: secrets stay encrypted and decrypt at runtime exactly as they do for a normal run. The bundle excludes:
+- `envx.yaml`: a manifest listing only the selected environments and projects, with each project's `includes` rewritten to `<project>/<name>`.
+- `<project>/`: one directory per project, holding its base namespace files and only the selected environments' overlays.
+- `secrets.yaml`: the secrets store, filtered to the values those environments reference.
 
-- The private-key file. Supply the key at runtime through `ENVX_PRIVATE_KEY` or `ENVX_PRIVATE_KEY_<group>`; see [Secrets store](../../concepts/secrets-store/#private-key-lookup).
-- The [local env file](../../concepts/local-env/). The bundle manifest drops `localEnvPath`, so the target reads `envx.local.env` beside the bundle manifest, or the file named by its own `ENVX_LOCAL_ENV`.
-- Every unselected environment's overlays.
-- Every public key, since the bundle is run-only.
-
-## Bundle layout
-
-Each project gets its own `<project>/` directory holding every namespace file it includes, and the manifest's `includes` are rewritten to `<project>/<name>` to match. A file that two projects both include is copied into each directory. The secrets store stays a single `secrets.yaml` at the bundle root, filtered to the union of the selected projects' references.
-
-Because the store lives at the root, a project directory is not runnable on its own. For per-project secret isolation, run `pack` once per project into a separate output.
+Nothing is decrypted. The bundle leaves out the private key, the [local env file](../../concepts/local-env/), unselected environments' overlays, and public keys.
 
 An existing, non-empty `--out` directory is refused so a bundle never merges into stale files. Pass `--force` to clear it and pack fresh.
 
 ## Examples
 
+The examples below pack this workspace:
+
+<ExampleBox>
+  <Fragment slot="manifest">
+    ```yaml
+    # envx.yaml
+    environments:
+      - staging
+      - production
+
+    projects:
+      api:
+        includes:
+          - db
+      worker:
+        includes:
+          - queue
+    ```
+  </Fragment>
+  <Fragment slot="files">
+    ```text title="File tree"
+    secrets.yaml
+
+    db.yaml
+    db.staging.yaml
+    db.production.yaml
+
+    queue.yaml
+    queue.staging.yaml
+    queue.production.yaml
+    ```
+  </Fragment>
+  <Fragment slot="commands">
+    ```sh
+    # All projects, all environments (default)
+    envx pack --out ./dist
+      # dist/
+      # ├── envx.yaml
+      # ├── secrets.yaml
+      # ├── api/
+      # │   ├── db.yaml
+      # │   ├── db.staging.yaml
+      # │   └── db.production.yaml
+      # └── worker/
+      #     ├── queue.yaml
+      #     ├── queue.staging.yaml
+      #     └── queue.production.yaml
+
+    # All projects, 1 environment
+    envx pack -e production --out ./dist
+      # dist/
+      # ├── envx.yaml
+      # ├── secrets.yaml
+      # ├── api/
+      # │   ├── db.yaml
+      # │   └── db.production.yaml
+      # └── worker/
+      #     ├── queue.yaml
+      #     └── queue.production.yaml
+
+    # 1 project, all environments
+    envx pack -p api --out ./dist
+      # dist/
+      # ├── envx.yaml
+      # ├── secrets.yaml
+      # └── api/
+      #     ├── db.yaml
+      #     ├── db.staging.yaml
+      #     └── db.production.yaml
+
+    # 1 project, 1 environment
+    envx pack -e production -p api --out ./dist
+      # dist/
+      # ├── envx.yaml
+      # ├── secrets.yaml
+      # └── api/
+      #     ├── db.yaml
+      #     └── db.production.yaml
+    ```
+  </Fragment>
+</ExampleBox>
+
+Run the bundle by pointing `--config` at its manifest and supplying the private key:
+
 ```sh
-# Every project, production only.
-envx pack --env production --out ./dist
-
-# One bundle that serves several environments.
-envx pack -e staging -e production --out ./dist
-
-# Only one project's includes.
-envx pack -e production -p api-core --out ./dist
-
-# Run a packed project; the container picks the environment at start.
-ENVX_PRIVATE_KEY="$KEY" envx run api-core --env production \
+ENVX_PRIVATE_KEY="$KEY" envx run api --env production \
   --config ./dist/envx.yaml -- node server.js
 ```
+
+## Shipping in a Dockerfile
+
+`pack` replaces hand-picking config files in every Dockerfile. Run it in a build stage and copy one bundle into the runtime image. The image carries only the environment it needs, and secrets stay encrypted.
+
+```dockerfile
+FROM ghcr.io/go-envx/envx:2.0.0 AS envx
+
+FROM node:22-slim AS build
+COPY --from=envx /envx /usr/local/bin/envx
+WORKDIR /workspace
+COPY . .
+RUN npm ci && npm run build
+RUN envx pack -e production -p api --out /config
+
+FROM node:22-slim
+COPY --from=envx /envx /usr/local/bin/envx
+COPY --from=build /config /config
+ENV ENVX_CONFIG=/config
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY --from=build /workspace/dist ./dist
+CMD ["envx", "run", "--", "node", "dist/server.js"]
+```
+
+`pack` trims the bundle's manifest to the environments and projects it carries, so `envx run` needs neither `--env` nor a `project` name.
+
+:::danger[Keep the private key out of the image]
+Never copy or bake the private key into the image. Inject `ENVX_PRIVATE_KEY` at runtime instead, from your orchestrator or secret manager. See [Secrets store](../../concepts/secrets-store/#private-key-lookup).
+:::
 
 ## Flags
 

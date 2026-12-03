@@ -101,7 +101,7 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 	if err != nil {
 		return PackResult{}, fmt.Errorf("reading manifest %s: %w", s.manifestPath, err)
 	}
-	if b.manifest, err = rewriteManifest(manifest, bundles); err != nil {
+	if b.manifest, err = rewriteManifest(manifest, bundles, environments); err != nil {
 		return PackResult{}, err
 	}
 	if hasStore {

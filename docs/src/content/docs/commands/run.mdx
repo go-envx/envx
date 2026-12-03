@@ -8,7 +8,7 @@ sidebar:
 import ExampleBox from '#components/ExampleBox.astro';
 
 ```sh
-envx run <project> -- <command> [args...]
+envx run [project] -- <command> [args...]
 ```
 
 `run` executes a command with the environment variables resolved from a project's namespace chain. Everything after the `--` separator is the command to run and its arguments.
@@ -23,7 +23,7 @@ By default an unresolved value aborts the run before the child starts, so the ch
 
 | Argument | Description |
 | --- | --- |
-| `<project>` | The project whose environment is injected. |
+| `[project]` | The project whose environment is injected. Optional when the manifest declares only one. |
 | `<command> [args...]` | The command to run, after a `--` separator. |
 
 ## Examples

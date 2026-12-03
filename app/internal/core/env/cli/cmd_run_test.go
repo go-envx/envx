@@ -37,6 +37,24 @@ func TestRunCommandStartsChild(t *testing.T) {
 	}
 }
 
+// TestRunCommandDefaultsToOnlyProject verifies the project may be omitted when
+// the manifest declares exactly one.
+func TestRunCommandDefaultsToOnlyProject(t *testing.T) {
+	t.Parallel()
+
+	factory := newFakeFactory()
+	_, _, err := execute(t, NewRunCommand(factory), "--", "printenv", "HOST")
+	if err != nil {
+		t.Fatalf("Execute(): %v", err)
+	}
+	if len(factory.runs) != 1 {
+		t.Fatalf("runs = %d, want 1", len(factory.runs))
+	}
+	if want := []string{"printenv", "HOST"}; !slices.Equal(factory.runs[0].Args, want) {
+		t.Errorf("Args = %q, want %q", factory.runs[0].Args, want)
+	}
+}
+
 // TestRunCommandOverload verifies host values win by default and --overload
 // lets file values win.
 func TestRunCommandOverload(t *testing.T) {
@@ -136,8 +154,7 @@ func TestRunCommandArgsValidation(t *testing.T) {
 		want string
 	}{
 		{"missing separator", []string{"app"}, "missing '--' separator"},
-		{"no project", []string{"--", "ls"}, "exactly one project"},
-		{"two projects", []string{"a", "b", "--", "ls"}, "exactly one project"},
+		{"two projects", []string{"a", "b", "--", "ls"}, "at most one project"},
 		{"no command", []string{"app", "--"}, "no command specified"},
 	}
 	for _, tt := range tests {
