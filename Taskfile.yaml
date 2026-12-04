@@ -25,19 +25,7 @@ tasks:
     cmds:
       - pnpm exec smili clean-git
 
-  auth-gh:
+  login-gh:
     desc: Authenticate the GitHub CLI (skips if already signed in)
-    silent: true
     cmds:
-      - |
-        if ! command -v gh >/dev/null 2>&1; then
-          echo "GitHub CLI (gh) is not installed; skipping. Install it, then re-run 'task auth'."
-          exit 1
-        fi
-        if gh auth status >/dev/null 2>&1; then
-          echo "GitHub CLI: already authenticated."
-        else
-          echo "GitHub CLI: launching interactive login..."
-          gh auth login
-        fi
-        gh auth setup-git
+      - pnpm exec smili login-gh
