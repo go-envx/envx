@@ -5,12 +5,12 @@ import (
 	"io"
 	"path/filepath"
 
-	"github.com/go-envx/envx/app/v2/internal/core/emit"
-	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/v2/internal/lib/atomicfile"
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
-	"github.com/go-envx/envx/app/v2/internal/lib/printer"
-	"github.com/go-envx/envx/app/v2/internal/lib/str"
+	"github.com/go-envx/envx/v2/app/internal/core/emit"
+	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v2/app/internal/lib/atomicfile"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v2/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 

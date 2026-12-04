@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
 )
 
 // maxFilenameLen is the per-component filename limit on ext4, APFS, NTFS, and

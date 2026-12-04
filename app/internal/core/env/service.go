@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/app/v2/internal/core/env/syntax"
-	"github.com/go-envx/envx/app/v2/internal/core/workspace"
-	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/v2/app/internal/core/env/syntax"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 )
 
 // defaultDelimiter joins list items when no delimiter is configured.

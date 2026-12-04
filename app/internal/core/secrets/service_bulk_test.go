@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 )
 
 // TestEncryptIsIdempotentAndStagesAllGroups verifies Encrypt seals every

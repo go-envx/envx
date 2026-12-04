@@ -12,12 +12,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	"github.com/go-envx/envx/app/v2/internal/core/secrets/keyring"
-	"github.com/go-envx/envx/app/v2/internal/lib/crypt"
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
-	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
-	"github.com/go-envx/envx/app/v2/internal/testutil"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets/keyring"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
 var createdCommentRe = regexp.MustCompile(

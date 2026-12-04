@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-envx/envx/app/v2/internal/core/scaffold"
-	"github.com/go-envx/envx/app/v2/internal/lib/printer"
-	"github.com/go-envx/envx/app/v2/internal/lib/str"
+	"github.com/go-envx/envx/v2/app/internal/core/scaffold"
+	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v2/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 

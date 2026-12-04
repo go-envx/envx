@@ -3,11 +3,11 @@ package validate
 import (
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/v2/internal/core/env"
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	"github.com/go-envx/envx/app/v2/internal/core/value"
-	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v2/app/internal/core/env"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
 )
 
 // fixture bundles a workspace with the validate fakes.

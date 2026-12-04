@@ -1,6 +1,6 @@
 package diagnostic
 
-import "github.com/go-envx/envx/app/v2/internal/lib/severity"
+import "github.com/go-envx/envx/v2/app/internal/lib/severity"
 
 // Definitions of diagnostic codes and their severity levels.
 // Keep these definitions consistent with the codes in registry.go.

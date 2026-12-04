@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/exitcode"
-	"github.com/go-envx/envx/app/v2/internal/lib/stdio"
+	"github.com/go-envx/envx/v2/app/internal/lib/exitcode"
+	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
 )
 
 func TestRunSignaledExitCode(t *testing.T) {

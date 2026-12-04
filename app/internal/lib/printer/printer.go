@@ -5,9 +5,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/stdio"
-	"github.com/go-envx/envx/app/v2/internal/lib/style"
-	"github.com/go-envx/envx/app/v2/internal/lib/terminal"
+	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
+	"github.com/go-envx/envx/v2/app/internal/lib/style"
+	"github.com/go-envx/envx/v2/app/internal/lib/terminal"
 )
 
 // Glyph and label prefixes applied to logged warnings and errors so severity is

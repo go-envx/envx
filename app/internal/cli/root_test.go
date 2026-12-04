@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/emit"
-	"github.com/go-envx/envx/app/v2/internal/core/env"
-	"github.com/go-envx/envx/app/v2/internal/core/pack"
-	"github.com/go-envx/envx/app/v2/internal/core/scaffold"
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	"github.com/go-envx/envx/app/v2/internal/core/validate"
-	"github.com/go-envx/envx/app/v2/internal/lib/stdio"
-	"github.com/go-envx/envx/app/v2/internal/testutil"
+	"github.com/go-envx/envx/v2/app/internal/core/emit"
+	"github.com/go-envx/envx/v2/app/internal/core/env"
+	"github.com/go-envx/envx/v2/app/internal/core/pack"
+	"github.com/go-envx/envx/v2/app/internal/core/scaffold"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/core/validate"
+	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
+	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
 // errNoService is returned by every fakeFactory constructor.

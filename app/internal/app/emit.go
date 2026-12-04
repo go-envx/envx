@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/go-envx/envx/app/v2/internal/core/emit"
-	"github.com/go-envx/envx/app/v2/internal/core/emit/format"
+	"github.com/go-envx/envx/v2/app/internal/core/emit"
+	"github.com/go-envx/envx/v2/app/internal/core/emit/format"
 )
 
 // NewEmitService assembles the emit service over the environment service for

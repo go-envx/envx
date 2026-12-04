@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/v2/internal/lib/crypt"
-	"github.com/go-envx/envx/app/v2/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
 	"github.com/spf13/cobra"
 )
 

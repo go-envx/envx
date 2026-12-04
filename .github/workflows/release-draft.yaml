@@ -9,7 +9,7 @@ name: Release (draft) 🚀
 # pushing any tag. Nothing is public until you review, test the draft binary,
 # and click "Publish" in the GitHub UI — publishing creates the immutable
 # `vX.Y.Z` tag and triggers release-published.yaml to push the GHCR image (using
-# the exact same verified Linux binaries), tag `app/vX.Y.Z`, and deploy docs.
+# the exact same verified Linux binaries) and deploy docs.
 on:
   push:
     branches:
@@ -102,7 +102,7 @@ jobs:
             echo "- **Version:** \`v${VERSION}\` (draft — not yet public)"
             echo "- **Commit:** \`${COMMIT}\`"
             echo "- **Next:** review the assets + changelog, download a binary to test, then **Publish** the draft."
-            echo "- Publishing creates the \`v${VERSION}\` tag and triggers the container image push, module tag, and docs deploy."
+            echo "- Publishing creates the \`v${VERSION}\` tag and triggers the container image push and docs deploy."
             echo ""
             echo "[Open drafts →](${RELEASES_URL})"
           } >> "$GITHUB_STEP_SUMMARY"

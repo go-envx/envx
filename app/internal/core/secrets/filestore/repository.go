@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	"github.com/go-envx/envx/app/v2/internal/lib/atomicfile"
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/lib/atomicfile"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
 )
 
 var _ secrets.Store = (*Repository)(nil)

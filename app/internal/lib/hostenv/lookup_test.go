@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 )
 
 func writeNamed(t *testing.T, name, content string) string {

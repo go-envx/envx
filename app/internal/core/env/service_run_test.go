@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/v2/internal/lib/process"
-	"github.com/go-envx/envx/app/v2/internal/lib/stdio"
+	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v2/app/internal/lib/process"
+	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
 )
 
 // runFixture serves a namespace with one secret and records executions.

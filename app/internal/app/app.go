@@ -3,17 +3,17 @@ package app
 import (
 	"fmt"
 
-	"github.com/go-envx/envx/app/v2/internal/core/external"
-	"github.com/go-envx/envx/app/v2/internal/core/external/bitwarden"
-	"github.com/go-envx/envx/app/v2/internal/core/external/onepassword"
-	"github.com/go-envx/envx/app/v2/internal/core/external/passwordstate"
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	secretsStore "github.com/go-envx/envx/app/v2/internal/core/secrets/filestore"
-	"github.com/go-envx/envx/app/v2/internal/core/workspace"
-	workspaceStore "github.com/go-envx/envx/app/v2/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/app/v2/internal/lib/crypt/age"
-	"github.com/go-envx/envx/app/v2/internal/lib/crypt/naclbox"
-	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/v2/app/internal/core/external"
+	"github.com/go-envx/envx/v2/app/internal/core/external/bitwarden"
+	"github.com/go-envx/envx/v2/app/internal/core/external/onepassword"
+	"github.com/go-envx/envx/v2/app/internal/core/external/passwordstate"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	secretsStore "github.com/go-envx/envx/v2/app/internal/core/secrets/filestore"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	workspaceStore "github.com/go-envx/envx/v2/app/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 )
 
 // Factory assembles feature services on demand. The zero value reads the

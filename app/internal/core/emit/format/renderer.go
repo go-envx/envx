@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/app/v2/internal/core/emit"
-	"github.com/go-envx/envx/app/v2/internal/core/env"
+	"github.com/go-envx/envx/v2/app/internal/core/emit"
+	"github.com/go-envx/envx/v2/app/internal/core/env"
 )
 
 var _ emit.Renderer = Renderer{}

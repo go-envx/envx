@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/go-envx/envx/app/v2/internal/core/value"
-	"github.com/go-envx/envx/app/v2/internal/lib/process"
+	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v2/app/internal/lib/process"
 )
 
 // Provider fetches plaintext for references of one scheme.

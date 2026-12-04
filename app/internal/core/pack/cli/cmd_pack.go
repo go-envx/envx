@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/go-envx/envx/app/v2/internal/core/pack"
-	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/v2/internal/lib/printer"
-	"github.com/go-envx/envx/app/v2/internal/lib/str"
+	"github.com/go-envx/envx/v2/app/internal/core/pack"
+	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v2/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 

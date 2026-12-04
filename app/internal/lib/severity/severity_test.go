@@ -3,7 +3,7 @@ package severity_test
 import (
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/severity"
+	"github.com/go-envx/envx/v2/app/internal/lib/severity"
 )
 
 func TestLevelConstants(t *testing.T) {

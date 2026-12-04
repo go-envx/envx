@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/go-envx/envx/app/v2/internal/core/workspace"
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
 )
 
 // defaultFilename is the conventional workspace manifest filename.

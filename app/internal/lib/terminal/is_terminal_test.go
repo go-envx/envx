@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/terminal"
+	"github.com/go-envx/envx/v2/app/internal/lib/terminal"
 )
 
 func TestIsTerminal(t *testing.T) {

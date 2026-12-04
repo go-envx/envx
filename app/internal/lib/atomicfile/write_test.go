@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/atomicfile"
-	"github.com/go-envx/envx/app/v2/internal/testutil"
+	"github.com/go-envx/envx/v2/app/internal/lib/atomicfile"
+	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
 func TestWriteCreates(t *testing.T) {

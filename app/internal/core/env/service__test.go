@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
 )
 
 // appInclude is the absolute include path of the fixture project.

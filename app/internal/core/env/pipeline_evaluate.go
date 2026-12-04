@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/v2/internal/core/value"
+	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v2/app/internal/core/value"
 )
 
 // evaluator diagnoses winners of one merged environment without aborting on a

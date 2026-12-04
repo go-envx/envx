@@ -6,7 +6,6 @@ name: Release (on publish) 🏷️
 #   • package & push the multi-arch GHCR container image using the exact Linux
 #     binaries from the published release (verified against checksums.txt)
 #   • attest container image build provenance
-#   • publish the Go module tag (`app/vX.Y.Z`) so `go install ...@vX.Y.Z` resolves
 #   • deploy the docs site
 #
 # It ignores pre-releases and any tag that isn't a `vX.Y.Z` release.
@@ -26,15 +25,15 @@ permissions:
 
 jobs:
   # ─────────────────────────────────────────────────────────────
-  # Finalize: push the container image and the Go module tag
+  # Finalize: push the container image
   # ─────────────────────────────────────────────────────────────
   finalize:
-    name: Image & module tag
+    name: Container image
     # Only real version releases: a `vX.Y.Z` tag, and not a pre-release.
     if: ${{ startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write # push the app/vX.Y.Z module tag
+      contents: read
       packages: write # push the container image & attestations to GHCR
       id-token: write # OIDC token for SLSA build provenance attestation
       attestations: write # publish build provenance attestation
@@ -43,7 +42,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name }}
-          fetch-depth: 0
       # Reuse the exact Linux binaries built and verified in the draft release
       # instead of rebuilding, so the container image matches checksums.txt.
       - name: Download & verify Linux binaries
@@ -111,22 +109,6 @@ jobs:
           subject-name: ghcr.io/${{ github.repository }}
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
-      # Publish the Go module version tag (`app/vX.Y.Z`) so
-      # `go install github.com/go-envx/envx/app/v2/cmd/envx@vX.Y.Z` (and `@latest`)
-      # resolves. The module lives in the `app/` subdirectory, so Go needs a tag
-      # prefixed with the module path. It points at the same commit as the release.
-      - name: Publish Go module tag
-        env:
-          MODULE_TAG: "app/${{ github.event.release.tag_name }}"
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git rev-parse -q --verify "refs/tags/${MODULE_TAG}" >/dev/null; then
-            echo "Tag ${MODULE_TAG} already exists; skipping."
-          else
-            git tag "${MODULE_TAG}"
-            git push origin "${MODULE_TAG}"
-          fi
 
   # ─────────────────────────────────────────────────────────────
   # Docs: deploy the documentation site for the published release

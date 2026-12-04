@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/env/syntax"
+	"github.com/go-envx/envx/v2/app/internal/core/env/syntax"
 )
 
 // TestCompile verifies pattern compilation, defaults, and rejection of invalid

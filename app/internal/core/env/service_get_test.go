@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
 )
 
 // getFixture serves a namespace with a secret, a template, and a broken key.

@@ -2,7 +2,7 @@ version: 2
 
 updates:
   - package-ecosystem: gomod
-    directory: /app
+    directory: /
     schedule: &schedule
       interval: weekly
       day: thursday

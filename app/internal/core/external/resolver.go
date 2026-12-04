@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/v2/internal/core/value"
+	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v2/app/internal/core/value"
 )
 
 // DefaultTimeout bounds each provider call when a registration sets none.

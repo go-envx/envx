@@ -1,14 +1,14 @@
 package cli
 
 import (
-	emitcli "github.com/go-envx/envx/app/v2/internal/core/emit/cli"
-	envcli "github.com/go-envx/envx/app/v2/internal/core/env/cli"
-	packcli "github.com/go-envx/envx/app/v2/internal/core/pack/cli"
-	scaffoldcli "github.com/go-envx/envx/app/v2/internal/core/scaffold/cli"
-	secretscli "github.com/go-envx/envx/app/v2/internal/core/secrets/cli"
-	validatecli "github.com/go-envx/envx/app/v2/internal/core/validate/cli"
-	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/v2/internal/lib/stdio"
+	emitcli "github.com/go-envx/envx/v2/app/internal/core/emit/cli"
+	envcli "github.com/go-envx/envx/v2/app/internal/core/env/cli"
+	packcli "github.com/go-envx/envx/v2/app/internal/core/pack/cli"
+	scaffoldcli "github.com/go-envx/envx/v2/app/internal/core/scaffold/cli"
+	secretscli "github.com/go-envx/envx/v2/app/internal/core/secrets/cli"
+	validatecli "github.com/go-envx/envx/v2/app/internal/core/validate/cli"
+	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
 	"github.com/spf13/cobra"
 )
 

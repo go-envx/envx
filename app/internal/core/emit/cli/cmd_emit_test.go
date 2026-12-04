@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/emit"
-	"github.com/go-envx/envx/app/v2/internal/core/emit/format"
-	"github.com/go-envx/envx/app/v2/internal/core/env"
-	"github.com/go-envx/envx/app/v2/internal/core/value"
-	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
-	"github.com/go-envx/envx/app/v2/internal/testutil"
+	"github.com/go-envx/envx/v2/app/internal/core/emit"
+	"github.com/go-envx/envx/v2/app/internal/core/emit/format"
+	"github.com/go-envx/envx/v2/app/internal/core/env"
+	"github.com/go-envx/envx/v2/app/internal/core/value"
+	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
 // testConfig is the manifest path every command test passes with --config.

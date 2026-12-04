@@ -10,16 +10,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/v2/internal/core/env"
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	"github.com/go-envx/envx/app/v2/internal/core/validate"
-	"github.com/go-envx/envx/app/v2/internal/core/workspace"
-	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
-	"github.com/go-envx/envx/app/v2/internal/lib/printer"
-	"github.com/go-envx/envx/app/v2/internal/lib/severity"
-	"github.com/go-envx/envx/app/v2/internal/testutil"
+	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v2/app/internal/core/env"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/core/validate"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
 // testConfig is the manifest path every command test passes with --config.

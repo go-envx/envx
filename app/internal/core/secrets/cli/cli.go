@@ -2,8 +2,8 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	"github.com/go-envx/envx/app/v2/internal/lib/cliflags"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/lib/cliflags"
 )
 
 // Flags local to secrets/keypair commands.

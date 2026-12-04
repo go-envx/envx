@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/severity"
-	"github.com/go-envx/envx/app/v2/internal/lib/style"
+	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v2/app/internal/lib/style"
 )
 
 // TestWriteTableAlignsPlain verifies column alignment with color disabled,

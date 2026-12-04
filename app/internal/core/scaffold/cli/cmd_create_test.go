@@ -9,9 +9,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/go-envx/envx/app/v2/internal/core/scaffold"
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
-	"github.com/go-envx/envx/app/v2/internal/lib/printer"
+	"github.com/go-envx/envx/v2/app/internal/core/scaffold"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/lib/printer"
 )
 
 // fakeFactory builds a scaffold service over an in-memory template.

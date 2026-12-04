@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/lib/stdio"
+	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
 )
 
 // boolPtr returns a pointer to b for setting Options.Color explicitly.

@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/core/secrets"
-	"github.com/go-envx/envx/app/v2/internal/core/workspace"
-	"github.com/go-envx/envx/app/v2/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
 	"gopkg.in/yaml.v3"
 )
 

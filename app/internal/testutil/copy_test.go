@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/v2/internal/testutil"
+	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
 func writeTestFile(t *testing.T, path string, data []byte, perm os.FileMode) {
