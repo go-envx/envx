@@ -25,10 +25,21 @@ tasks:
       - pnpm exec astro preview
 
   check:
-    desc: Lint, format, and type-check the docs
+    desc: Lint, format-check, and type-check the docs
+    cmds:
+      - pnpm exec biome check .
+      - pnpm exec astro check
+
+  fmt:
+    desc: Format and auto-fix lint issues in the docs
     cmds:
       - pnpm exec biome check . --write
-      - pnpm exec astro check
+
+  ci:
+    desc: Run CI checks and build the docs
+    cmds:
+      - task: check
+      - task: build
 
   clean:
     desc: Clean build artifacts and dependencies

@@ -25,11 +25,12 @@ All tasks run through [Task](https://taskfile.dev/) from the repository root. Ru
 | `task envx:build` | Build the binary to `bin/envx` |
 | `task envx:install` | Install to your Go `bin/` directory |
 | `task envx:test` | Run all tests with race detector and coverage |
-| `task envx:check` | Format, lint (golangci-lint v2), and scan for vulnerabilities |
+| `task envx:check` | Check formatting, lint (golangci-lint v2), and scan for vulnerabilities |
+| `task envx:fmt` | Auto-format Go source files (`golangci-lint fmt`) |
+| `task envx:ci` | Run CI checks, cross-OS lint, tests, and build |
 | `task envx:clean` | Remove build artifacts |
 
-> `task envx:check` runs `golangci-lint fmt` first, which **auto-formats** your
-> code. Always run it before committing.
+> `task envx:check` checks formatting without modifying files (`golangci-lint fmt --diff`). Run `task envx:fmt` to auto-format your code before committing.
 
 ## Directory structure
 

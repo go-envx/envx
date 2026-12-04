@@ -48,11 +48,25 @@ tasks:
       - go test {{.RACE_FLAG}} -tags=e2e ./test/...
 
   check:
-    desc: Run formatting, static analysis, and vulnerability scanning
+    desc: Check formatting, static analysis, and vulnerability scanning
     cmds:
-      - golangci-lint fmt
+      - golangci-lint fmt --diff
       - golangci-lint run
       - go tool govulncheck ./...
+
+  fmt:
+    desc: Format Go source files
+    cmds:
+      - golangci-lint fmt
+
+  ci:
+    desc: Run CI checks, tests, and build
+    cmds:
+      - task: check
+      - GOOS=darwin golangci-lint run
+      - GOOS=windows golangci-lint run
+      - task: test
+      - task: build
 
   clean:
     desc: Clean build artifacts
