@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/go-envx/envx/app/internal/lib/exitcode"
-	"github.com/go-envx/envx/app/internal/lib/printer"
+	"github.com/go-envx/envx/app/v2/internal/lib/exitcode"
+	"github.com/go-envx/envx/app/v2/internal/lib/printer"
 	"github.com/spf13/cobra"
 )
 

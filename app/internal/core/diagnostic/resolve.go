@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/go-envx/envx/app/internal/lib/severity"
+	"github.com/go-envx/envx/app/v2/internal/lib/severity"
 )
 
 var camelCaseKey = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)*$`)

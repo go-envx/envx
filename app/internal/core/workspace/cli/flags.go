@@ -3,8 +3,8 @@ package cli
 import (
 	"slices"
 
-	"github.com/go-envx/envx/app/internal/core/workspace"
-	"github.com/go-envx/envx/app/internal/lib/cliflags"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/lib/cliflags"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )

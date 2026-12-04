@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-envx/envx/app/internal/core/secrets"
-	"github.com/go-envx/envx/app/internal/core/workspace"
-	"github.com/go-envx/envx/app/internal/lib/atomicfile"
-	"github.com/go-envx/envx/app/internal/lib/crypt"
-	"github.com/go-envx/envx/app/internal/lib/filex"
-	"github.com/go-envx/envx/app/internal/lib/git"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/core/secrets"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/lib/atomicfile"
+	"github.com/go-envx/envx/app/v2/internal/lib/crypt"
+	"github.com/go-envx/envx/app/v2/internal/lib/filex"
+	"github.com/go-envx/envx/app/v2/internal/lib/git"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
 )
 
 var _ secrets.Keys = (*Repository)(nil)

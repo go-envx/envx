@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
 )
 
 // SchemaDocsURL is the manifest schema reference pointed to when a key is

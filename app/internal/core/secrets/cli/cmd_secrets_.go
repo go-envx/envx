@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/app/internal/lib/str"
+	"github.com/go-envx/envx/app/v2/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 

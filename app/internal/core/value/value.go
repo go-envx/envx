@@ -1,6 +1,6 @@
 package value
 
-import "github.com/go-envx/envx/app/internal/core/diagnostic"
+import "github.com/go-envx/envx/app/v2/internal/core/diagnostic"
 
 // Kind classifies the syntactic structure and source of an environment value.
 type Kind uint8

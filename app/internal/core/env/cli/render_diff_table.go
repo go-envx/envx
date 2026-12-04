@@ -3,9 +3,9 @@ package cli
 import (
 	"fmt"
 
-	"github.com/go-envx/envx/app/internal/core/env"
-	"github.com/go-envx/envx/app/internal/lib/printer"
-	"github.com/go-envx/envx/app/internal/lib/style"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/lib/printer"
+	"github.com/go-envx/envx/app/v2/internal/lib/style"
 )
 
 // table writes the diff as a headerless, sign-prefixed table.

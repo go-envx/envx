@@ -5,7 +5,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/go-envx/envx/app/internal/lib/filex"
+	"github.com/go-envx/envx/app/v2/internal/lib/filex"
 )
 
 // TestCollectFiles verifies recursive collection of files in sorted order.

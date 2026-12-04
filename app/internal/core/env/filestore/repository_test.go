@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/env/filestore"
+	"github.com/go-envx/envx/app/v2/internal/core/env/filestore"
 )
 
 // writeFile writes content to dir/name.

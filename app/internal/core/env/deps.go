@@ -1,9 +1,9 @@
 package env
 
 import (
-	"github.com/go-envx/envx/app/internal/core/value"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/app/internal/lib/process"
+	"github.com/go-envx/envx/app/v2/internal/core/value"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/lib/process"
 )
 
 // NamespaceData holds one parsed namespace file.

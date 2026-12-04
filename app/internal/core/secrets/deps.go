@@ -1,6 +1,6 @@
 package secrets
 
-import "github.com/go-envx/envx/app/internal/lib/crypt"
+import "github.com/go-envx/envx/app/v2/internal/lib/crypt"
 
 // Reader reads one group snapshot.
 type Reader interface {

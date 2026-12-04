@@ -4,6 +4,11 @@ version: 2
 
 project_name: envx
 
+git:
+  ignore_tags:
+    - "nightly-*"
+    - "app/*"
+
 builds:
   - main: ./cmd/envx
     binary: envx

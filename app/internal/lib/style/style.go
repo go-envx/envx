@@ -1,6 +1,6 @@
 package style
 
-import "github.com/go-envx/envx/app/internal/lib/severity"
+import "github.com/go-envx/envx/app/v2/internal/lib/severity"
 
 // ANSI control sequences used to open and close styling.
 const (

@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/go-envx/envx/app/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
 )
 
 // DiffParams selects two environments of one project to compare.

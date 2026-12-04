@@ -1,14 +1,14 @@
 package app
 
 import (
-	"github.com/go-envx/envx/app/internal/core/env"
-	envStore "github.com/go-envx/envx/app/internal/core/env/filestore"
-	"github.com/go-envx/envx/app/internal/core/external"
-	"github.com/go-envx/envx/app/internal/core/secrets"
-	"github.com/go-envx/envx/app/internal/core/secrets/keyring"
-	"github.com/go-envx/envx/app/internal/core/workspace"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/app/internal/lib/process"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
+	envStore "github.com/go-envx/envx/app/v2/internal/core/env/filestore"
+	"github.com/go-envx/envx/app/v2/internal/core/external"
+	"github.com/go-envx/envx/app/v2/internal/core/secrets"
+	"github.com/go-envx/envx/app/v2/internal/core/secrets/keyring"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/lib/process"
 )
 
 // valueResolverFactory builds operation-scoped value resolvers.

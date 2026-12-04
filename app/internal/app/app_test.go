@@ -9,15 +9,15 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/env"
-	"github.com/go-envx/envx/app/internal/core/scaffold"
-	"github.com/go-envx/envx/app/internal/core/secrets"
-	"github.com/go-envx/envx/app/internal/core/validate"
-	"github.com/go-envx/envx/app/internal/core/value"
-	"github.com/go-envx/envx/app/internal/core/workspace"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/app/internal/testutil"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/core/scaffold"
+	"github.com/go-envx/envx/app/v2/internal/core/secrets"
+	"github.com/go-envx/envx/app/v2/internal/core/validate"
+	"github.com/go-envx/envx/app/v2/internal/core/value"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/testutil"
 )
 
 // minimalWorkspace is the read-only composition fixture.

@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/external"
-	"github.com/go-envx/envx/app/internal/core/external/passwordstate"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/core/external"
+	"github.com/go-envx/envx/app/v2/internal/core/external/passwordstate"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
 )
 
 // apiKey is the key served to the fake API.

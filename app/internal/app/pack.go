@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/go-envx/envx/app/internal/core/pack"
+	"github.com/go-envx/envx/app/v2/internal/core/pack"
 )
 
 // NewPackService assembles the pack service for the workspace at configPath. Packing

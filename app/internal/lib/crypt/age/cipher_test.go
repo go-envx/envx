@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/lib/crypt"
-	"github.com/go-envx/envx/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/app/v2/internal/lib/crypt"
+	"github.com/go-envx/envx/app/v2/internal/lib/crypt/age"
 )
 
 func TestAgeAlgorithm(t *testing.T) {

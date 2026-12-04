@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/workspace"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/app/internal/lib/severity"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/lib/severity"
 )
 
 // materializeFixture serves a namespace with optional failing keys.

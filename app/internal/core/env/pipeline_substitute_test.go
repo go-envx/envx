@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/env/syntax"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/core/env/syntax"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
 )
 
 // substituteOp is an operation with the default grammar and the given host.

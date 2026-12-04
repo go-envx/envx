@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/external"
-	"github.com/go-envx/envx/app/internal/core/value"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/external"
+	"github.com/go-envx/envx/app/v2/internal/core/value"
 )
 
 // newResolver builds a resolver over passthrough with the given providers.

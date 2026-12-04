@@ -3,7 +3,7 @@ package emit
 import (
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
 )
 
 // fixture bundles a Service with its fakes.

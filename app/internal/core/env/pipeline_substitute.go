@@ -4,9 +4,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/env/syntax"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/env/syntax"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
 )
 
 // symbolTable is the substitution engine's view of the namespace.

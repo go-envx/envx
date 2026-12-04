@@ -3,7 +3,7 @@ package pack
 import (
 	"io"
 
-	"github.com/go-envx/envx/app/internal/core/secrets"
+	"github.com/go-envx/envx/app/v2/internal/core/secrets"
 )
 
 // SecretStore reads raw stored secret groups and serializes a selection of

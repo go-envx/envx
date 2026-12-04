@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/lib/strictyaml"
+	"github.com/go-envx/envx/app/v2/internal/lib/strictyaml"
 )
 
 type sampleRoot struct {

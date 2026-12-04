@@ -4,12 +4,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/env"
-	workspacecli "github.com/go-envx/envx/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/internal/lib/printer"
-	"github.com/go-envx/envx/app/internal/lib/stdio"
-	"github.com/go-envx/envx/app/internal/lib/str"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
+	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
+	"github.com/go-envx/envx/app/v2/internal/lib/printer"
+	"github.com/go-envx/envx/app/v2/internal/lib/stdio"
+	"github.com/go-envx/envx/app/v2/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 

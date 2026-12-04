@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/lib/cliflags"
+	"github.com/go-envx/envx/app/v2/internal/lib/cliflags"
 	"github.com/spf13/cobra"
 )
 

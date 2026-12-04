@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/pack"
-	"github.com/go-envx/envx/app/internal/core/secrets"
-	workspacecli "github.com/go-envx/envx/app/internal/core/workspace/cli"
-	workspaceStore "github.com/go-envx/envx/app/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/app/internal/lib/printer"
+	"github.com/go-envx/envx/app/v2/internal/core/pack"
+	"github.com/go-envx/envx/app/v2/internal/core/secrets"
+	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
+	workspaceStore "github.com/go-envx/envx/app/v2/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/app/v2/internal/lib/printer"
 )
 
 // fakeFactory builds a pack service from the workspace at the requested path

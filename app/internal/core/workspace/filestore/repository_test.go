@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/app/internal/core/workspace"
-	"github.com/go-envx/envx/app/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/app/internal/lib/str"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/app/v2/internal/lib/str"
 )
 
 var minimalManifest = str.Dedent(`

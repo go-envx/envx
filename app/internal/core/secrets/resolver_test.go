@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/secrets"
-	"github.com/go-envx/envx/app/internal/core/value"
-	"github.com/go-envx/envx/app/internal/lib/severity"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/secrets"
+	"github.com/go-envx/envx/app/v2/internal/core/value"
+	"github.com/go-envx/envx/app/v2/internal/lib/severity"
 )
 
 // countingDecrypter records decrypt calls.

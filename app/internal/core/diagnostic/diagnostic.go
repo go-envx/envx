@@ -1,6 +1,6 @@
 package diagnostic
 
-import "github.com/go-envx/envx/app/internal/lib/severity"
+import "github.com/go-envx/envx/app/v2/internal/lib/severity"
 
 // Code is a stable identifier for an application diagnostic condition.
 type Code string

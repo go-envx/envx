@@ -6,9 +6,9 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/validate"
-	"github.com/go-envx/envx/app/internal/lib/cliflags"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/validate"
+	"github.com/go-envx/envx/app/v2/internal/lib/cliflags"
 	"github.com/spf13/cobra"
 )
 

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/go-envx/envx/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/app/v2/internal/lib/yamlx"
 	"gopkg.in/yaml.v3"
 )
 

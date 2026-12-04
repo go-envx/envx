@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/go-envx/envx/app/internal/lib/severity"
-	"github.com/go-envx/envx/app/internal/lib/style"
+	"github.com/go-envx/envx/app/v2/internal/lib/severity"
+	"github.com/go-envx/envx/app/v2/internal/lib/style"
 )
 
 // columnGutter is the number of spaces separating adjacent table columns.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/testutil"
+	"github.com/go-envx/envx/app/v2/internal/testutil"
 )
 
 func TestEnsureIgnoredRejectsEmptyPath(t *testing.T) {

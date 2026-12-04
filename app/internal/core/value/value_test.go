@@ -3,9 +3,9 @@ package value_test
 import (
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/value"
-	"github.com/go-envx/envx/app/internal/lib/severity"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/value"
+	"github.com/go-envx/envx/app/v2/internal/lib/severity"
 )
 
 func TestKind_String(t *testing.T) {

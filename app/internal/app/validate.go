@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/go-envx/envx/app/internal/core/external"
-	"github.com/go-envx/envx/app/internal/core/validate"
+	"github.com/go-envx/envx/app/v2/internal/core/external"
+	"github.com/go-envx/envx/app/v2/internal/core/validate"
 )
 
 // NewValidateService assembles the validation service for the workspace at

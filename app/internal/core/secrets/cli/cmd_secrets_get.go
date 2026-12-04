@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"io"
 
-	workspacecli "github.com/go-envx/envx/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/internal/lib/str"
+	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
+	"github.com/go-envx/envx/app/v2/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 

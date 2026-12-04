@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/app/internal/core/env"
-	"github.com/go-envx/envx/app/internal/lib/filex"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/lib/filex"
 )
 
 // explainResultJSON is the machine-readable envelope for JSON output.

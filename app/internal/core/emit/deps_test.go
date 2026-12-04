@@ -3,7 +3,7 @@ package emit
 import (
 	"io"
 
-	"github.com/go-envx/envx/app/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
 )
 
 // fakeExplainer returns a fixed result and records every request.

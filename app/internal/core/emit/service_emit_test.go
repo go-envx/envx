@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/env"
-	"github.com/go-envx/envx/app/internal/core/value"
-	"github.com/go-envx/envx/app/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/core/value"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
 )
 
 // resolved returns an entry whose evaluation resolved to text.

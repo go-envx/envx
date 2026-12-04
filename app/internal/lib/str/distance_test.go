@@ -3,7 +3,7 @@ package str_test
 import (
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/lib/str"
+	"github.com/go-envx/envx/app/v2/internal/lib/str"
 )
 
 func TestLevenshtein(t *testing.T) {

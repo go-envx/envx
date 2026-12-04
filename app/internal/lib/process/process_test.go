@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/app/internal/lib/exitcode"
-	"github.com/go-envx/envx/app/internal/lib/stdio"
+	"github.com/go-envx/envx/app/v2/internal/lib/exitcode"
+	"github.com/go-envx/envx/app/v2/internal/lib/stdio"
 )
 
 // helperArg makes the test binary act as a portable child command.

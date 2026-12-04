@@ -8,9 +8,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/go-envx/envx/app/internal/core/scaffold"
-	"github.com/go-envx/envx/app/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/app/internal/lib/filex"
+	"github.com/go-envx/envx/app/v2/internal/core/scaffold"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/app/v2/internal/lib/filex"
 )
 
 func TestCreateWritesTemplateFiles(t *testing.T) {

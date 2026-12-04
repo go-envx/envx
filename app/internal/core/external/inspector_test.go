@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/external"
+	"github.com/go-envx/envx/app/v2/internal/core/external"
 )
 
 func TestInspectorCheckAvailable(t *testing.T) {

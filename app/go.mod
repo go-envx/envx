@@ -1,4 +1,4 @@
-module github.com/go-envx/envx/app
+module github.com/go-envx/envx/app/v2
 
 go 1.26.3
 

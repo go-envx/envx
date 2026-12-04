@@ -3,7 +3,7 @@ package emit
 import (
 	"io"
 
-	"github.com/go-envx/envx/app/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
 )
 
 // Explainer diagnoses one project environment without aborting per value.

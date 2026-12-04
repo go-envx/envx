@@ -3,8 +3,8 @@ package diagnostic_test
 import (
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/lib/severity"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/lib/severity"
 )
 
 func TestDefinitions_ReturnsCopy(t *testing.T) {

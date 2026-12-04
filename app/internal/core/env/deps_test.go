@@ -8,12 +8,12 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/go-envx/envx/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/app/internal/core/value"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/app/internal/lib/process"
-	"github.com/go-envx/envx/app/internal/lib/severity"
-	"github.com/go-envx/envx/app/internal/lib/str"
+	"github.com/go-envx/envx/app/v2/internal/core/diagnostic"
+	"github.com/go-envx/envx/app/v2/internal/core/value"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/lib/process"
+	"github.com/go-envx/envx/app/v2/internal/lib/severity"
+	"github.com/go-envx/envx/app/v2/internal/lib/str"
 )
 
 // secretPrefix marks values the fake resolver treats as secret references.

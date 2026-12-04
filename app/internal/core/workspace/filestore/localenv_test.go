@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/workspace"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
 )
 
 // loadLocalEnvPath loads a minimal manifest with extra top-level YAML.

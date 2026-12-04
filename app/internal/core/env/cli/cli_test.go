@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/core/env"
-	"github.com/go-envx/envx/app/internal/core/workspace"
-	workspacecli "github.com/go-envx/envx/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/app/internal/lib/filex"
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/app/internal/lib/process"
-	"github.com/go-envx/envx/app/internal/testutil"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/core/workspace"
+	workspacecli "github.com/go-envx/envx/app/v2/internal/core/workspace/cli"
+	"github.com/go-envx/envx/app/v2/internal/lib/filex"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/lib/process"
+	"github.com/go-envx/envx/app/v2/internal/testutil"
 	"github.com/spf13/cobra"
 )
 

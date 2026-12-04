@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/go-envx/envx/app/internal/lib/exitcode"
+	"github.com/go-envx/envx/app/v2/internal/lib/exitcode"
 )
 
 func TestErrorFormatting(t *testing.T) {

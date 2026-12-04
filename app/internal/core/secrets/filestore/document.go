@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-envx/envx/app/internal/core/secrets"
-	"github.com/go-envx/envx/app/internal/lib/strictyaml"
-	"github.com/go-envx/envx/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/app/v2/internal/core/secrets"
+	"github.com/go-envx/envx/app/v2/internal/lib/strictyaml"
+	"github.com/go-envx/envx/app/v2/internal/lib/yamlx"
 	"gopkg.in/yaml.v3"
 )
 

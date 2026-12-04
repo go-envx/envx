@@ -3,8 +3,8 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/app/internal/core/emit"
-	"github.com/go-envx/envx/app/internal/lib/cliflags"
+	"github.com/go-envx/envx/app/v2/internal/core/emit"
+	"github.com/go-envx/envx/app/v2/internal/lib/cliflags"
 )
 
 // Flags local to the emit command.

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/app/internal/testutil"
+	"github.com/go-envx/envx/app/v2/internal/lib/hostenv"
+	"github.com/go-envx/envx/app/v2/internal/testutil"
 )
 
 const (
@@ -108,7 +108,7 @@ func runSuite(m *testing.M) int {
 		ctx, "go", "build",
 		"-ldflags", "-X main.version=test",
 		"-o", envxPath,
-		"github.com/go-envx/envx/app/cmd/envx",
+		"github.com/go-envx/envx/app/v2/cmd/envx",
 	)
 	build.Stdout = os.Stderr
 	build.Stderr = os.Stderr

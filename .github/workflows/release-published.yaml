@@ -112,7 +112,7 @@ jobs:
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
       # Publish the Go module version tag (`app/vX.Y.Z`) so
-      # `go install github.com/go-envx/envx/app/cmd/envx@vX.Y.Z` (and `@latest`)
+      # `go install github.com/go-envx/envx/app/v2/cmd/envx@vX.Y.Z` (and `@latest`)
       # resolves. The module lives in the `app/` subdirectory, so Go needs a tag
       # prefixed with the module path. It points at the same commit as the release.
       - name: Publish Go module tag

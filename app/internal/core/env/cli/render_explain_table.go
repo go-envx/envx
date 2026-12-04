@@ -1,10 +1,10 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/app/internal/core/env"
-	"github.com/go-envx/envx/app/internal/lib/filex"
-	"github.com/go-envx/envx/app/internal/lib/printer"
-	"github.com/go-envx/envx/app/internal/lib/str"
+	"github.com/go-envx/envx/app/v2/internal/core/env"
+	"github.com/go-envx/envx/app/v2/internal/lib/filex"
+	"github.com/go-envx/envx/app/v2/internal/lib/printer"
+	"github.com/go-envx/envx/app/v2/internal/lib/str"
 )
 
 // table writes an aligned table led by a banner when resolution is incomplete.
