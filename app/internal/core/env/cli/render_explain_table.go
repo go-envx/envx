@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"path/filepath"
+
 	"github.com/go-envx/envx/v2/app/internal/core/env"
 	"github.com/go-envx/envx/v2/app/internal/lib/filex"
 	"github.com/go-envx/envx/v2/app/internal/lib/printer"
@@ -59,7 +61,7 @@ func (r explainRenderer) sourceLabel(s env.Source, workspaceDir string) string {
 	if r.absolute {
 		return s.Path
 	}
-	return filex.RelativeTo(workspaceDir, s.Path)
+	return filepath.ToSlash(filex.RelativeTo(workspaceDir, s.Path))
 }
 
 // toTableBanner writes leading severity lines to standard error when resolution is

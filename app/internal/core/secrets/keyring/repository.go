@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
@@ -30,6 +31,9 @@ const (
 // Repository resolves private keys from the process environment and the local
 // env file, and retains new keys in that file.
 type Repository struct {
+	// mu serializes Retain calls so concurrent writes and .gitignore updates do
+	// not race on the same files.
+	mu sync.Mutex
 	// path is the fallback local env file path when hostEnv supplies none.
 	path string
 	// hostEnv serves process-environment overrides and the effective local env
@@ -125,6 +129,9 @@ func (r *Repository) Retain(group string, pair crypt.Keypair) error {
 	if strings.ContainsAny(pair.PrivateKey, "\r\n") {
 		return errors.New("private key contains a line break")
 	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
 	path, err := r.effectivePath()
 	if err != nil {

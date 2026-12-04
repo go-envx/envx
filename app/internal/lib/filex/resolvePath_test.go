@@ -10,7 +10,8 @@ import (
 func TestResolvePath(t *testing.T) {
 	t.Parallel()
 
-	base := filepath.Join(string(filepath.Separator), "workspace")
+	root := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
+	base := filepath.Join(root, "workspace")
 	tests := []struct {
 		name string
 		path string
@@ -24,14 +25,14 @@ func TestResolvePath(t *testing.T) {
 		{
 			name: "absolute",
 			path: filepath.Join(
-				string(filepath.Separator),
+				root,
 				"other",
 				"store",
 				"..",
 				"config.yaml",
 			),
 			want: filepath.Join(
-				string(filepath.Separator),
+				root,
 				"other",
 				"config.yaml",
 			),

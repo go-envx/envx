@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v2/app/internal/core/emit"
@@ -86,8 +87,9 @@ func TestRenderGolden(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reading golden: %v", err)
 			}
-			if got := render(t, sampleEntries(), tt.options); got != string(want) {
-				t.Errorf("output mismatch\n--- got\n%s--- want\n%s", got, want)
+			wantStr := strings.ReplaceAll(string(want), "\r\n", "\n")
+			if got := render(t, sampleEntries(), tt.options); got != wantStr {
+				t.Errorf("output mismatch\n--- got\n%s--- want\n%s", got, wantStr)
 			}
 		})
 	}

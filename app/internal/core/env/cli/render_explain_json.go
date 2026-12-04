@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"path/filepath"
+
 	"github.com/go-envx/envx/v2/app/internal/core/env"
 	"github.com/go-envx/envx/v2/app/internal/lib/filex"
 )
@@ -62,13 +64,13 @@ func (r explainRenderer) toEntryJSON(
 ) explainEntryJSON {
 	source := e.Origin.Winner.Path
 	if !r.absolute {
-		source = filex.RelativeTo(workspaceDir, source)
+		source = filepath.ToSlash(filex.RelativeTo(workspaceDir, source))
 	}
 	shadowed := make([]string, 0, len(e.Origin.Shadowed))
 	for _, s := range e.Origin.Shadowed {
 		path := s.Path
 		if !r.absolute {
-			path = filex.RelativeTo(workspaceDir, path)
+			path = filepath.ToSlash(filex.RelativeTo(workspaceDir, path))
 		}
 		shadowed = append(shadowed, path)
 	}

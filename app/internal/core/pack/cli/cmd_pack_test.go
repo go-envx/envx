@@ -250,7 +250,8 @@ func TestOutputPackReportsFilesAndRunHint(t *testing.T) {
 	wants := []string{
 		"Packed 2 files into /dist for environments [production]:",
 		"  app/app.yaml",
-		"envx run app --env production --config /dist/envx.yaml -- <command>",
+		"envx run app --env production --config " +
+			filepath.FromSlash("/dist/envx.yaml") + " -- <command>",
 	}
 	for _, want := range wants {
 		if !strings.Contains(got, want) {

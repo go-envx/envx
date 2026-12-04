@@ -168,8 +168,9 @@ func assertGolden(t *testing.T, name, got string) {
 	if err != nil {
 		t.Fatalf("reading golden: %v", err)
 	}
-	if got != string(want) {
-		t.Errorf("%s mismatch\ngot:\n%s\nwant:\n%s", name, got, want)
+	wantStr := strings.ReplaceAll(string(want), "\r\n", "\n")
+	if got != wantStr {
+		t.Errorf("%s mismatch\ngot:\n%s\nwant:\n%s", name, got, wantStr)
 	}
 }
 
