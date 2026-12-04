@@ -3,7 +3,9 @@ name: Release (on publish) 🏷️
 # Fires when you PUBLISH a drafted release (see release-draft.yaml). Publishing is what
 # creates the immutable `vX.Y.Z` tag; this workflow then does everything that
 # must only happen for a real, public release:
-#   • build & push the multi-arch GHCR container image
+#   • package & push the multi-arch GHCR container image using the exact Linux
+#     binaries from the published release (verified against checksums.txt)
+#   • attest container image build provenance
 #   • publish the Go module tag (`app/vX.Y.Z`) so `go install ...@vX.Y.Z` resolves
 #   • deploy the docs site
 #
@@ -33,26 +35,44 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the app/vX.Y.Z module tag
-      packages: write # push the container image to GHCR
-    defaults:
-      run:
-        working-directory: app
-    env:
-      TAG: ${{ github.event.release.tag_name }}
+      packages: write # push the container image & attestations to GHCR
+      id-token: write # OIDC token for SLSA build provenance attestation
+      attestations: write # publish build provenance attestation
     steps:
       - name: Checkout the released tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name }}
-          fetch-depth: 0 # full history + tags so GoReleaser derives the version
-      - name: Setup tools
-        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-        with:
-          install_args: go goreleaser
-      # GoReleaser builds the multi-arch envx image with buildx. QEMU enables the
-      # arm64 build on the amd64 runner; the login lets it push to GHCR.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+          fetch-depth: 0
+      # Reuse the exact Linux binaries built and verified in the draft release
+      # instead of rebuilding, so the container image matches checksums.txt.
+      - name: Download & verify Linux binaries
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG#v}"
+          CTX_DIR="${RUNNER_TEMP}/docker-ctx"
+          mkdir -p "${CTX_DIR}/linux/amd64" "${CTX_DIR}/linux/arm64"
+          gh release download "${TAG}" \
+            --dir "${CTX_DIR}" \
+            --pattern "envx_${VERSION}_linux_amd64.tar.gz" \
+            --pattern "envx_${VERSION}_linux_arm64.tar.gz" \
+            --pattern "checksums.txt"
+          (
+            cd "${CTX_DIR}"
+            expected="$(grep -E "^[0-9a-f]{64}  envx_${VERSION//./\\.}_linux_(amd64|arm64)\.tar\.gz$" checksums.txt)"
+            if [ "$(printf '%s\n' "${expected}" | wc -l)" -ne 2 ]; then
+              echo "::error::Expected 2 Linux archive entries in checksums.txt"
+              exit 1
+            fi
+            printf '%s\n' "${expected}" | sha256sum -c -
+            tar -xzf "envx_${VERSION}_linux_amd64.tar.gz" -C linux/amd64 envx
+            tar -xzf "envx_${VERSION}_linux_arm64.tar.gz" -C linux/arm64 envx
+          )
+          cp app/Dockerfile "${CTX_DIR}/Dockerfile"
+          echo "DOCKER_CTX=${CTX_DIR}" >> "$GITHUB_ENV"
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to GitHub Container Registry
@@ -61,15 +81,36 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Build + push ONLY the container image. RELEASE_DISABLE=true turns off
-      # GoReleaser's GitHub-release pipe (see .goreleaser.yaml), so it never tries
-      # to modify the release you just published — which is now immutable — it
-      # just rebuilds the binaries and pushes the multi-arch image.
+      - name: Extract container metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ github.event.release.tag_name }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }}
+            type=semver,pattern={{major}},value=${{ github.event.release.tag_name }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=envx
+            org.opencontainers.image.description=Composable environment management for multi-project workspaces.
+            org.opencontainers.image.licenses=MIT
       - name: Build & push container image
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_DISABLE: "true"
-        run: goreleaser release --clean
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ env.DOCKER_CTX }}
+          file: ${{ env.DOCKER_CTX }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+      - name: Attest container image provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
       # Publish the Go module version tag (`app/vX.Y.Z`) so
       # `go install github.com/go-envx/envx/app/cmd/envx@vX.Y.Z` (and `@latest`)
       # resolves. The module lives in the `app/` subdirectory, so Go needs a tag

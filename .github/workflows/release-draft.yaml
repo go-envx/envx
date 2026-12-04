@@ -1,18 +1,22 @@
 name: Release (draft) 🚀
 
-# Cuts a DRAFT release MANUALLY from the Actions tab. Nothing is public here: you
-# review and test the draft, then click "Publish" in the GitHub UI. Publishing
-# creates the immutable `vX.Y.Z` tag, which triggers release-published.yaml to
-# push the container image + module tag and deploy docs.
+# Maintains a DRAFT release automatically on every push to `main` (with
+# `workflow_dispatch` as a manual escape hatch).
 #
-# The version is derived by `svu` — the next semver from Conventional Commits
-# since the last release; drive a major bump with a `feat!:` / `BREAKING CHANGE:`
-# commit. The draft itself is the preview and the review gate — mis-cut a release
-# and you just discard the draft and re-run.
+# `svu` computes the next SemVer on `main` scoped to `app/` (`feat:` -> minor,
+# `fix:` -> patch, `<type>!:` -> major, `--always` patch fallback). GoReleaser
+# builds the binaries + changelog and creates a fresh DRAFT release without
+# pushing any tag. Nothing is public until you review, test the draft binary,
+# and click "Publish" in the GitHub UI — publishing creates the immutable
+# `vX.Y.Z` tag and triggers release-published.yaml to push the GHCR image (using
+# the exact same verified Linux binaries), tag `app/vX.Y.Z`, and deploy docs.
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
-# Never build two drafts at once.
+# Never build two drafts concurrently.
 concurrency:
   group: release-draft
   cancel-in-progress: false
@@ -23,13 +27,14 @@ permissions:
 
 jobs:
   # ─────────────────────────────────────────────────────────────
-  # Draft: resolve version, build binaries + changelog, create a DRAFT release
+  # Draft: resolve version, run tests, build binaries + changelog, create DRAFT
   # ─────────────────────────────────────────────────────────────
   draft:
     name: Draft release
+    if: ${{ github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the draft GitHub release (no tag is pushed)
+      contents: write # create/replace the draft GitHub release (no tag is pushed)
     defaults:
       run:
         working-directory: app
@@ -40,43 +45,38 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # full history + tags for svu and the changelog
+          ref: ${{ github.sha }}
+          fetch-depth: 0 # full history + tags for version resolution and changelog
       - name: Setup tools
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
-          install_args: go goreleaser svu
-      # Derive the version: svu computes the next semver from Conventional Commits
-      # since the last release. If nothing qualifies (next == current), stop —
-      # there is nothing to release.
+          install_args: go goreleaser svu task
       - name: Resolve version
         run: |
-          current="$(svu current 2>/dev/null || echo v0.0.0)"; current="${current#v}"
-          next="$(svu next)"; next="${next#v}"
-          if [ "$next" = "$current" ]; then
-            echo "::error::No qualifying commits since v${current} — nothing to release."
-            exit 1
-          fi
-          echo "svu resolved: v${current} -> v${next}"
-          echo "VERSION=${next}" >> "$GITHUB_ENV"
-      # A draft is safe to rebuild. Refuse only if a REAL release already exists
-      # for this version; otherwise clear any leftover draft so GoReleaser can
-      # recreate it cleanly (a draft has no tag, so nothing on the remote is
-      # deleted).
+          next="$(svu next --always --tag.pattern 'v[0-9]*' --log.directory .)"
+          VERSION="${next#v}"
+          echo "Resolved version: v${VERSION}"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+      - name: Run tests
+        run: task test
+      # Refuse if a published release already exists for this version; otherwise
+      # clear any existing draft release (including an older bump like v1.1.1
+      # superseded by v1.2.0) so GoReleaser writes one clean draft.
       - name: Guard against an existing release
         run: |
           if gh release view "v${VERSION}" --json isDraft --jq .isDraft >/dev/null 2>&1; then
-            if [ "$(gh release view "v${VERSION}" --json isDraft --jq .isDraft)" = "true" ]; then
-              echo "Removing the existing draft v${VERSION} so it can be rebuilt."
-              gh release delete "v${VERSION}" --yes
-            else
+            if [ "$(gh release view "v${VERSION}" --json isDraft --jq .isDraft)" != "true" ]; then
               echo "::error::A published release v${VERSION} already exists — aborting."
               exit 1
             fi
           fi
-      # Create the tag GoReleaser derives the version from, but do NOT push it.
-      # GitHub creates the real tag (at the commit in `target_commitish`) only
-      # when you publish the draft, so nothing is locked under immutable releases
-      # yet. Guarded for re-runs on the same runner.
+          for draft_tag in $(gh release list --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName'); do
+            echo "Removing existing draft ${draft_tag} so it can be rebuilt cleanly."
+            gh release delete "${draft_tag}" --yes
+          done
+      # Create the local-only annotated tag GoReleaser derives the version from,
+      # without pushing it. GitHub creates the real tag (at `target_commitish`)
+      # only when you publish the draft.
       - name: Create local release tag
         run: |
           if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
@@ -86,24 +86,23 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git tag -a "v${VERSION}" -m "v${VERSION}"
           fi
-      # Build binaries + changelog and create the DRAFT release (release.draft is
-      # true in .goreleaser.yaml). `--skip=docker` defers the container image to
-      # release-published.yaml — no image is pushed for a draft you might discard.
       - name: Build draft release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_DISABLE: "false" # create the draft release (see .goreleaser.yaml)
-        run: goreleaser release --clean --skip=docker
+          GORELEASER_CURRENT_TAG: "v${{ env.VERSION }}"
+        run: goreleaser release --clean
       - name: Summary
         env:
           RELEASES_URL: ${{ github.server_url }}/${{ github.repository }}/releases
+          COMMIT: ${{ github.sha }}
         run: |
           {
             echo "## Draft release ready for review"
             echo ""
             echo "- **Version:** \`v${VERSION}\` (draft — not yet public)"
+            echo "- **Commit:** \`${COMMIT}\`"
             echo "- **Next:** review the assets + changelog, download a binary to test, then **Publish** the draft."
-            echo "- Publishing creates the \`v${VERSION}\` tag and triggers the image build, module tag, and docs deploy."
+            echo "- Publishing creates the \`v${VERSION}\` tag and triggers the container image push, module tag, and docs deploy."
             echo ""
             echo "[Open drafts →](${RELEASES_URL})"
           } >> "$GITHUB_STEP_SUMMARY"

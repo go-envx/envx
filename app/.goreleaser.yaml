@@ -33,45 +33,21 @@ checksum:
   name_template: "checksums.txt"
   algorithm: sha256
 
-# Minimal `scratch` image published to GHCR containing only the binary. It is a
-# binary donor: consumers `COPY --from=ghcr.io/go-envx/envx:<tag> /envx ...` into
-# their own images (see ./Dockerfile). Uses buildx to build a multi-arch manifest
-# from the already-built linux binaries — no rebuild.
-dockers_v2:
-  - images:
-      - ghcr.io/go-envx/envx
-    # `{{ .Version }}` (e.g. 1.0.1) is the reproducible pin consumers should use;
-    # the rolling `latest`/`1`/`1.0` tags are conveniences.
-    tags:
-      - "{{ .Version }}"
-      - "{{ .Major }}.{{ .Minor }}"
-      - "{{ .Major }}"
-      - "latest"
-    platforms:
-      - linux/amd64
-      - linux/arm64
-    # OCI labels for provenance. `image.source` links the GHCR package to the
-    # repository (and inherits its visibility/permissions).
-    labels:
-      org.opencontainers.image.title: "{{ .ProjectName }}"
-      org.opencontainers.image.description: "Composable environment management for multi-project workspaces."
-      org.opencontainers.image.version: "{{ .Version }}"
-      org.opencontainers.image.revision: "{{ .FullCommit }}"
-      org.opencontainers.image.source: "https://github.com/go-envx/envx"
-      org.opencontainers.image.licenses: "MIT"
-
 changelog:
   sort: asc
   groups:
+    - title: "💥 Breaking Changes"
+      regexp: '^(\w+)(\(.+\))?!:'
+      order: 0
     - title: "✨ Features"
       regexp: '^feat(\(.+\))?:'
-      order: 0
+      order: 1
     - title: "🐛 Bug Fixes"
       regexp: '^fix(\(.+\))?:'
-      order: 1
+      order: 2
     - title: "📚 Documentation"
       regexp: '^docs(\(.+\))?:'
-      order: 2
+      order: 3
     - title: "🔧 Maintenance"
       order: 999
 
@@ -80,15 +56,8 @@ changelog:
 # NOT push the git tag. You review and test the draft, then click "Publish" in
 # the GitHub UI — that is what creates the immutable tag and makes the release
 # public. Nothing is public (no tag, no image, no docs) until you publish.
-#
-# `disable` is toggled by the RELEASE_DISABLE env var so the SAME config serves
-# two phases: the draft build leaves it "false" (create the draft release),
-# while the post-publish image build (release-published.yaml) sets it "true" so
-# GoReleaser pushes ONLY the container image and never tries to modify the
-# already-published — and now immutable — release.
 release:
   draft: true
-  disable: '{{ envOrDefault "RELEASE_DISABLE" "false" }}'
   prerelease: auto
   # A draft's tag isn't pushed, so tell GitHub which commit to tag when the
   # draft is published.

@@ -7,10 +7,10 @@
 #
 #   COPY --from=ghcr.io/go-envx/envx:2.0.0 /envx /usr/local/bin/envx
 #
-# GoReleaser builds the binaries for every target platform (see the `dockers_v2`
-# block in .goreleaser.yaml); this Dockerfile only copies the one matching the
-# platform being built. Do NOT add a build stage here — that would rebuild the
-# binary GoReleaser already produced.
+# Release-draft.yaml builds the Linux binaries via GoReleaser, and
+# release-published.yaml extracts the verified release binaries per platform
+# into the build context. Do NOT add a build stage here — that would rebuild
+# the binaries already verified in the draft release.
 FROM scratch
 
 # Predefined buildx build arg (e.g. "linux/amd64"). It selects which prebuilt

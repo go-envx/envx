@@ -39,7 +39,7 @@ jobs:
               - 'docs/**'
 
   # ─────────────────────────────────────────────────────────────
-  # Commitlint: Validate PR title follows conventional commits
+  # Commitlint: Validate PR title and block BREAKING CHANGE in body
   # ─────────────────────────────────────────────────────────────
   commitlint:
     name: Commit Lint
@@ -54,15 +54,19 @@ jobs:
             feat
             fix
             docs
-            style
-            refactor
-            perf
-            test
-            build
-            ci
             chore
-            revert
           requireScope: false
+      - name: Reject BREAKING CHANGE in PR message
+        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
+        with:
+          script: |
+            const title = context.payload.pull_request.title || '';
+            const body = context.payload.pull_request.body || '';
+            if (/BREAKING[ -]CHANGE/.test(title) || /BREAKING[ -]CHANGE/.test(body)) {
+              core.setFailed(
+                'Do not use "BREAKING CHANGE" or "BREAKING-CHANGE" in the PR title or body. Append `!` before `:` on the PR title type (e.g. `feat!:`, `fix!:`, `chore!:`) instead.'
+              );
+            }
 
   # ─────────────────────────────────────────────────────────────
   # Check: Run formatting and static analysis
