@@ -1,4 +1,4 @@
-name: PR Labeler 🏷️
+name: Pull Request Labeler
 
 # Automatically syncs the release-type label on a pull request from its title
 # prefix (`feat` -> `feature`, `fix` -> `fix`, `docs` -> `documentation`,

@@ -7,10 +7,10 @@
 #
 #   COPY --from=ghcr.io/go-envx/envx:2.0.0 /envx /usr/local/bin/envx
 #
-# Release-draft.yaml builds the Linux binaries via GoReleaser, and
-# release-published.yaml extracts the verified release binaries per platform
-# into the build context. Do NOT add a build stage here — that would rebuild
-# the binaries already verified in the draft release.
+# The release workflows build the Linux binaries via GoReleaser and extract
+# the verified binaries per platform into the build context. Do NOT add a build
+# stage here — that would rebuild the binaries already verified in the draft
+# release.
 FROM scratch
 
 # Predefined buildx build arg (e.g. "linux/amd64"). It selects which prebuilt

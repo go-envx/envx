@@ -1,4 +1,4 @@
-name: Release (draft) 🚀
+name: Release: Draft
 
 # Maintains a DRAFT release automatically on every push to `main` (with
 # `workflow_dispatch` as a manual escape hatch).
@@ -8,7 +8,7 @@ name: Release (draft) 🚀
 # builds the binaries + changelog and creates a fresh DRAFT release without
 # pushing any tag. Nothing is public until you review, test the draft binary,
 # and click "Publish" in the GitHub UI — publishing creates the immutable
-# `vX.Y.Z` tag and triggers release-published.yaml to push the GHCR image (using
+# `vX.Y.Z` tag and triggers release-publish.yaml to push the GHCR image (using
 # the exact same verified Linux binaries) and deploy docs.
 on:
   push:

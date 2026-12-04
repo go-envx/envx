@@ -1,7 +1,7 @@
-name: Release (docs) 📜
+name: Deploy Documentation
 
 # Builds and publishes the documentation site to GitHub Pages. It runs either:
-#   • as part of a release — called by release-published.yaml via `workflow_call`,
+#   • as part of a release — called by release-publish.yaml via `workflow_call`,
 #     so the site is deployed in lockstep with a published version, or
 #   • on demand — `workflow_dispatch` from the Actions tab, for a docs-only fix
 #     between releases (built from the branch/tag you select).

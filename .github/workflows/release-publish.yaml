@@ -1,4 +1,4 @@
-name: Release (on publish) 🏷️
+name: Release: Publish
 
 # Fires when you PUBLISH a drafted release (see release-draft.yaml). Publishing is what
 # creates the immutable `vX.Y.Z` tag; this workflow then does everything that
@@ -16,7 +16,7 @@ on:
 
 # Don't finalize the same release twice at once.
 concurrency:
-  group: release-published-${{ github.event.release.tag_name }}
+  group: release-publish-${{ github.event.release.tag_name }}
   cancel-in-progress: false
 
 # Least-privilege default; each job elevates only what it needs.
@@ -121,4 +121,4 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    uses: ./.github/workflows/release-docs.yaml
+    uses: ./.github/workflows/deploy-docs.yaml
