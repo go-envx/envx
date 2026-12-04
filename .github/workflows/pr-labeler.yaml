@@ -1,9 +1,8 @@
 name: Pull Request Labeler
 
 # Automatically syncs the release-type label on a pull request from its title
-# prefix (`feat` -> `feature`, `fix` -> `fix`, `docs` -> `documentation`,
-# `chore` -> `chore`, plus `breaking` when `!:` is used) without touching
-# other manual labels.
+# prefix (`feat` -> `feature`, `fix` -> `fix`, plus `breaking` when `!:` is
+# used) without touching other manual labels.
 on:
   pull_request_target:
     types: [opened, edited, reopened]
@@ -33,13 +32,11 @@ jobs:
 
             // Parse `<type>(<optional scope>)<!?>:` from the PR title.
             const match = (pr.title || '').match(
-              /^(feat|fix|docs|chore)(?:\([^)]+\))?(!)?:/
+              /^(\w+)(?:\([^)]+\))?(!)?:/
             );
             const typeToLabel = {
               feat: 'feature',
               fix: 'fix',
-              docs: 'documentation',
-              chore: 'chore',
             };
 
             // Only these labels are synced automatically; manual labels (e.g. `security`) are left untouched.
@@ -50,7 +47,9 @@ jobs:
 
             const targetLabels = new Set();
             if (match) {
-              targetLabels.add(typeToLabel[match[1]]);
+              if (typeToLabel[match[1]]) {
+                targetLabels.add(typeToLabel[match[1]]);
+              }
               if (match[2] === '!') {
                 targetLabels.add('breaking');
               }
