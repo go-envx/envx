@@ -1,15 +1,14 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/app/internal/core"
-	emitcli "github.com/go-envx/envx/app/internal/features/emit/cli"
-	envcli "github.com/go-envx/envx/app/internal/features/env/cli"
-	packcli "github.com/go-envx/envx/app/internal/features/pack/cli"
-	runnercli "github.com/go-envx/envx/app/internal/features/runner/cli"
-	scaffoldcli "github.com/go-envx/envx/app/internal/features/scaffold/cli"
-	secretscli "github.com/go-envx/envx/app/internal/features/secrets/cli"
-	validatecli "github.com/go-envx/envx/app/internal/features/validate/cli"
-	"github.com/go-envx/envx/app/internal/shared/flags"
+	emitcli "github.com/go-envx/envx/v2/app/internal/core/emit/cli"
+	envcli "github.com/go-envx/envx/v2/app/internal/core/env/cli"
+	packcli "github.com/go-envx/envx/v2/app/internal/core/pack/cli"
+	scaffoldcli "github.com/go-envx/envx/v2/app/internal/core/scaffold/cli"
+	secretscli "github.com/go-envx/envx/v2/app/internal/core/secrets/cli"
+	validatecli "github.com/go-envx/envx/v2/app/internal/core/validate/cli"
+	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
 	"github.com/spf13/cobra"
 )
 
@@ -18,10 +17,24 @@ const (
 	rootShort = "envx is a CLI tool for managing environment variables"
 )
 
-// NewRootCmd builds the command tree. It registers the persistent --config flag,
-// which every action reads back through core.GetInput to locate the manifest.
-// The build metadata in info is rendered by the --version flag.
-func NewRootCmd(info BuildInfo) *cobra.Command {
+// appFactory aggregates every command package's service factory.
+type appFactory interface {
+	emitcli.Factory
+	envcli.Factory
+	packcli.Factory
+	scaffoldcli.Factory
+	secretscli.Factory
+	validatecli.Factory
+}
+
+// NewRootCommand builds the command tree. It registers the persistent --config
+// flag, renders info for --version, and installs the normalized streams so
+// handlers can read them through Cobra's effective stream accessors.
+func NewRootCommand(
+	info BuildInfo,
+	factory appFactory,
+	streams stdio.Streams,
+) *cobra.Command {
 	root := &cobra.Command{
 		Use:           rootUsage,
 		Short:         rootShort,
@@ -31,7 +44,7 @@ func NewRootCmd(info BuildInfo) *cobra.Command {
 			// Parsing and validation have already succeeded by the time this
 			// runs, so silence Cobra's usage dump on any later (runtime) error;
 			// usage and validation errors happen earlier and still show help.
-			// main.go reads this same flag to map the process exit code.
+			// Execute reads this same flag to map the process exit code.
 			cmd.SilenceUsage = true
 			return nil
 		},
@@ -40,22 +53,24 @@ func NewRootCmd(info BuildInfo) *cobra.Command {
 		},
 	}
 
-	flags.Bind(root.PersistentFlags(), new(string), &flags.Config)
+	streams = streams.Normalized()
+	root.SetIn(streams.In)
+	root.SetOut(streams.Out)
+	root.SetErr(streams.ErrOut)
 
-	app := core.NewApp()
+	workspacecli.BindConfig(root)
 
 	root.AddCommand(
-		scaffoldcli.NewCreateCommand(app),
-		envcli.NewGetCmd(),
-		secretscli.NewKeypairCmd(app),
-		packcli.NewPackCmd(),
-		runnercli.NewRunCmd(),
-		envcli.NewSetCmd(),
-		envcli.NewExplainCmd(),
-		emitcli.NewEmitCmd(),
-		envcli.NewDiffCmd(),
-		secretscli.NewSecretsCommand(app),
-		validatecli.NewValidateCmd(),
+		scaffoldcli.NewCreateCommand(factory),
+		envcli.NewGetCommand(factory),
+		secretscli.NewKeypairCommand(factory),
+		packcli.NewPackCommand(factory),
+		envcli.NewRunCommand(factory),
+		envcli.NewExplainCommand(factory),
+		emitcli.NewEmitCommand(factory),
+		envcli.NewDiffCommand(factory),
+		secretscli.NewSecretsCommand(factory),
+		validatecli.NewValidateCommand(factory),
 	)
 	return root
 }

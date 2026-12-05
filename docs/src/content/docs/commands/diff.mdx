@@ -1,6 +1,6 @@
 ---
 title: diff
-description: Compare a project's resolved environment across two environments.
+description: Compare a project's declared values across two environments.
 sidebar:
   order: 7
 ---
@@ -11,9 +11,13 @@ import ExampleBox from '#components/ExampleBox.astro';
 envx diff <project> <env-a> <env-b>
 ```
 
-`diff` resolves the same project under two environments and reports the differences: keys added, removed, or changed between `env-a` and `env-b`.
+`diff` merges the same project under two environments and reports the differences: keys added, removed, or changed between `env-a` and `env-b`.
+
+`diff` compares declared values and never resolves secrets: references and `{{VAR}}` substitutions are compared as written.
 
 Use `--output json` for machine-readable output.
+
+The table prefixes each row with a sign: `+` for a key only in `env-b`, `-` for a key only in `env-a`, and `~` for a key whose value differs. The JSON object has matching `added`, `removed`, and `changed` arrays; an empty one is omitted.
 
 ## Arguments
 
@@ -98,5 +102,7 @@ The examples below use the same `api` workspace, comparing its two environments.
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
 | `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
+| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `{{VAR}}` substitution. |
+| `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
 
-Plus the [global flags](../overview/#global-flags). The `--require-overlays`, `--prefix`, `--suffix`, and `--delimiter` flags map to [settings](../../configuration/schema/#settings-2) and override the values in `envx.yaml`.
+Plus the [global flags](../overview/#global-flags). The setting flags map to [settings](../../configuration/schema/#settings-2) and override the values in `envx.yaml`.

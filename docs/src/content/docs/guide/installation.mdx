@@ -10,7 +10,7 @@ envx is a single self-contained binary. Choose whichever method fits your setup.
 Install the latest release with the Go toolchain:
 
 ```sh
-go install github.com/go-envx/envx/app/cmd/envx@latest
+go install github.com/go-envx/envx/v2/app/cmd/envx@latest
 ```
 
 ## Binary
@@ -40,10 +40,10 @@ mise use -g github:go-envx/envx
 envx publishes a minimal `scratch` image to the GitHub Container Registry (`ghcr.io/go-envx/envx`) that contains only the binary. Copy it into your own image with a build stage instead of downloading and verifying a release archive yourself:
 
 ```dockerfile
-COPY --from=ghcr.io/go-envx/envx:1.0.1 /envx /usr/local/bin/envx
+COPY --from=ghcr.io/go-envx/envx:2.0.0 /envx /usr/local/bin/envx
 ```
 
-Pin to an exact version for reproducible builds. The rolling `latest`, `1`, and `1.0` tags are also published.
+Pin to an exact version for reproducible builds. The rolling `latest`, `2`, and `2.0` tags are also published.
 
 ## Verify
 

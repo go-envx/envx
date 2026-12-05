@@ -1,0 +1,184 @@
+---
+title: validate
+description: Check every project and environment for resolution and secrets problems.
+sidebar:
+  order: 10
+---
+
+import ExampleBox from '#components/ExampleBox.astro';
+import ValidateChecks from '#snippets/validate-checks.mdx';
+
+```sh
+envx validate
+```
+
+`validate` resolves every project against every declared environment and reports the problems a workspace-wide gate should catch before deploy. It never materializes plaintext, because every reference is diagnosed through the masked dry-run path, and it never aborts on a single failure: every problem is collected and reported together.
+
+By default, `validate` fails only on errors. Pass `--strict` to fail on warnings as well. When validation fails, the command exits `1`; see [Exit codes](../../concepts/exit-codes/).
+
+## Checks
+
+Checks fall into three groups by what they read:
+
+| Group | Reads | Checks |
+| --- | --- | --- |
+| `env_resolution` | Merges each project and environment. | Dangling or undecryptable reference, invalid reference, substitution cycle, undefined variable, malformed or unresolved external reference, and an overlay key its base file never declares. |
+| `secrets_store` | Offline and instant. Only `secrets.yaml` and the keys file. | Unencrypted value, algorithm mismatch, unused value, missing public key, invalid private key, unavailable private key. |
+| `secrets_provider` | Offline. The external providers the merge references. | A declared provider that cannot be used. |
+
+Every check runs by default. Pass one or more per-check flags (the kebab-case form of the check's key, such as `--secret-is-not-encrypted`) to run only those checks and skip the rest. Severities are configured in the [`validate` block](../../configuration/schema/#validate) of `envx.yaml`, never on the command line:
+
+<ValidateChecks />
+
+## Examples
+
+The examples below validate a workspace where `secrets.yaml` has an unused secret and `production` references an undeclared external provider:
+
+<ExampleBox>
+  <Fragment slot="manifest">
+    ```yaml
+    # envx.yaml
+    environments:
+      - development
+      - production
+
+    projects:
+      api:
+        includes:
+          - db
+    ```
+
+    ```yaml
+    # secrets.yaml
+    public-keys:
+      development: age1...
+      production: age1...
+    secrets:
+      development:
+        db_password: encrypted-age:AwQF...
+        old_token: encrypted-age:BxRG...
+    ```
+
+    ```dotenv title="envx.local.env"
+    ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-1..."
+    ```
+  </Fragment>
+  <Fragment slot="files">
+    ```yaml
+    # db.yaml
+    db:
+      host: # set per environment
+      password: # set per environment
+    ```
+
+    ```yaml
+    # db.development.yaml
+    db:
+      host: localhost
+      password: secret://development/db_password
+    ```
+
+    ```yaml
+    # db.production.yaml
+    db:
+      host: prod.internal
+      password: op://prod/db/password
+    ```
+  </Fragment>
+  <Fragment slot="commands">
+    ```sh
+    # Run every check (default table output).
+    # Error and warning counts print to stderr; the table prints to stdout.
+    # SCOPE is <project>/<environment> for resolution findings, or secrets for store findings.
+    envx validate
+    # ✗ 2 error(s) found
+    #
+    # SEVERITY  SCOPE           KEY                    STATUS                         MESSAGE
+    # error     secrets         development/old_token  SECRET_IS_NOT_REFERENCED       stored value is never referenced by any environment
+    # error     api/production  DB_PASSWORD            EXTERNAL_PROVIDER_NOT_ENABLED  the provider for this reference is not declared under secrets.providers
+
+    # Machine-readable output.
+    envx validate --output json
+    # {
+    #   "summary": {
+    #     "failed": true,
+    #     "errors": 2,
+    #     "warnings": 0
+    #   },
+    #   "findings": [
+    #     {
+    #       "severity": "error",
+    #       "key": "development/old_token",
+    #       "code": "SECRET_IS_NOT_REFERENCED",
+    #       "message": "stored value is never referenced by any environment"
+    #     },
+    #     {
+    #       "severity": "error",
+    #       "project": "api",
+    #       "environment": "production",
+    #       "key": "DB_PASSWORD",
+    #       "code": "EXTERNAL_PROVIDER_NOT_ENABLED",
+    #       "message": "the provider for this reference is not declared under secrets.providers"
+    #     }
+    #   ]
+    # }
+
+    # Fail on warnings too, for CI.
+    envx validate --strict
+
+    # Validate specific checks.
+    envx validate --secret-is-not-encrypted --public-key-is-missing
+    # no validation problems found
+    ```
+  </Fragment>
+</ExampleBox>
+
+## Pre-commit hook
+
+A good use of `validate` is in a pre-commit hook to ensure unencrypted secrets are never committed to code. Scope it to the offline `secrets_store` checks so it stays instant and never requires production private keys:
+
+```sh title=".git/hooks/pre-commit"
+#!/usr/bin/env sh
+set -eu
+
+envx validate --secret-is-not-encrypted --public-key-is-missing
+```
+
+Because only offline `secrets_store` checks are selected, `validate` skips environment merges and external providers entirely.
+
+## CI workflow
+
+In CI, run `validate` without per-check flags so every project, environment, and secrets check is enforced together. You can pass `--strict` to fail on warnings as well as errors:
+
+```yaml title=".github/workflows/validate.yaml"
+name: Validate envx
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate workspace
+        run: envx validate --strict
+```
+
+## Flags
+
+| Flag | Environment variable | Description |
+| --- | --- | --- |
+| `--strict` | | Fail on warnings as well as errors. |
+| `--output`, `-o` | | Output format: `table` (default) or `json`. |
+| `--require-overlays` | `ENVX_REQUIRE_OVERLAYS` | Require every overlay file to exist. |
+| `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
+| `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
+| `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
+| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `{{VAR}}` substitution. |
+| `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
+| `--<check-code>` | | One flag per check, such as `--secret-is-not-encrypted`. Run only the named checks. |
+
+Plus the [global flags](../overview/#global-flags). `validate` has no `--env` flag because it checks every declared environment.

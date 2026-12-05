@@ -1,0 +1,4 @@
+validate: consider optional lightweight value schema definition/validation in envx.yaml (e.g., required, enum, basic type/pattern)
+secrets: evaluate OS keychain support via zalando/go-keyring as an optional private-key lookup/storage backend
+run: consider optional --redact flag (default false) to redact secret-derived values from child stdout/stderr
+sdk: evaluate exposing a public Go package (and optionally thin CLI-backed wrappers for other languages) for application-level decryption

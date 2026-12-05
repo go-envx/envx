@@ -10,8 +10,11 @@ import ExampleBox from '#components/ExampleBox.astro';
 import ExampleControls from '#components/ExampleControls.astro';
 import KeyboardShortcut from '#components/KeyboardShortcut.astro';
 import SchemaMeta from '#components/SchemaMeta.astro';
+import ValidateChecks from '#snippets/validate-checks.mdx';
 
-`envx.yaml` is the workspace manifest: it declares your environments, your projects, and the settings that shape how envx resolves them. This page is the structural reference for every key. To see a manifest built from scratch, follow [Getting Started](../../guide/getting-started/). To learn how envx locates the manifest, see [Discovery](../discovery/).
+`envx.yaml` is the workspace manifest: it declares your environments, your projects, the settings that shape how envx resolves them, and optionally your [secrets](#secrets) store and [validation](#validate) severities. This page is the structural reference for every key. To see a manifest built from scratch, follow [Getting Started](../../guide/getting-started/). To learn how envx locates the manifest, see [Discovery](../discovery/).
+
+The manifest is decoded strictly: an unknown key is rejected with a "Did you mean" suggestion for the closest valid key and a link back to this page.
 
 :::note
 Examples on this page are collapsed by default to keep it scannable.
@@ -79,6 +82,63 @@ Examples on this page are collapsed by default to keep it scannable.
         api-service:
           includes:
             - env/database
+      ```
+    </Fragment>
+  </ExampleBox>
+  </ExampleAccordion>
+
+### `localEnvPath`
+
+  <SchemaMeta type="string" />
+
+  The path to the [local env file](../../concepts/local-env/), a dotenv file of machine-local variables that envx reads alongside the process environment. A relative path resolves against the manifest. Keep the file out of version control.
+
+  - **Environment Variable:** `ENVX_LOCAL_ENV`
+  - **Default Value:** `envx.local.env`, beside the manifest
+
+  <ExampleAccordion>
+  <ExampleBox>
+    <Fragment slot="manifest">
+      ```yaml
+      # envx.yaml
+      environments:
+        - development
+        - production
+
+      localEnvPath: envx.local.env
+
+      projects:
+        web:
+          includes:
+            - values
+      ```
+    </Fragment>
+    <Fragment slot="files">
+      ```dotenv
+      # envx.local.env
+      LOCAL_DEV_EMAIL=dev@example.com
+      ```
+
+      ```yaml
+      # values.yaml
+      dev_email: # set per environment
+      ```
+
+      ```yaml
+      # values.development.yaml
+      dev_email: "{{LOCAL_DEV_EMAIL}}"
+      ```
+    </Fragment>
+    <Fragment slot="commands">
+      ```sh
+      # development is the default env.
+      envx run web -- printenv DEV_EMAIL
+      # dev@example.com
+
+      # The other environment never reads it.
+      envx run web --env production \
+        -- printenv DEV_EMAIL
+      # (empty)
       ```
     </Fragment>
   </ExampleBox>
@@ -301,7 +361,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="bool" />
 
-  Let values from your files override existing OS environment variables. Applies to [`run`](../../commands/run/); by default an existing OS variable wins.
+  Let values from your files override existing OS environment variables. Applies to [`run`](../../commands/run/), where by default an existing OS variable wins. It also decides whether file values or host variables win in [`{{VAR}}` substitution](../../concepts/variable-substitution/) for every command that resolves values.
 
   - **CLI Flag:** `--overload`
   - **Environment Variable:** `ENVX_OVERLOAD`
@@ -394,7 +454,57 @@ Examples on this page are collapsed by default to keep it scannable.
   </ExampleBox>
   </ExampleAccordion>
 
-### `require-overlays`
+### `referencePattern`
+
+  <SchemaMeta type="string" />
+
+  A regular expression that replaces the built-in `{{VAR}}` reference syntax. Capture group 1 is the variable name. The pattern must contain that group. See [Variable substitution](../../concepts/variable-substitution/).
+
+  - **CLI Flag:** `--reference-pattern`
+  - **Environment Variable:** `ENVX_REFERENCE_PATTERN`
+  - **Default Value:** `\{\{([^}]*)\}\}`
+
+  <ExampleAccordion>
+  <ExampleBox>
+    <Fragment slot="manifest">
+      ```yaml
+      # envx.yaml
+      environments:
+        - development
+
+      settings:
+        referencePattern: '\$\{([^}]*)\}'
+
+      projects:
+        web:
+          includes:
+            - values
+      ```
+    </Fragment>
+    <Fragment slot="files">
+      ```yaml
+      # values.yaml
+      host: localhost
+      url: http://${HOST}:8080
+      literal: http://{{HOST}}:8080
+      ```
+    </Fragment>
+    <Fragment slot="commands">
+      ```sh
+      envx get web URL
+      # http://localhost:8080
+
+      envx get web LITERAL
+      # http://{{HOST}}:8080
+
+      ENVX_REFERENCE_PATTERN='\{\{([^}]*)\}\}' envx get web LITERAL
+      # http://localhost:8080
+      ```
+    </Fragment>
+  </ExampleBox>
+  </ExampleAccordion>
+
+### `requireOverlays`
 
   <SchemaMeta type="bool" />
 
@@ -414,7 +524,7 @@ Examples on this page are collapsed by default to keep it scannable.
         - staging
 
       settings:
-        require-overlays: true
+        requireOverlays: true
 
       projects:
         web:
@@ -431,7 +541,7 @@ Examples on this page are collapsed by default to keep it scannable.
     <Fragment slot="commands">
       ```sh
       envx get web HOST --env staging
-      # Error: loading environment file values.staging.yaml: open values.staging.yaml: no such file or directory
+      # ERROR: loading environment file <path>: required overlay file not found
 
       ENVX_REQUIRE_OVERLAYS=false envx get web HOST --env staging
       # localhost
@@ -486,6 +596,210 @@ Examples on this page are collapsed by default to keep it scannable.
 
       envx get web HOST_BETA --suffix beta
       # localhost
+      ```
+    </Fragment>
+  </ExampleBox>
+  </ExampleAccordion>
+
+## Secrets
+
+  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
+
+  ```yaml
+  # envx.yaml
+  secrets:
+    path: secrets.yaml
+    cipher: age
+    providers:
+      op:
+        timeout: 30s
+  ```
+
+### `path`
+
+  <SchemaMeta type="string" />
+
+  The secrets store file, relative to the manifest. **Default Value:** `secrets.yaml`
+
+### `cipher`
+
+  <SchemaMeta type={'"age" | "nacl-box"'} />
+
+  The encryption algorithm for the store: `age` or `nacl-box` (NaCl sealed box over Curve25519). It applies to key generation and to every value in the store. A stored value sealed under a different algorithm is not decrypted; [`validate`](../../commands/validate/) reports it as `secret_algorithm_mismatch`. **Default Value:** `age`
+
+### `providers`
+
+  <SchemaMeta type="Providers" />
+
+  Declares which external providers are enabled. A provider that is not declared is disabled, and a value using its scheme passes through unchanged. Each provider takes the keys documented below.
+
+#### `op`
+
+  The 1Password CLI provider.
+
+  | Key | Type | Default | Description |
+  | --- | --- | --- | --- |
+  | `timeout` | duration | `30s` | Bounds each 1Password CLI call. A positive duration such as `500ms`, `30s` or `2m`. |
+
+  <ExampleAccordion>
+  <ExampleBox>
+    <Fragment slot="manifest">
+      ```yaml
+      # envx.yaml
+      secrets:
+        providers:
+          op:
+            timeout: 20s
+      ```
+    </Fragment>
+  </ExampleBox>
+  </ExampleAccordion>
+
+#### `bws`
+
+  The Bitwarden Secrets Manager CLI provider.
+
+  | Key | Type | Default | Description |
+  | --- | --- | --- | --- |
+  | `timeout` | duration | `30s` | Bounds each Bitwarden Secrets Manager CLI call. A positive duration such as `500ms`, `30s` or `2m`. |
+  | `project` | map[string]string | | Maps each environment to the project (name or ID) its short references read. May name only declared [`environments`](#environments). |
+
+  <ExampleAccordion>
+  <ExampleBox>
+    <Fragment slot="manifest">
+      ```yaml
+      # envx.yaml
+      environments:
+        - development
+        - production
+
+      secrets:
+        providers:
+          bws:
+            timeout: 20s
+            project:
+              development: web-app-dev
+              production: web-app-prod
+      ```
+    </Fragment>
+  </ExampleBox>
+  </ExampleAccordion>
+
+#### `passwordstate`
+
+  The Passwordstate provider.
+
+  | Key | Type | Default | Description |
+  | --- | --- | --- | --- |
+  | `url` | string | | The `https` base URL of the Passwordstate site. |
+  | `listId` | map[string]int | | Maps each environment to the list ID its short references read. May name only declared [`environments`](#environments). |
+  | `field` | string | `Password` | The field read when a reference names none. |
+  | `timeout` | duration | `30s` | Bounds each HTTP request. A positive duration such as `500ms`, `30s` or `2m`. |
+
+  <ExampleAccordion>
+  <ExampleBox>
+    <Fragment slot="manifest">
+      ```yaml
+      # envx.yaml
+      environments:
+        - development
+        - production
+
+      secrets:
+        providers:
+          passwordstate:
+            url: https://passwords.example.com
+            listId:
+              development: 1988
+              production: 1989
+            field: Password
+            timeout: 20s
+      ```
+    </Fragment>
+  </ExampleBox>
+  </ExampleAccordion>
+
+## Validate
+
+  The optional `validate` block sets the severity of each check that [`validate`](../../commands/validate/) runs. Each key is a check code in camelCase, such as `secretIsNotEncrypted`. Each value is `off`, `warn`, or `error`. A snake_case or SCREAMING_SNAKE_CASE key is rejected.
+
+  Severity is set only here, never on the command line. The matching per-check flag on `validate` is the kebab-case twin of the key, for example `--secret-is-not-encrypted`, and selects which checks run.
+
+  <ValidateChecks />
+
+  <ExampleAccordion>
+  <ExampleBox>
+    <Fragment slot="manifest">
+      ```yaml
+      # envx.yaml
+      environments:
+        - development
+        - production
+
+      validate:
+        privateKeyIsUnavailable: error
+        propertyNotDeclaredInBase: warn
+        secretIsNotReferenced: off
+
+      projects:
+        api:
+          includes:
+            - db
+      ```
+    </Fragment>
+    <Fragment slot="files">
+      ```yaml
+      # db.yaml
+      db:
+        host: # set per environment
+        password: # set per environment
+      ```
+
+      ```yaml
+      # db.development.yaml
+      db:
+        host: localhost
+        password: secret://development/db_password
+      ```
+
+      ```yaml
+      # db.production.yaml
+      db:
+        host: prod.internal
+        password: secret://production/db_password
+        pool_size: 50 # not declared in db.yaml
+      ```
+
+      ```yaml
+      # secrets.yaml
+      public-keys:
+        development: age1...
+        production: age1...
+      secrets:
+        development:
+          db_password: encrypted-age:AwQF...
+          old_token: encrypted-age:BxRG... # unused, suppressed by off
+        production:
+          db_password: encrypted-age:CySH...
+      ```
+
+      ```dotenv title="envx.local.env"
+      # created at 2026-12-03 21:03:31 with age-public-key:age1...
+      ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-1..."
+      ```
+    </Fragment>
+    <Fragment slot="commands">
+      ```sh
+      # privateKeyIsUnavailable is promoted to error,
+      # propertyNotDeclaredInBase is enabled as warn,
+      # and secretIsNotReferenced (old_token) is suppressed.
+      envx validate
+      # ✗ 1 error(s) found
+      # ⚠ 1 warning(s) found
+      #
+      # SEVERITY  SCOPE           KEY           STATUS                         MESSAGE
+      # error     secrets         production    PRIVATE_KEY_IS_UNAVAILABLE     no private key for this group in this context
+      # warning   api/production  DB_POOL_SIZE  PROPERTY_NOT_DECLARED_IN_BASE  declared only in an environment overlay, not the base file
       ```
     </Fragment>
   </ExampleBox>

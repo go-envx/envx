@@ -1,0 +1,86 @@
+package app
+
+import (
+	"github.com/go-envx/envx/v2/app/internal/core/env"
+	envStore "github.com/go-envx/envx/v2/app/internal/core/env/filestore"
+	"github.com/go-envx/envx/v2/app/internal/core/external"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets/keyring"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v2/app/internal/lib/process"
+)
+
+// valueResolverFactory builds operation-scoped value resolvers.
+type valueResolverFactory struct {
+	// hostEnv serves private-key overrides and provider credentials.
+	hostEnv *hostenv.Lookup
+	// secretsReader reads the workspace secrets store.
+	secretsReader secrets.Reader
+	// localEnvPath locates the machine-local env file holding private keys.
+	localEnvPath string
+	// cipher decrypts stored values.
+	cipher secrets.Decrypter
+	// providers declares the enabled external providers.
+	providers workspace.ProvidersConfig
+}
+
+// newValueResolver builds a resolver whose keyring and external providers read
+// overrides and credentials from the shared host lookup.
+func (f valueResolverFactory) newValueResolver(
+	params env.ResolverParams,
+) (env.ValueResolver, error) {
+	keys, err := keyring.New(f.localEnvPath, f.hostEnv)
+	if err != nil {
+		return nil, err
+	}
+	storeResolver, err := secrets.NewResolver(
+		f.secretsReader, keys, f.cipher, params.Reveal,
+	)
+	if err != nil {
+		return nil, err
+	}
+	resolver, err := external.NewResolver(external.ResolverParams{
+		Next:      storeResolver,
+		Reveal:    params.Reveal,
+		Providers: newProviders(f.providers, f.hostEnv),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resolver, nil
+}
+
+// NewEnvService assembles the environment service for the workspace at configPath.
+func (f Factory) NewEnvService(configPath string) (*env.Service, error) {
+	o, err := f.loadWorkspaceOptions(configPath)
+	if err != nil {
+		return nil, err
+	}
+	return envService(o)
+}
+
+// envService wires the environment service over the shared host lookup.
+func envService(o workspaceOptions) (*env.Service, error) {
+	cipher, err := newCipher(o.workspace.Secrets.Cipher)
+	if err != nil {
+		return nil, err
+	}
+	store, err := newSecretsStore(&o.workspace)
+	if err != nil {
+		return nil, err
+	}
+	factory := valueResolverFactory{
+		hostEnv:       o.hostEnv,
+		secretsReader: store,
+		localEnvPath:  o.workspace.LocalEnvPath,
+		cipher:        cipher,
+		providers:     o.workspace.Secrets.Providers,
+	}
+	return env.New(o.workspace, env.Dependencies{
+		EnvNamespaces:    envStore.Repository{},
+		HostEnvLookup:    o.hostEnv,
+		NewValueResolver: factory.newValueResolver,
+		ProcessRunner:    process.Run,
+	})
+}
