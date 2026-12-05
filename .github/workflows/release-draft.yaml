@@ -1,33 +1,28 @@
-name: Release: Draft
+# Maintains a DRAFT release automatically on every push to `main`:
+#   • compute the next SemVer on `main` with `svu` (`feat:` -> minor, `fix:` ->
+#     patch, `<type>!:` -> major; `docs:`/`chore:` do not trigger a bump)
+#   • skip drafting if there are no releasable changes since the latest tag
+#   • build the binaries + changelog with GoReleaser and create a fresh DRAFT
+#     release without pushing any tag
+#   • nothing is public until you review, test the draft binary, and click
+#     "Publish" in the GitHub UI, which creates the immutable `vX.Y.Z` tag and
+#     triggers release-publish.yaml (GHCR image push + docs deploy)
 
-# Maintains a DRAFT release automatically on every push to `main` (with
-# `workflow_dispatch` as a manual escape hatch).
-#
-# `svu` computes the next SemVer on `main` scoped to `app/` (`feat:` -> minor,
-# `fix:` -> patch, `<type>!:` -> major, `--always` patch fallback). GoReleaser
-# builds the binaries + changelog and creates a fresh DRAFT release without
-# pushing any tag. Nothing is public until you review, test the draft binary,
-# and click "Publish" in the GitHub UI — publishing creates the immutable
-# `vX.Y.Z` tag and triggers release-publish.yaml to push the GHCR image (using
-# the exact same verified Linux binaries) and deploy docs.
+name: Release — Draft
+
 on:
   push:
     branches:
       - main
   workflow_dispatch:
 
-# Never build two drafts concurrently.
 concurrency:
   group: release-draft
   cancel-in-progress: false
 
-# Least-privilege default; the job elevates only what it needs.
-permissions:
-  contents: read
-
 jobs:
   # ─────────────────────────────────────────────────────────────
-  # Draft: resolve version, run tests, build binaries + changelog, create DRAFT
+  # Create or update the draft release
   # ─────────────────────────────────────────────────────────────
   draft:
     name: Draft release
@@ -47,22 +42,38 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0 # full history + tags for version resolution and changelog
+
       - name: Setup tools
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           install_args: go goreleaser svu task
+
       - name: Resolve version
+        id: version
         run: |
-          next="$(svu next --always --tag.pattern 'v[0-9]*' --log.directory .)"
+          current="$(svu current --tag.pattern 'v[0-9]*')"
+          next="$(svu next --tag.pattern 'v[0-9]*')"
+          echo "Current version: ${current}"
+          echo "Next version: ${next}"
+          if [ "${next}" = "${current}" ]; then
+            echo "No releasable changes since ${current}; skipping draft."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           VERSION="${next#v}"
           echo "Resolved version: v${VERSION}"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+
       - name: Run tests
+        if: steps.version.outputs.should_release == 'true'
         run: task test
+
       # Refuse if a published release already exists for this version; otherwise
       # clear any existing draft release (including an older bump like v1.1.1
       # superseded by v1.2.0) so GoReleaser writes one clean draft.
       - name: Guard against an existing release
+        if: steps.version.outputs.should_release == 'true'
         run: |
           if gh release view "v${VERSION}" --json isDraft --jq .isDraft >/dev/null 2>&1; then
             if [ "$(gh release view "v${VERSION}" --json isDraft --jq .isDraft)" != "true" ]; then
@@ -74,10 +85,12 @@ jobs:
             echo "Removing existing draft ${draft_tag} so it can be rebuilt cleanly."
             gh release delete "${draft_tag}" --yes
           done
+
       # Create the local-only annotated tag GoReleaser derives the version from,
       # without pushing it. GitHub creates the real tag (at `target_commitish`)
       # only when you publish the draft.
       - name: Create local release tag
+        if: steps.version.outputs.should_release == 'true'
         run: |
           if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
             echo "Local tag v${VERSION} already exists; skipping create."
@@ -86,12 +99,16 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git tag -a "v${VERSION}" -m "v${VERSION}"
           fi
+
       - name: Build draft release
+        if: steps.version.outputs.should_release == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: "v${{ env.VERSION }}"
         run: goreleaser release --clean
+
       - name: Summary
+        if: steps.version.outputs.should_release == 'true'
         env:
           RELEASES_URL: ${{ github.server_url }}/${{ github.repository }}/releases
           COMMIT: ${{ github.sha }}
