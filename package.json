@@ -2,7 +2,7 @@
   "name": "root",
   "packageManager": "pnpm@12.4.2",
   "devDependencies": {
-    "@biomejs/biome": "2.5.14",
+    "@biomejs/biome": "2.6.9",
     "@dev-smili/cli": "1.1.0"
   }
 }
