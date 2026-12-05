@@ -67,7 +67,7 @@ jobs:
 
       - name: Run tests
         if: steps.version.outputs.should_release == 'true'
-        run: task test
+        run: task test:all
 
       # Refuse if a published release already exists for this version; otherwise
       # clear any existing draft release (including an older bump like v1.1.1
