@@ -31,7 +31,7 @@ tasks:
     cmds:
       - go build -o "{{.INSTALL_DIR}}/envx{{exeExt}}" ./cmd/envx
 
-  test:
+  test:all:
     desc: Run the entire test suite for the CLI (unit and e2e)
     cmds:
       - task: test:unit
@@ -50,22 +50,19 @@ tasks:
   check:
     desc: Check formatting, static analysis, and vulnerability scanning
     cmds:
-      - golangci-lint fmt --diff
+      - golangci-lint fmt
       - golangci-lint run
       - go tool govulncheck ./...
-
-  fmt:
-    desc: Format Go source files
-    cmds:
-      - golangci-lint fmt
 
   ci:
     desc: Run CI checks, tests, and build
     cmds:
-      - task: check
+      - golangci-lint fmt --diff
+      - golangci-lint run
+      - go tool govulncheck ./...
       - GOOS=darwin golangci-lint run
       - GOOS=windows golangci-lint run
-      - task: test
+      - task: test:all
       - task: build
 
   clean:

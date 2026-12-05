@@ -94,13 +94,8 @@ jobs:
         with:
           install_args: go golangci-lint task
 
-      - name: Run checks
-        run: task check
-
-      - name: Lint for macOS and Windows
-        run: |
-          GOOS=darwin golangci-lint run
-          GOOS=windows golangci-lint run
+      - name: Run CI checks, tests, and build
+        run: task ci
 
   # ─────────────────────────────────────────────────────────────
   # App — Run the test suite on every supported OS
@@ -129,7 +124,7 @@ jobs:
           install_args: go task
 
       - name: Run tests
-        run: task test
+        run: task test:all
 
       - name: Upload coverage
         if: matrix.os == 'ubuntu-latest'
