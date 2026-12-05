@@ -14,18 +14,18 @@ tasks:
     cmds:
       - pnpm install
 
-  setup-deps:
+  deps-setup:
     desc: Setup required dependencies (1Password CLI and Bitwarden Secrets Manager)
     cmds:
       - mise use --global 1password-cli@latest
       - mise use --global bitwarden-secrets-manager@latest
 
-  clean-git:
+  git-clean:
     desc: Remove local branches whose remote was deleted (interactive)
     cmds:
-      - pnpm exec smili clean-git
+      - pnpm exec smili git clean
 
-  login-gh:
+  gh-login:
     desc: Authenticate the GitHub CLI (skips if already signed in)
     cmds:
-      - pnpm exec smili login-gh
+      - pnpm exec smili gh login
