@@ -24,8 +24,9 @@ const (
 	// EnvPrefix prefixes group-specific private-key variables.
 	EnvPrefix = "ENVX_PRIVATE_KEY"
 
-	defaultFilename = "envx.local.env"
-	timestampLayout = "2006-01-02 15:04:05"
+	defaultFilename     = "envx.local.env"
+	timestampLayout     = "2006-01-02 15:04:05"
+	publicKeyPreviewLen = 8
 )
 
 // Repository resolves private keys from the process environment and the local
@@ -158,9 +159,9 @@ func (r *Repository) Retain(group string, pair crypt.Keypair) error {
 	}
 
 	entry := fmt.Sprintf(
-		"# created at %s with %s\n%s=%q\n",
+		"# created at %s with public key %s\n%s=%q\n",
 		time.Now().UTC().Format(timestampLayout),
-		pair.PublicKey,
+		truncatePublicKey(pair),
 		specific,
 		pair.PrivateKey,
 	)
@@ -225,4 +226,25 @@ func appendPrivate(path, text string, created bool) (err error) {
 // unavailable reports a group with no private key in any source.
 func unavailable(group string) error {
 	return fmt.Errorf("%w for group %q", secrets.ErrKeyNotAvailable, group)
+}
+
+// truncatePublicKey formats a public key for the creation comment as its
+// prefix plus up to 8 characters (with "..." when truncated).
+func truncatePublicKey(pair crypt.Keypair) string {
+	prefix := pair.PublicKeyPrefix
+	if prefix == "" {
+		if idx := strings.IndexByte(pair.PublicKey, ':'); idx >= 0 {
+			prefix = pair.PublicKey[:idx+1]
+		}
+	}
+	rest, ok := strings.CutPrefix(pair.PublicKey, prefix)
+	if !ok {
+		prefix = ""
+		rest = pair.PublicKey
+	}
+	runes := []rune(rest)
+	if len(runes) <= publicKeyPreviewLen {
+		return prefix + rest
+	}
+	return prefix + string(runes[:publicKeyPreviewLen]) + "..."
 }

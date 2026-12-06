@@ -3,7 +3,10 @@ package age_test
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
+
+	agepkg "filippo.io/age"
 
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
@@ -26,6 +29,22 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	pair, err := c.Keypair()
 	if err != nil {
 		t.Fatalf("Keypair() error = %v", err)
+	}
+	if !strings.HasPrefix(pair.PublicKey, "age-public-key:age1pq1") {
+		t.Fatalf("PublicKey = %q, want age-public-key:age1pq1... prefix", pair.PublicKey)
+	}
+	if pair.PublicKeyPrefix != "age-public-key:age1pq1" {
+		t.Fatalf(
+			"PublicKeyPrefix = %q, want %q",
+			pair.PublicKeyPrefix,
+			"age-public-key:age1pq1",
+		)
+	}
+	if !strings.HasPrefix(pair.PrivateKey, "age-private-key:AGE-SECRET-KEY-PQ-1") {
+		t.Fatalf(
+			"PrivateKey = %q, want age-private-key:AGE-SECRET-KEY-PQ-1... prefix",
+			pair.PrivateKey,
+		)
 	}
 
 	if err := c.ValidateKeypair(pair.PublicKey, pair.PrivateKey); err != nil {
@@ -187,5 +206,47 @@ func TestAgeDecryptInvalidKey(t *testing.T) {
 		err, crypt.ErrInvalidKey,
 	) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
+	}
+}
+
+func TestAgeRejectsClassicX25519Keys(t *testing.T) {
+	t.Parallel()
+
+	var c age.Cipher
+
+	classic, err := agepkg.GenerateX25519Identity()
+	if err != nil {
+		t.Fatalf("GenerateX25519Identity() error = %v", err)
+	}
+	classicPub := "age-public-key:" + classic.Recipient().String()
+	classicPriv := "age-private-key:" + classic.String()
+
+	hybrid, err := c.Keypair()
+	if err != nil {
+		t.Fatalf("Keypair() error = %v", err)
+	}
+
+	if err := c.ValidateKeypair(classicPub, classicPriv); !errors.Is(
+		err, crypt.ErrInvalidKey,
+	) {
+		t.Fatalf("ValidateKeypair(classic, classic) error = %v, want ErrInvalidKey", err)
+	}
+	if err := c.ValidateKeypair(classicPub, hybrid.PrivateKey); !errors.Is(
+		err, crypt.ErrInvalidKey,
+	) {
+		t.Fatalf("ValidateKeypair(classic, hybrid) error = %v, want ErrInvalidKey", err)
+	}
+	if err := c.ValidateKeypair(hybrid.PublicKey, classicPriv); !errors.Is(
+		err, crypt.ErrInvalidKey,
+	) {
+		t.Fatalf("ValidateKeypair(hybrid, classic) error = %v, want ErrInvalidKey", err)
+	}
+	if _, err := c.Encrypt("plaintext", classicPub); !errors.Is(err, crypt.ErrInvalidKey) {
+		t.Fatalf("Encrypt(classic) error = %v, want ErrInvalidKey", err)
+	}
+	if _, err := c.Decrypt([]byte("data"), classicPriv); !errors.Is(
+		err, crypt.ErrInvalidKey,
+	) {
+		t.Fatalf("Decrypt(classic) error = %v, want ErrInvalidKey", err)
 	}
 }
