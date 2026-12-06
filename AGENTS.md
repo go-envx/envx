@@ -5,9 +5,6 @@
 - The root `Taskfile.yaml` imports all subdirectory taskfiles. Run imported tasks as `task <include>:<task-name>` (for example, `task envx:check`) instead of `task --dir app/ check`.
 - Only run `docs:check` when files under `docs/` are updated; do not run them for changes outside that directory.
 
-## Agent Workflow
+## Agent Skills
 
-### Skills Usage
-Skills are defined in `./.agents/skills`. Unless specifically asked to ignore them, skills should be heavily utilized and selected based on relevancy to the current task. Below is a list of key skills and when they should be used. Other skills may exist and should also be used, as appropriate.
-- **git-commit**: generates commit messages and opens pull request
-- **markdown-editor**: use this skill when writing, or editing Markdown files
+- Skills are defined in `./.agents/skills`. Unless specifically asked to ignore them, skills should be heavily utilized and selected based on relevancy to the current task.
