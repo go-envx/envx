@@ -8,7 +8,7 @@ Implements the `envx` CLI in Go, covering workspace manifest loading, layered en
 app/
 ├── cmd/envx/           # Binary entry point and exit-code mapping
 ├── internal/
-│   ├── app/            # Composition root wiring workspace state and feature services (no business logic)
+│   ├── app/            # Composition root wiring core features (no business logic)
 │   ├── cli/            # Root Cobra command, --config binding, and command registration
 │   ├── core/           # Vertical-slice feature domains (see Core Features Matrix below)
 │   ├── lib/            # Generic, application-agnostic utility packages
