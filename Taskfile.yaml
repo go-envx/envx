@@ -29,3 +29,13 @@ tasks:
     desc: Authenticate the GitHub CLI (skips if already signed in)
     cmds:
       - pnpm exec smili gh login
+
+  check:
+    desc: Lint and format files across the repository with Biome
+    cmds:
+      - pnpm exec biome check . --write
+
+  ci:
+    desc: Run Biome CI checks across the repository
+    cmds:
+      - pnpm exec biome ci .
