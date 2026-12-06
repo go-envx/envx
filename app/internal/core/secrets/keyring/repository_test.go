@@ -21,7 +21,7 @@ import (
 )
 
 var createdCommentRe = regexp.MustCompile(
-	`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} with `,
+	`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} with public key `,
 )
 
 // hostEnv returns a host lookup over process vars.
@@ -203,7 +203,7 @@ func TestRetainPreservesExistingContentAndWritesComment(t *testing.T) {
 		}
 	}
 	if !createdCommentRe.MatchString(content) ||
-		!strings.Contains(content, " with age-public-key:age1test\n") {
+		!strings.Contains(content, " with public key age-public-key:age1test\n") {
 		t.Errorf("local env file missing creation comment:\n%s", content)
 	}
 	testutil.AssertPerm(t, path, 0o600)
@@ -391,5 +391,90 @@ func TestRetainRejectsInvalidInput(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("local env file written after rejected input: %v", err)
+	}
+}
+
+// TestRetainTruncatesPublicKeyInComment verifies the creation comment truncates
+// public keys to PublicKeyPrefix + 8 characters with "...", omitting "..." when
+// 8 or fewer characters follow the prefix, and falls back to ":" when
+// PublicKeyPrefix is empty.
+func TestRetainTruncatesPublicKeyInComment(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		pair crypt.Keypair
+		want string
+	}{
+		{
+			name: "age hybrid key truncated",
+			pair: crypt.Keypair{
+				PublicKey:       "age-public-key:age1pq1abcdefgh1234567890",
+				PublicKeyPrefix: "age-public-key:age1pq1",
+				PrivateKey:      "age-private-key:AGE-SECRET-KEY-PQ-1TEST",
+			},
+			want: "age-public-key:age1pq1abcdefgh...",
+		},
+		{
+			name: "nacl-box key truncated",
+			pair: crypt.Keypair{
+				PublicKey:       "nacl-box-public-key:1234567890abcdef",
+				PublicKeyPrefix: "nacl-box-public-key:",
+				PrivateKey:      "nacl-box-private-key:priv",
+			},
+			want: "nacl-box-public-key:12345678...",
+		},
+		{
+			name: "exact 8 chars after prefix omits ellipsis",
+			pair: crypt.Keypair{
+				PublicKey:       "nacl-box-public-key:12345678",
+				PublicKeyPrefix: "nacl-box-public-key:",
+				PrivateKey:      "nacl-box-private-key:priv",
+			},
+			want: "nacl-box-public-key:12345678",
+		},
+		{
+			name: "empty prefix falls back to colon",
+			pair: crypt.Keypair{
+				PublicKey:  "custom-prefix:abcdefghijkl",
+				PrivateKey: "priv",
+			},
+			want: "custom-prefix:abcdefgh...",
+		},
+		{
+			name: "empty prefix without colon truncates from start",
+			pair: crypt.Keypair{
+				PublicKey:  "1234567890",
+				PrivateKey: "priv",
+			},
+			want: "12345678...",
+		},
+		{
+			name: "short key without colon omits ellipsis",
+			pair: crypt.Keypair{
+				PublicKey:  "short",
+				PrivateKey: "priv",
+			},
+			want: "short",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			repo, path := newRepository(t, "", nil)
+			if err := repo.Retain("api", tt.pair); err != nil {
+				t.Fatalf("Retain: %v", err)
+			}
+			data, err := filex.Read(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			content := string(data)
+			if !createdCommentRe.MatchString(content) ||
+				!strings.Contains(content, " with public key "+tt.want+"\n") {
+				t.Errorf("local env file comment = %q, want public key %q", content, tt.want)
+			}
+		})
 	}
 }

@@ -43,8 +43,10 @@ func (Cipher) Keypair() (crypt.Keypair, error) {
 	privKeyMaterial = append(privKeyMaterial, priv[:]...)
 
 	return crypt.Keypair{
-		PublicKey:  publicKeyPrefix + base64.RawURLEncoding.EncodeToString(pub[:]),
-		PrivateKey: privateKeyPrefix + base64.RawURLEncoding.EncodeToString(privKeyMaterial),
+		PublicKey:       publicKeyPrefix + base64.RawURLEncoding.EncodeToString(pub[:]),
+		PublicKeyPrefix: publicKeyPrefix,
+		PrivateKey: privateKeyPrefix +
+			base64.RawURLEncoding.EncodeToString(privKeyMaterial),
 	}, nil
 }
 

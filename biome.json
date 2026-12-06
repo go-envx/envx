@@ -57,6 +57,11 @@
 			"semicolons": "asNeeded"
 		}
 	},
+	"yaml": {
+		"formatter": {
+			"quoteStyle": "single"
+		}
+	},
 	"files": {
 		"includes": [
 			"**",

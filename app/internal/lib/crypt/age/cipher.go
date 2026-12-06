@@ -1,4 +1,5 @@
-// Package age implements age encryption with X25519 identities.
+// Package age implements age encryption with hybrid post-quantum
+// (ML-KEM-768 + X25519) identities.
 package age
 
 import (
@@ -20,8 +21,9 @@ const (
 	privateKeyPrefix = "age-private-key:"
 )
 
-// Cipher implements cryptographic operations with age X25519 identities
-// and native age ciphertext bytes. The zero value is usable.
+// Cipher implements cryptographic operations with age hybrid post-quantum
+// (ML-KEM-768 + X25519) identities and native age ciphertext bytes. The zero
+// value is usable.
 type Cipher struct{}
 
 // Algorithm identifies the envelope algorithm produced by the age cipher.
@@ -29,16 +31,18 @@ func (Cipher) Algorithm() string {
 	return Algorithm
 }
 
-// Keypair creates an age X25519 identity and returns its textual key forms.
+// Keypair creates an age hybrid post-quantum (ML-KEM-768 + X25519) identity
+// and returns its textual key forms.
 func (Cipher) Keypair() (crypt.Keypair, error) {
-	identity, err := agepkg.GenerateX25519Identity()
+	identity, err := agepkg.GenerateHybridIdentity()
 	if err != nil {
 		return crypt.Keypair{}, fmt.Errorf("generate age keypair: %w", err)
 	}
 
 	return crypt.Keypair{
-		PublicKey:  publicKeyPrefix + identity.Recipient().String(),
-		PrivateKey: privateKeyPrefix + identity.String(),
+		PublicKey:       publicKeyPrefix + identity.Recipient().String(),
+		PublicKeyPrefix: publicKeyPrefix + "age1pq1",
+		PrivateKey:      privateKeyPrefix + identity.String(),
 	}, nil
 }
 
@@ -48,7 +52,7 @@ func (Cipher) ValidateKeypair(publicKey, privateKey string) error {
 	if !found {
 		return fmt.Errorf("%w: not an age public key", crypt.ErrInvalidKey)
 	}
-	recipient, err := agepkg.ParseX25519Recipient(nativePublicKey)
+	recipient, err := agepkg.ParseHybridRecipient(nativePublicKey)
 	if err != nil {
 		return fmt.Errorf("%w: parse age public key: %w", crypt.ErrInvalidKey, err)
 	}
@@ -57,7 +61,7 @@ func (Cipher) ValidateKeypair(publicKey, privateKey string) error {
 	if !found {
 		return fmt.Errorf("%w: not an age private key", crypt.ErrInvalidKey)
 	}
-	identity, err := agepkg.ParseX25519Identity(nativePrivateKey)
+	identity, err := agepkg.ParseHybridIdentity(nativePrivateKey)
 	if err != nil {
 		return fmt.Errorf("%w: parse age private key: %w", crypt.ErrInvalidKey, err)
 	}
@@ -70,14 +74,14 @@ func (Cipher) ValidateKeypair(publicKey, privateKey string) error {
 	return nil
 }
 
-// Encrypt encrypts plaintext for an age X25519 recipient and returns native
-// age ciphertext bytes.
+// Encrypt encrypts plaintext for an age hybrid post-quantum (ML-KEM-768 + X25519)
+// recipient and returns native age ciphertext bytes.
 func (Cipher) Encrypt(plaintext, publicKey string) ([]byte, error) {
 	nativePublicKey, found := strings.CutPrefix(publicKey, publicKeyPrefix)
 	if !found {
 		return nil, fmt.Errorf("%w: not an age public key", crypt.ErrInvalidKey)
 	}
-	recipient, err := agepkg.ParseX25519Recipient(nativePublicKey)
+	recipient, err := agepkg.ParseHybridRecipient(nativePublicKey)
 	if err != nil {
 		return nil, fmt.Errorf("%w: parse age public key: %w", crypt.ErrInvalidKey, err)
 	}
@@ -99,13 +103,14 @@ func (Cipher) Encrypt(plaintext, publicKey string) ([]byte, error) {
 	return append([]byte(nil), ciphertext.Bytes()...), nil
 }
 
-// Decrypt decrypts native age ciphertext bytes with an age X25519 identity.
+// Decrypt decrypts native age ciphertext bytes with an age hybrid post-quantum
+// (ML-KEM-768 + X25519) identity.
 func (Cipher) Decrypt(ciphertext []byte, privateKey string) (string, error) {
 	nativePrivateKey, found := strings.CutPrefix(privateKey, privateKeyPrefix)
 	if !found {
 		return "", fmt.Errorf("%w: not an age private key", crypt.ErrInvalidKey)
 	}
-	identity, err := agepkg.ParseX25519Identity(nativePrivateKey)
+	identity, err := agepkg.ParseHybridIdentity(nativePrivateKey)
 	if err != nil {
 		return "", fmt.Errorf("%w: parse age private key: %w", crypt.ErrInvalidKey, err)
 	}

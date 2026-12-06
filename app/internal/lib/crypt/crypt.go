@@ -16,6 +16,8 @@ var (
 type Keypair struct {
 	// PublicKey is the key used to encrypt values.
 	PublicKey string
+	// PublicKeyPrefix is the identifying prefix before the variable key body.
+	PublicKeyPrefix string
 	// PrivateKey is the key used to decrypt values.
 	PrivateKey string
 }

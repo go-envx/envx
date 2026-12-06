@@ -625,7 +625,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type={'"age" | "nacl-box"'} />
 
-  The encryption algorithm for the store: `age` or `nacl-box` (NaCl sealed box over Curve25519). It applies to key generation and to every value in the store. A stored value sealed under a different algorithm is not decrypted; [`validate`](../../commands/validate/) reports it as `secret_algorithm_mismatch`. **Default Value:** `age`
+  The encryption algorithm for the store: `age` (hybrid post-quantum ML-KEM-768 + X25519) or `nacl-box` (NaCl sealed box over Curve25519). It applies to key generation and to every value in the store. A stored value sealed under a different algorithm is not decrypted; [`validate`](../../commands/validate/) reports it as `secret_algorithm_mismatch`. **Default Value:** `age`
 
 ### `providers`
 
@@ -773,8 +773,8 @@ Examples on this page are collapsed by default to keep it scannable.
       ```yaml
       # secrets.yaml
       public-keys:
-        development: age1...
-        production: age1...
+        development: age1pq1...
+        production: age1pq1...
       secrets:
         development:
           db_password: encrypted-age:AwQF...
@@ -784,8 +784,8 @@ Examples on this page are collapsed by default to keep it scannable.
       ```
 
       ```dotenv title="envx.local.env"
-      # created at 2026-12-03 21:03:31 with age-public-key:age1...
-      ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-1..."
+      # created at 2026-12-03 21:03:31 with public key age-public-key:age1pq1...
+      ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-PQ-1..."
       ```
     </Fragment>
     <Fragment slot="commands">
