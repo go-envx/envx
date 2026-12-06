@@ -11,9 +11,10 @@ updates:
     cooldown:
       default-days: 3
     commit-message:
-      prefix: chore
+      prefix: fix
+      include: scope
     groups:
-      non-major-dependencies:
+      go-non-major:
         update-types: [minor, patch]
 
   - package-ecosystem: npm
@@ -27,8 +28,9 @@ updates:
       default-days: 3
     commit-message:
       prefix: chore
+      include: scope
     groups:
-      non-major-dependencies:
+      npm-non-major:
         update-types: [minor, patch]
 
   - package-ecosystem: docker
@@ -41,9 +43,10 @@ updates:
     cooldown:
       default-days: 3
     commit-message:
-      prefix: chore
+      prefix: fix
+      include: scope
     groups:
-      non-major-dependencies:
+      docker-non-major:
         update-types: [minor, patch]
 
   - package-ecosystem: docker-compose
@@ -57,8 +60,9 @@ updates:
       default-days: 3
     commit-message:
       prefix: chore
+      include: scope
     groups:
-      devcontainer:
+      devcontainer-compose-non-major:
         update-types: [minor, patch]
 
   - package-ecosystem: devcontainers
@@ -72,8 +76,9 @@ updates:
       default-days: 3
     commit-message:
       prefix: chore
+      include: scope
     groups:
-      devcontainer:
+      devcontainer-features-non-major:
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions
@@ -87,6 +92,7 @@ updates:
       default-days: 3
     commit-message:
       prefix: chore
+      include: scope
     groups:
-      non-major-dependencies:
+      github-actions-non-major:
         update-types: [minor, patch]
