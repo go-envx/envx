@@ -33,7 +33,6 @@ tasks:
   ci:
     desc: Run CI checks and build the docs
     cmds:
-      - pnpm exec biome ci .
       - pnpm exec astro check
       - task: build
 

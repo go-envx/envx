@@ -19,18 +19,20 @@ For user-facing documentation (installation, commands, and configuration referen
 
 All tasks run through [Task](https://taskfile.dev/) from the repository root. Run `task --list` to see everything available; the envx tasks are namespaced under `envx:`.
 
-| Task | Purpose |
-| --- | --- |
-| `task envx:run -- <args>` | Run the CLI from source (`go run ./cmd/envx`) |
-| `task envx:build` | Build the binary to `bin/envx` |
-| `task envx:install` | Install to your Go `bin/` directory |
-| `task envx:test` | Run all tests with race detector and coverage |
-| `task envx:check` | Check formatting, lint (golangci-lint v2), and scan for vulnerabilities |
-| `task envx:fmt` | Auto-format Go source files (`golangci-lint fmt`) |
-| `task envx:ci` | Run CI checks, cross-OS lint, tests, and build |
-| `task envx:clean` | Remove build artifacts |
+| Task                      | Purpose                                                                                 |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `task envx:all`           | Run the full pipeline in series: check, test, build, install                            |
+| `task envx:run -- <args>` | Run the CLI from source (`go run ./cmd/envx`)                                           |
+| `task envx:build`         | Build the binary to `bin/envx`                                                          |
+| `task envx:install`       | Install to `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\envx`)                     |
+| `task envx:test:all`      | Run the entire test suite (unit and e2e)                                                |
+| `task envx:test:unit`     | Run unit tests with race detector and coverage                                          |
+| `task envx:test:e2e`      | Run end-to-end integration tests                                                        |
+| `task envx:check`         | Auto-format (`golangci-lint fmt`), lint (`golangci-lint run`), and scan (`govulncheck`) |
+| `task envx:ci`            | Run CI checks (`golangci-lint fmt --diff`, cross-OS lint), tests, and build             |
+| `task envx:clean`         | Remove build artifacts                                                                  |
 
-> `task envx:check` checks formatting without modifying files (`golangci-lint fmt --diff`). Run `task envx:fmt` to auto-format your code before committing.
+> `task envx:check` auto-formats Go files (`golangci-lint fmt`) in place, whereas `task envx:ci` verifies formatting without modifying files (`golangci-lint fmt --diff`).
 
 ## Directory structure
 
@@ -165,16 +167,16 @@ Run `task envx:check` afterward; the linter's type checking catches any referenc
 
 Which flags each verb registers (from each `command.go`):
 
-| Flag | get | run | explain | diff |
-| --- | :-: | :-: | :-: | :-: |
-| `--config` (persistent, all commands) | ✓ | ✓ | ✓ | ✓ |
-| `--env` / `-E` | ✓ | ✓ | ✓ | |
-| `--require-overlays` | ✓ | ✓ | ✓ | ✓ |
-| `--prefix` | ✓ | ✓ | ✓ | ✓ |
-| `--suffix` | ✓ | ✓ | ✓ | ✓ |
-| `--delimiter` | ✓ | ✓ | ✓ | ✓ |
-| `--overload` | | ✓ | | |
-| `--output` / `-o` | | | ✓ | ✓ |
+| Flag                                  | get | run | explain | diff |
+| ------------------------------------- | :-: | :-: | :-----: | :--: |
+| `--config` (persistent, all commands) |  ✓  |  ✓  |    ✓    |  ✓   |
+| `--env` / `-E`                        |  ✓  |  ✓  |    ✓    |      |
+| `--require-overlays`                  |  ✓  |  ✓  |    ✓    |  ✓   |
+| `--prefix`                            |  ✓  |  ✓  |    ✓    |  ✓   |
+| `--suffix`                            |  ✓  |  ✓  |    ✓    |  ✓   |
+| `--delimiter`                         |  ✓  |  ✓  |    ✓    |  ✓   |
+| `--overload`                          |     |  ✓  |         |      |
+| `--output` / `-o`                     |     |     |    ✓    |  ✓   |
 
 `diff` takes the two environments as positional arguments, so it does not register `--env`.
 
@@ -182,7 +184,7 @@ Which flags each verb registers (from each `command.go`):
 
 ## Testing
 
-- Tests run through `task envx:test` (race detector + coverage over all packages).
+- Unit tests run through `task envx:test:unit` (race detector + coverage over all packages), or run both unit and e2e suites with `task envx:test:all`.
 - Tests read package-local fixtures from their own `testdata/` directory; tests that mutate a workspace copy it first with `testutil.CopyDir`.
 - The end-to-end suite in [test/e2e](test/e2e) (`task envx:test:e2e`, `e2e` build tag) builds the binary once and runs it as a subprocess against isolated copies of its `testdata` workspaces.
 - `envmerge` tests build `envmerge.Params` directly, so they need no manifest on disk.
