@@ -37,25 +37,33 @@ Each domain under `internal/core/` is a vertical slice; the matrix shows which d
 
 Arrows show direct imports and service dependencies wired across `core/` boundaries by `internal/app/`.
 
+### Environment & secret resolution
+
 ```mermaid
+flowchart TD
+  emit["emit/"] --> env["env/"]
+  env --> workspace["workspace/"]
+  env -.->|deps| secrets["secrets/"]
+  env -.->|deps| external["external/"]
+
+  secrets --> workspace
+  secrets --> value["value/"]
+  external --> value
+```
+
+### Workspace tooling
+
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 85}}}%%
 flowchart TD
   validate["validate/"] --> env["env/"]
   validate --> secrets["secrets/"]
   validate --> external["external/"]
   validate --> workspace["workspace/"]
 
-  emit["emit/"] --> env
   pack["pack/"] --> secrets
   pack --> workspace
   scaffold["scaffold/"] --> workspace
-
-  env --> workspace
-  env -.->|deps| secrets
-  env -.->|deps| external
-
-  secrets --> workspace
-  secrets --> value["value/"]
-  external --> value
 ```
 
 ## Tasks & Conventions
