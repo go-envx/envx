@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
 )
 
 // envelopePrefix marks an algorithm-tagged ciphertext.
@@ -83,23 +85,108 @@ func decodeEnvelope(stored string) (envelope, error) {
 	return envelope{algorithm: algorithm, payload: payload}, nil
 }
 
-// openEnvelope decodes a stored value sealed by the configured cipher and
+// openedEnvelope pairs a validated ciphertext payload with its resolved
+// decrypter.
+type openedEnvelope struct {
+	ref       Reference
+	decrypter Decrypter
+	payload   []byte
+}
+
+// decrypt decrypts the opened payload with privateKey and wraps failures with
+// ref.
+func (o openedEnvelope) decrypt(privateKey string) (string, error) {
+	plaintext, err := o.decrypter.Decrypt(o.payload, privateKey)
+	if err != nil {
+		return "", fmt.Errorf(
+			"decrypting secret %q in group %q: %w", o.ref.Key, o.ref.Group, err,
+		)
+	}
+	return plaintext, nil
+}
+
+// envelopeError describes a stored value that cannot be opened, separating
+// the secret reference from the concise diagnostic detail so callers can either
+// return it as an error or map it onto a diagnostic finding.
+type envelopeError struct {
+	ref     Reference
+	code    diagnostic.Code
+	message string
+	cause   error
+}
+
+// Error formats the reference, diagnostic message, and underlying cause.
+func (e *envelopeError) Error() string {
+	base := fmt.Sprintf(
+		"secret %q in group %q: %s", e.ref.Key, e.ref.Group, e.message,
+	)
+	if e.cause != nil {
+		return base + ": " + e.cause.Error()
+	}
+	return base
+}
+
+// Unwrap returns the underlying cause, if any.
+func (e *envelopeError) Unwrap() error {
+	return e.cause
+}
+
+// openEnvelope decodes a stored value, resolves the registered decrypter for
+// its algorithm, verifies consistency with publicKey when present, and
 // describes failures for ref.
-func openEnvelope(ref Reference, stored, configured string) ([]byte, error) {
+func (c *Ciphers) openEnvelope(
+	ref Reference, stored, publicKey string,
+) (openedEnvelope, error) {
+	if !isEnvelope(stored) {
+		return openedEnvelope{}, &envelopeError{
+			ref:     ref,
+			code:    diagnostic.SecretIsNotEncrypted,
+			message: "the stored value is not encrypted",
+			cause:   errInvalidEnvelope,
+		}
+	}
 	env, err := decodeEnvelope(stored)
 	if err != nil {
-		return nil, fmt.Errorf(
-			"secret %q in group %q is not encrypted: %w", ref.Key, ref.Group, err,
-		)
+		return openedEnvelope{}, &envelopeError{
+			ref:     ref,
+			code:    diagnostic.SecretIsNotEncrypted,
+			message: "the stored value has a malformed ciphertext envelope",
+			cause:   err,
+		}
 	}
-	if !env.sealedBy(configured) {
-		return nil, fmt.Errorf(
-			"secret %q in group %q uses algorithm %q, "+
-				"but the configured cipher is %q",
-			ref.Key, ref.Group, env.algorithm, configured,
-		)
+	decrypter, ok := c.ForAlgorithm(env.algorithm)
+	if !ok {
+		return openedEnvelope{}, &envelopeError{
+			ref:     ref,
+			code:    diagnostic.SecretAlgorithmMismatch,
+			message: fmt.Sprintf("stored with unsupported algorithm %q", env.algorithm),
+		}
 	}
-	return env.payload, nil
+	if publicKey != "" {
+		groupCipher, ok := c.ForPublicKey(publicKey)
+		if !ok {
+			return openedEnvelope{}, &envelopeError{
+				ref:     ref,
+				code:    diagnostic.SecretAlgorithmMismatch,
+				message: "the group has an unsupported public key",
+			}
+		}
+		if !env.sealedBy(groupCipher.Algorithm()) {
+			return openedEnvelope{}, &envelopeError{
+				ref:  ref,
+				code: diagnostic.SecretAlgorithmMismatch,
+				message: fmt.Sprintf(
+					"stored with %q, but the group's public key uses %q",
+					env.algorithm, groupCipher.Algorithm(),
+				),
+			}
+		}
+	}
+	return openedEnvelope{
+		ref:       ref,
+		decrypter: decrypter,
+		payload:   env.payload,
+	}, nil
 }
 
 // validateAlgorithm ensures an algorithm identifier cannot change the envelope

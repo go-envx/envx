@@ -2,11 +2,14 @@ package secrets_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 	"github.com/go-envx/envx/v2/app/internal/lib/severity"
 )
 
@@ -206,5 +209,114 @@ func TestResolverEvaluateWrongKey(t *testing.T) {
 	eval := resolver.Evaluate("secret://api/TOKEN", "")
 	if eval.Diagnostic.Code != diagnostic.PrivateKeyIsInvalid || eval.Resolved {
 		t.Errorf("Evaluate = %+v, want PRIVATE_KEY_IS_INVALID", eval)
+	}
+}
+
+// TestResolverDispatchesByEnvelopeAndGroupCipher verifies Resolve and Evaluate
+// decrypt non-target cipher envelopes, avoid decrypting when masked, and report
+// malformed, unsupported, and public-key-mismatched envelopes.
+func TestResolverDispatchesByEnvelopeAndGroupCipher(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm)
+	naclPub := f.seedGroup(t, "legacy", naclbox.Cipher{})
+	f.set(t, "legacy", "TOKEN", "nacl-secret")
+
+	ageCount := &countingCipher{Cipher: age.Cipher{}}
+	naclCount := &countingCipher{Cipher: naclbox.Cipher{}}
+	ciphers, err := secrets.NewCiphers(age.Algorithm, ageCount, naclCount)
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+
+	masked, err := secrets.NewResolver(f.store, f.keys, ciphers, false)
+	if err != nil {
+		t.Fatalf("NewResolver(masked): %v", err)
+	}
+	eval := masked.Evaluate("secret://legacy/TOKEN", "")
+	if eval != (value.Evaluation{Kind: value.Secret, Value: "secret://legacy/TOKEN"}) {
+		t.Errorf("masked Evaluate = %+v", eval)
+	}
+	if ageCount.calls != 0 || naclCount.calls != 0 {
+		t.Errorf(
+			"masked Evaluate decrypted age=%d nacl=%d, want 0",
+			ageCount.calls, naclCount.calls,
+		)
+	}
+
+	revealing, err := secrets.NewResolver(f.store, f.keys, ciphers, true)
+	if err != nil {
+		t.Fatalf("NewResolver(revealing): %v", err)
+	}
+	got, err := revealing.Resolve("secret://legacy/TOKEN", "")
+	if err != nil || got != "nacl-secret" {
+		t.Errorf("Resolve = %q, %v; want nacl-secret", got, err)
+	}
+	eval = revealing.Evaluate("secret://legacy/TOKEN", "")
+	want := value.Evaluation{Kind: value.Secret, Value: "nacl-secret", Resolved: true}
+	if eval != want {
+		t.Errorf("revealed Evaluate = %+v, want %+v", eval, want)
+	}
+
+	f.store.put(secrets.Group{
+		Name:      "legacy",
+		PublicKey: naclPub,
+		Values: map[string]string{
+			"MALFORMED":   "encrypted-nacl-box:",
+			"UNSUPPORTED": "encrypted-rot13:AAEC",
+			"MISMATCH":    "encrypted-age-pq1:AAEC",
+		},
+	})
+	f.store.put(secrets.Group{
+		Name:      "badpub",
+		PublicKey: "rot13-public-key:abc",
+		Values:    map[string]string{"TOKEN": "encrypted-age-pq1:AAEC"},
+	})
+
+	cases := []struct {
+		raw      string
+		wantCode diagnostic.Code
+		wantErr  string
+	}{
+		{
+			raw:      "secret://legacy/MALFORMED",
+			wantCode: diagnostic.SecretIsNotEncrypted,
+			wantErr:  "malformed ciphertext envelope",
+		},
+		{
+			raw:      "secret://legacy/UNSUPPORTED",
+			wantCode: diagnostic.SecretAlgorithmMismatch,
+			wantErr:  `unsupported algorithm "rot13"`,
+		},
+		{
+			raw:      "secret://legacy/MISMATCH",
+			wantCode: diagnostic.SecretAlgorithmMismatch,
+			wantErr:  "group's public key uses",
+		},
+		{
+			raw:      "secret://badpub/TOKEN",
+			wantCode: diagnostic.SecretAlgorithmMismatch,
+			wantErr:  "unsupported public key",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.raw, func(t *testing.T) {
+			t.Parallel()
+			res, err := secrets.NewResolver(f.store, f.keys, ciphers, true)
+			if err != nil {
+				t.Fatalf("NewResolver: %v", err)
+			}
+			if _, err := res.Resolve(tc.raw, ""); err == nil ||
+				!strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("Resolve(%q) error = %v, want %q", tc.raw, err, tc.wantErr)
+			}
+			eval := res.Evaluate(tc.raw, "")
+			if eval.Diagnostic.Code != tc.wantCode {
+				t.Errorf(
+					"Evaluate(%q) diagnostic = %+v, want %s",
+					tc.raw, eval.Diagnostic, tc.wantCode,
+				)
+			}
+		})
 	}
 }

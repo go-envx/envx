@@ -43,8 +43,7 @@ func (s *Service) GetSecret(group, key string) (GetSecretResult, error) {
 	if !ok {
 		return GetSecretResult{}, notFound(ref)
 	}
-	cipher := s.ciphers.Target()
-	payload, err := openEnvelope(ref, stored, cipher.Algorithm())
+	opened, err := s.ciphers.openEnvelope(ref, stored, snap.Group.PublicKey)
 	if err != nil {
 		return GetSecretResult{}, err
 	}
@@ -54,11 +53,9 @@ func (s *Service) GetSecret(group, key string) (GetSecretResult, error) {
 			"resolving private key for group %q: %w", ref.Group, err,
 		)
 	}
-	plaintext, err := cipher.Decrypt(payload, privateKey.Value)
+	plaintext, err := opened.decrypt(privateKey.Value)
 	if err != nil {
-		return GetSecretResult{}, fmt.Errorf(
-			"decrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
-		)
+		return GetSecretResult{}, err
 	}
 	return GetSecretResult{Value: plaintext, Location: s.store.Location()}, nil
 }
@@ -83,6 +80,10 @@ func (s *Service) SetSecret(
 	if snap.Group.PublicKey == "" {
 		return SetSecretResult{}, s.noPublicKey(ref.Group)
 	}
+	cipher, err := s.cipherForPublicKey(ref.Group, snap.Group.PublicKey)
+	if err != nil {
+		return SetSecretResult{}, err
+	}
 	value, err := plaintext()
 	if err != nil {
 		return SetSecretResult{}, err
@@ -90,7 +91,7 @@ func (s *Service) SetSecret(
 	if value == "" {
 		return SetSecretResult{}, errors.New("secret plaintext is empty")
 	}
-	sealed, err := s.seal(ref, value, snap.Group.PublicKey)
+	sealed, err := s.seal(cipher, ref, value, snap.Group.PublicKey)
 	if err != nil {
 		return SetSecretResult{}, err
 	}

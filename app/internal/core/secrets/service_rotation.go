@@ -36,6 +36,10 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	if snap.Group.PublicKey == "" {
 		return RotateKeypairResult{}, s.noPublicKey(group)
 	}
+	cipher, err := s.cipherForPublicKey(group, snap.Group.PublicKey)
+	if err != nil {
+		return RotateKeypairResult{}, err
+	}
 	oldKey, err := s.keys.Resolve(group, snap.Group.PublicKey)
 	if errors.Is(err, ErrKeyNotAvailable) {
 		return RotateKeypairResult{}, fmt.Errorf(
@@ -50,12 +54,14 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	if oldKey.Origin != OriginStore {
 		return RotateKeypairResult{}, s.rotationShadowed(group, oldKey.Origin)
 	}
-	plaintexts, err := s.decryptForRotation(group, snap.Group.Values, oldKey.Value)
+	plaintexts, err := s.decryptForRotation(
+		group, snap.Group.PublicKey, snap.Group.Values, oldKey.Value,
+	)
 	if err != nil {
 		return RotateKeypairResult{}, err
 	}
 
-	pair, err := s.newKeypair(group)
+	pair, err := s.newKeypair(cipher, group)
 	if err != nil {
 		return RotateKeypairResult{}, err
 	}
@@ -67,7 +73,7 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	refs := make([]Reference, 0, len(plaintexts))
 	for _, key := range s.sortedKeys(plaintexts) {
 		ref := Reference{Group: group, Key: key}
-		sealed, err := s.seal(ref, plaintexts[key], pair.PublicKey)
+		sealed, err := s.seal(cipher, ref, plaintexts[key], pair.PublicKey)
 		if err != nil {
 			return RotateKeypairResult{}, err
 		}
@@ -91,9 +97,10 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	}, nil
 }
 
-// decryptForRotation decrypts every value in a group, requiring each to be encrypted.
+// decryptForRotation decrypts every value in a group, requiring each to be
+// encrypted and compatible with publicKey.
 func (s *Service) decryptForRotation(
-	group string, values map[string]string, privateKey string,
+	group, publicKey string, values map[string]string, privateKey string,
 ) (map[string]string, error) {
 	plaintexts := make(map[string]string, len(values))
 	for _, key := range s.sortedKeys(values) {
@@ -105,7 +112,7 @@ func (s *Service) decryptForRotation(
 				key, group,
 			)
 		}
-		plaintext, err := s.open(ref, values[key], privateKey)
+		plaintext, err := s.open(ref, values[key], publicKey, privateKey)
 		if err != nil {
 			return nil, err
 		}

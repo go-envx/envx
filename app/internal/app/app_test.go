@@ -525,3 +525,110 @@ func TestNewCiphersWiresAllSupportedCiphers(t *testing.T) {
 		t.Error("newCiphers(rot13) succeeded, want error")
 	}
 }
+
+// TestExistingGroupSurvivesDefaultCipherChange verifies that a group created
+// under nacl-box continues to support env resolution, secret writes/reads,
+// keypair inspection, and rotation (preserving nacl-box) after secrets.cipher
+// changes to age-pq1, while new groups use age-pq1.
+func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
+	t.Parallel()
+
+	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
+	manifestPath := filepath.Join(workspaceDir, "envx.yaml")
+	writeFile(t, manifestPath, strings.Join([]string{
+		"environments: [dev]",
+		"secrets:",
+		"  cipher: nacl-box",
+		"projects:",
+		"  app:",
+		"    includes:",
+		"      - env/app",
+		"",
+	}, "\n"))
+
+	f, _ := countingFactory()
+	secSvc, err := f.NewSecretsService(workspaceDir)
+	if err != nil {
+		t.Fatalf("NewSecretsService(nacl-box): %v", err)
+	}
+	naclGen, err := secSvc.GenerateKeypair("app")
+	if err != nil {
+		t.Fatalf("GenerateKeypair(app): %v", err)
+	}
+	if !strings.HasPrefix(naclGen.Keypair.PublicKey, "nacl-box-public-key:") {
+		t.Fatalf("initial public key = %q, want nacl-box", naclGen.Keypair.PublicKey)
+	}
+	if _, err := secSvc.SetSecret(
+		"app", "token", func() (string, error) { return "first", nil },
+	); err != nil {
+		t.Fatalf("SetSecret(token): %v", err)
+	}
+
+	// Switch workspace default cipher to age-pq1.
+	writeFile(t, manifestPath, strings.Join([]string{
+		"environments: [dev]",
+		"secrets:",
+		"  cipher: age-pq1",
+		"projects:",
+		"  app:",
+		"    includes:",
+		"      - env/app",
+		"",
+	}, "\n"))
+
+	secSvc, err = f.NewSecretsService(workspaceDir)
+	if err != nil {
+		t.Fatalf("NewSecretsService(age-pq1): %v", err)
+	}
+	envSvc, err := f.NewEnvService(workspaceDir)
+	if err != nil {
+		t.Fatalf("NewEnvService(age-pq1): %v", err)
+	}
+
+	// Existing secret resolves via EnvService.
+	gotEnv, err := envSvc.Get(env.GetParams{
+		Project: "app",
+		Key:     "token",
+		Reveal:  true,
+		Options: workspace.Settings{
+			Env: new("dev"),
+		},
+	})
+	if err != nil {
+		t.Fatalf("env.Get: %v", err)
+	}
+	if gotEnv.Value != "first" {
+		t.Errorf("TOKEN = %q, want first", gotEnv.Value)
+	}
+
+	// Existing group continues to inspect, write, read, and rotate in nacl-box.
+	meta, err := secSvc.InspectKeypair("app")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyValid {
+		t.Fatalf("InspectKeypair(app) = %+v, %v", meta, err)
+	}
+	if _, err := secSvc.SetSecret(
+		"app", "token", func() (string, error) { return "second", nil },
+	); err != nil {
+		t.Fatalf("SetSecret(second): %v", err)
+	}
+	rot, err := secSvc.RotateKeypair("app")
+	if err != nil {
+		t.Fatalf("RotateKeypair(app): %v", err)
+	}
+	if !strings.HasPrefix(rot.Keypair.PublicKey, "nacl-box-public-key:") {
+		t.Errorf("rotated public key = %q, want nacl-box", rot.Keypair.PublicKey)
+	}
+	gotSecret, err := secSvc.GetSecret("app", "token")
+	if err != nil || gotSecret.Value != "second" {
+		t.Errorf("GetSecret(app/token) = %+v, %v", gotSecret, err)
+	}
+
+	// New groups use the updated workspace default cipher (age-pq1).
+	newGen, err := secSvc.GenerateKeypair("billing")
+	if err != nil {
+		t.Fatalf("GenerateKeypair(billing): %v", err)
+	}
+	if !strings.HasPrefix(newGen.Keypair.PublicKey, "age-pq1-public-key:") {
+		t.Errorf("new group public key = %q, want age-pq1", newGen.Keypair.PublicKey)
+	}
+}

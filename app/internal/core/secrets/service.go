@@ -31,9 +31,20 @@ func New(store Store, keys Keys, ciphers *Ciphers) (*Service, error) {
 	return &Service{store: store, keys: keys, ciphers: ciphers}, nil
 }
 
-// seal encrypts plaintext under publicKey and wraps it in an envelope.
-func (s *Service) seal(ref Reference, plaintext, publicKey string) (string, error) {
-	cipher := s.ciphers.Target()
+// cipherForPublicKey returns the registered cipher that owns publicKey.
+func (s *Service) cipherForPublicKey(group, publicKey string) (Cipher, error) {
+	cipher, ok := s.ciphers.ForPublicKey(publicKey)
+	if !ok {
+		return nil, fmt.Errorf("group %q has an unsupported public key", group)
+	}
+	return cipher, nil
+}
+
+// seal encrypts plaintext under publicKey using cipher and wraps it in an
+// envelope.
+func (s *Service) seal(
+	cipher Cipher, ref Reference, plaintext, publicKey string,
+) (string, error) {
 	native, err := cipher.Encrypt(plaintext, publicKey)
 	if err != nil {
 		return "", fmt.Errorf(
@@ -50,19 +61,14 @@ func (s *Service) seal(ref Reference, plaintext, publicKey string) (string, erro
 }
 
 // open decodes and decrypts one stored envelope.
-func (s *Service) open(ref Reference, stored, privateKey string) (string, error) {
-	cipher := s.ciphers.Target()
-	payload, err := openEnvelope(ref, stored, cipher.Algorithm())
+func (s *Service) open(
+	ref Reference, stored, publicKey, privateKey string,
+) (string, error) {
+	opened, err := s.ciphers.openEnvelope(ref, stored, publicKey)
 	if err != nil {
 		return "", err
 	}
-	plaintext, err := cipher.Decrypt(payload, privateKey)
-	if err != nil {
-		return "", fmt.Errorf(
-			"decrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
-		)
-	}
-	return plaintext, nil
+	return opened.decrypt(privateKey)
 }
 
 // cloneGroup copies a snapshot's group so it can be edited as a replacement,

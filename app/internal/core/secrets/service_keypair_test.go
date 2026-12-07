@@ -3,9 +3,13 @@ package secrets_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
 
 // TestGenerateKeypair verifies generation retains the private key, reports
@@ -87,4 +91,78 @@ func TestInspectKeypair(t *testing.T) {
 
 	_, err = f.service.InspectKeypair("missing")
 	mustErrorIs(t, err, secrets.ErrGroupNotFound)
+}
+
+// TestGenerateKeypairUsesTarget verifies GenerateKeypair uses the configured
+// target cipher.
+func TestGenerateKeypairUsesTarget(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		target     string
+		wantPrefix string
+	}{
+		{age.Algorithm, "age-pq1-public-key:"},
+		{naclbox.Algorithm, "nacl-box-public-key:"},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			t.Parallel()
+			f := newMultiCipherFixture(t, tc.target)
+			res, err := f.service.GenerateKeypair("api")
+			if err != nil {
+				t.Fatalf("GenerateKeypair: %v", err)
+			}
+			if !strings.HasPrefix(res.Keypair.PublicKey, tc.wantPrefix) {
+				t.Errorf(
+					"PublicKey = %q, want prefix %q",
+					res.Keypair.PublicKey, tc.wantPrefix,
+				)
+			}
+		})
+	}
+}
+
+// TestInspectKeypairUsesGroupCipher verifies InspectKeypair validates groups
+// using their public key's cipher regardless of target, and treats an
+// unsupported public key as invalid when a private key is present.
+func TestInspectKeypairUsesGroupCipher(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm)
+	naclPub := f.seedGroup(t, "legacy", naclbox.Cipher{})
+	otherPub := f.seedGroup(t, "other", naclbox.Cipher{})
+
+	meta, err := f.service.InspectKeypair("legacy")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyValid {
+		t.Errorf("valid nacl-box key: %+v, %v", meta, err)
+	}
+
+	f.keys.byPublic["legacy"][naclPub] = f.keys.byPublic["other"][otherPub]
+	meta, err = f.service.InspectKeypair("legacy")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyInvalid {
+		t.Errorf("mismatched nacl-box key: %+v, %v", meta, err)
+	}
+
+	delete(f.keys.byPublic, "legacy")
+	meta, err = f.service.InspectKeypair("legacy")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyNotAvailable {
+		t.Errorf("missing nacl-box key: %+v, %v", meta, err)
+	}
+
+	unsupportedPub := "rot13-public-key:abc"
+	f.store.put(secrets.Group{Name: "unsupported", PublicKey: unsupportedPub})
+	meta, err = f.service.InspectKeypair("unsupported")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyNotAvailable {
+		t.Errorf("unsupported missing key: %+v, %v", meta, err)
+	}
+
+	if err := f.keys.Retain("unsupported", crypt.Keypair{
+		PublicKey:  unsupportedPub,
+		PrivateKey: "rot13-private-key:xyz",
+	}); err != nil {
+		t.Fatalf("Retain: %v", err)
+	}
+	meta, err = f.service.InspectKeypair("unsupported")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyInvalid {
+		t.Errorf("unsupported present key: %+v, %v", meta, err)
+	}
 }

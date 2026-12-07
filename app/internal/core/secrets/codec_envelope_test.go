@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
 
 // FuzzEnvelopeRoundTrip verifies every encodable algorithm and payload decodes
@@ -26,31 +29,100 @@ func FuzzEnvelopeRoundTrip(f *testing.F) {
 	})
 }
 
-// TestOpenEnvelope verifies stored values are rejected unless they are
-// envelopes for the configured algorithm.
+// TestOpenEnvelope verifies stored values are dispatched to a registered
+// decrypter and rejected when unencrypted, malformed, unsupported, or
+// inconsistent with the group's public key.
 func TestOpenEnvelope(t *testing.T) {
 	t.Parallel()
 	ref := Reference{Group: "api", Key: "TOKEN"}
+	ciphers, err := NewCiphers(age.Algorithm, age.Cipher{}, naclbox.Cipher{})
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+	agePub := "age-pq1-public-key:age1pq1example"
+	naclPub := "nacl-box-public-key:abc"
 
 	tests := []struct {
-		stored  string
-		wantErr string
+		name      string
+		stored    string
+		publicKey string
+		wantAlg   string
+		wantErr   string
 	}{
-		{stored: "encrypted-age-pq1:AAEC"},
-		{stored: "plaintext", wantErr: "not encrypted"},
-		{stored: "encrypted-naclbox:AAEC", wantErr: `uses algorithm "naclbox"`},
+		{
+			name:      "age envelope with matching public key",
+			stored:    "encrypted-age-pq1:AAEC",
+			publicKey: agePub,
+			wantAlg:   age.Algorithm,
+		},
+		{
+			name:      "nacl-box envelope with matching public key",
+			stored:    "encrypted-nacl-box:AAEC",
+			publicKey: naclPub,
+			wantAlg:   naclbox.Algorithm,
+		},
+		{
+			name:    "nacl-box envelope without public key",
+			stored:  "encrypted-nacl-box:AAEC",
+			wantAlg: naclbox.Algorithm,
+		},
+		{
+			name:      "plaintext value",
+			stored:    "plaintext",
+			publicKey: agePub,
+			wantErr:   "not encrypted",
+		},
+		{
+			name:      "malformed envelope",
+			stored:    "encrypted-age-pq1:",
+			publicKey: agePub,
+			wantErr:   "malformed ciphertext envelope",
+		},
+		{
+			name:      "unsupported algorithm",
+			stored:    "encrypted-rot13:AAEC",
+			publicKey: agePub,
+			wantErr:   `unsupported algorithm "rot13"`,
+		},
+		{
+			name:      "envelope disagrees with group public key",
+			stored:    "encrypted-nacl-box:AAEC",
+			publicKey: agePub,
+			wantErr:   "group's public key uses",
+		},
+		{
+			name:      "unsupported group public key",
+			stored:    "encrypted-age-pq1:AAEC",
+			publicKey: "rot13-public-key:abc",
+			wantErr:   "unsupported public key",
+		},
 	}
 	for _, tt := range tests {
-		_, err := openEnvelope(ref, tt.stored, "age-pq1")
-		if tt.wantErr == "" {
-			if err != nil {
-				t.Errorf("openEnvelope(%q): %v", tt.stored, err)
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			opened, err := ciphers.openEnvelope(ref, tt.stored, tt.publicKey)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("openEnvelope(%q): %v", tt.stored, err)
+				}
+				if opened.decrypter.Algorithm() != tt.wantAlg {
+					t.Errorf(
+						"decrypter algorithm = %q, want %q",
+						opened.decrypter.Algorithm(), tt.wantAlg,
+					)
+				}
+				if len(opened.payload) == 0 {
+					t.Error("payload is empty")
+				}
+				return
 			}
-			continue
-		}
-		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-			t.Errorf("openEnvelope(%q) error = %v, want %q", tt.stored, err, tt.wantErr)
-		}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf(
+					"openEnvelope(%q) error = %v, want %q",
+					tt.stored, err, tt.wantErr,
+				)
+			}
+		})
 	}
 }
 
