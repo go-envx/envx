@@ -136,19 +136,18 @@ func TestLoadProviders(t *testing.T) {
 		  app:
 		    includes: [env/app]
 		secrets:
-		  providers:
-		    op: {}
-		    bws:
-		      project:
-		        development: web-app-dev
-		        production: 3f2a0c1e-0000-0000-0000-000000000000
-		    passwordstate:
-		      url: https://pw.example.com
-		      listId:
-		        development: 1988
-		        production: 1990
-		      field: GenericField1
-		      timeout: 5s
+		  op: {}
+		  bws:
+		    project:
+		      development: web-app-dev
+		      production: 3f2a0c1e-0000-0000-0000-000000000000
+		  passwordstate:
+		    url: https://pw.example.com
+		    listId:
+		      development: 1988
+		      production: 1990
+		    field: GenericField1
+		    timeout: 5s
 	`))
 	ws, err := newRepository(t, path).Load()
 	if err != nil {
@@ -185,53 +184,57 @@ func TestLoadProvidersRejectsInvalid(t *testing.T) {
 		want string
 	}{
 		"unknown provider": {
-			body: "secrets:\n  providers:\n    vault: {}\n",
-			want: `unknown secrets provider "vault"`,
+			body: "secrets:\n  vault: {}\n",
+			want: `unknown secrets setting "vault"`,
+		},
+		"secrets.providers rejected": {
+			body: "secrets:\n  providers:\n    op: {}\n",
+			want: `unknown secrets setting "providers"`,
 		},
 		"bad timeout": {
-			body: "secrets:\n  providers:\n    bws:\n      timeout: soon\n",
+			body: "secrets:\n  bws:\n    timeout: soon\n",
 			want: "positive duration",
 		},
 		"negative timeout": {
-			body: "secrets:\n  providers:\n    op:\n      timeout: -1s\n",
+			body: "secrets:\n  op:\n    timeout: -1s\n",
 			want: "positive duration",
 		},
 		"zero listId": {
-			body: "secrets:\n  providers:\n    passwordstate:\n      listId: {dev: 0}\n",
+			body: "secrets:\n  passwordstate:\n    listId: {dev: 0}\n",
 			want: `listId for environment "dev" must be a positive integer`,
 		},
 		"non-numeric listId": {
-			body: "secrets:\n  providers:\n    passwordstate:\n      listId: {dev: web}\n",
+			body: "secrets:\n  passwordstate:\n    listId: {dev: web}\n",
 			want: `listId for environment "dev" must be a positive integer`,
 		},
 		"scalar listId": {
-			body: "secrets:\n  providers:\n    passwordstate:\n      listId: 1990\n",
+			body: "secrets:\n  passwordstate:\n    listId: 1990\n",
 			want: `listId must map each environment to a value, ` +
 				`such as "listId: {development: 1988}"`,
 		},
 		"undeclared listId environment": {
-			body: "secrets:\n  providers:\n    passwordstate:\n      listId: {qa: 1}\n",
-			want: `passwordstate.listId: environment "qa" is not declared`,
+			body: "secrets:\n  passwordstate:\n    listId: {qa: 1}\n",
+			want: `secrets.passwordstate.listId: environment "qa" is not declared`,
 		},
 		"scalar project": {
-			body: "secrets:\n  providers:\n    bws:\n      project: web-app\n",
+			body: "secrets:\n  bws:\n    project: web-app\n",
 			want: `project must map each environment to a value, ` +
 				`such as "project: {development: web-app-dev}"`,
 		},
 		"empty project": {
-			body: "secrets:\n  providers:\n    bws:\n      project: {dev: \"\"}\n",
+			body: "secrets:\n  bws:\n    project: {dev: \"\"}\n",
 			want: `project for environment "dev" must be a non-empty project name or ID`,
 		},
 		"nested project": {
-			body: "secrets:\n  providers:\n    bws:\n      project: {dev: [a]}\n",
+			body: "secrets:\n  bws:\n    project: {dev: [a]}\n",
 			want: `project for environment "dev" must be a non-empty project name or ID`,
 		},
 		"undeclared project environment": {
-			body: "secrets:\n  providers:\n    bws:\n      project: {qa: app}\n",
-			want: `bws.project: environment "qa" is not declared`,
+			body: "secrets:\n  bws:\n    project: {qa: app}\n",
+			want: `secrets.bws.project: environment "qa" is not declared`,
 		},
 		"empty field": {
-			body: "secrets:\n  providers:\n    passwordstate:\n      field: \"\"\n",
+			body: "secrets:\n  passwordstate:\n    field: \"\"\n",
 			want: "field must be a non-empty string",
 		},
 	}

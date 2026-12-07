@@ -392,8 +392,7 @@ func TestValidateExternalProviderChecks(t *testing.T) {
 		writeFile(t, cfg,
 			"environments: [production]\n"+
 				"secrets:\n"+
-				"  providers:\n"+
-				"    op: {}\n"+
+				"  op: {}\n"+
 				"projects:\n"+
 				"  app:\n"+
 				"    includes: [env/app]\n",

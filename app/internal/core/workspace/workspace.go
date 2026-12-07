@@ -192,7 +192,7 @@ func checkEnvironmentKeys[V any](
 	for _, env := range slices.Sorted(maps.Keys(byEnv)) {
 		if !w.HasEnvironment(env) {
 			return fmt.Errorf(
-				"manifest: secrets.providers.%s: environment %q is not declared",
+				"manifest: secrets.%s: environment %q is not declared",
 				setting, env,
 			)
 		}

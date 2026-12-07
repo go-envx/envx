@@ -603,16 +603,15 @@ Examples on this page are collapsed by default to keep it scannable.
 
 ## Secrets
 
-  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
+  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. An undeclared provider is disabled, and a value using its scheme passes through unchanged. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
 
   ```yaml
   # envx.yaml
   secrets:
     path: secrets.yaml
     cipher: age-pq1
-    providers:
-      op:
-        timeout: 30s
+    op:
+      timeout: 30s
   ```
 
 ### `path`
@@ -631,13 +630,9 @@ Examples on this page are collapsed by default to keep it scannable.
 
   - **Default Value:** `age-pq1`
 
-### `providers`
+### `op`
 
-  <SchemaMeta type="Providers" />
-
-  Declares which external providers are enabled. A provider that is not declared is disabled, and a value using its scheme passes through unchanged. Each provider takes the keys documented below.
-
-#### `op`
+  <SchemaMeta type="object" />
 
   The 1Password CLI provider.
 
@@ -651,15 +646,16 @@ Examples on this page are collapsed by default to keep it scannable.
       ```yaml
       # envx.yaml
       secrets:
-        providers:
-          op:
-            timeout: 20s
+        op:
+          timeout: 20s
       ```
     </Fragment>
   </ExampleBox>
   </ExampleAccordion>
 
-#### `bws`
+### `bws`
+
+  <SchemaMeta type="object" />
 
   The Bitwarden Secrets Manager CLI provider.
 
@@ -678,18 +674,19 @@ Examples on this page are collapsed by default to keep it scannable.
         - production
 
       secrets:
-        providers:
-          bws:
-            timeout: 20s
-            project:
-              development: web-app-dev
-              production: web-app-prod
+        bws:
+          timeout: 20s
+          project:
+            development: web-app-dev
+            production: web-app-prod
       ```
     </Fragment>
   </ExampleBox>
   </ExampleAccordion>
 
-#### `passwordstate`
+### `passwordstate`
+
+  <SchemaMeta type="object" />
 
   The Passwordstate provider.
 
@@ -710,14 +707,13 @@ Examples on this page are collapsed by default to keep it scannable.
         - production
 
       secrets:
-        providers:
-          passwordstate:
-            url: https://passwords.example.com
-            listId:
-              development: 1988
-              production: 1989
-            field: Password
-            timeout: 20s
+        passwordstate:
+          url: https://passwords.example.com
+          listId:
+            development: 1988
+            production: 1989
+          field: Password
+          timeout: 20s
       ```
     </Fragment>
   </ExampleBox>

@@ -108,12 +108,18 @@ func (s settingsYAML) toDomain() workspace.Settings {
 }
 
 type secretsConfigYAML struct {
-	SecretsPath string        `yaml:"path"`
-	Cipher      string        `yaml:"cipher"`
-	Providers   providersYAML `yaml:"providers"`
+	SecretsPath string `yaml:"path"`
+	Cipher      string `yaml:"cipher"`
+	// OnePassword enables op:// references.
+	OnePassword *cliProviderYAML `yaml:"op"`
+	// Bitwarden enables bws:// references.
+	Bitwarden *bitwardenYAML `yaml:"bws"`
+	// Passwordstate enables passwordstate:// references.
+	Passwordstate *passwordstateYAML `yaml:"passwordstate"`
 }
 
-// toDomain resolves the store path against root.
+// toDomain resolves the store path against root and applies default timeouts to
+// the declared providers.
 func (s secretsConfigYAML) toDomain(root string) workspace.SecretsConfig {
 	secretsPath := s.SecretsPath
 	if secretsPath == "" {
@@ -126,44 +132,30 @@ func (s secretsConfigYAML) toDomain(root string) workspace.SecretsConfig {
 		algorithm = defaultCipher
 	}
 
+	var providers workspace.ProvidersConfig
+	if s.OnePassword != nil {
+		providers.OnePassword = s.OnePassword.toDomain()
+	}
+	if s.Bitwarden != nil {
+		providers.Bitwarden = &workspace.BitwardenConfig{
+			Timeout:  s.Bitwarden.Timeout.orDefault(),
+			Projects: s.Bitwarden.Projects,
+		}
+	}
+	if s.Passwordstate != nil {
+		providers.Passwordstate = &workspace.PasswordstateConfig{
+			Timeout: s.Passwordstate.Timeout.orDefault(),
+			URL:     s.Passwordstate.URL,
+			ListIDs: s.Passwordstate.ListIDs,
+			Field:   string(s.Passwordstate.Field),
+		}
+	}
+
 	return workspace.SecretsConfig{
 		SecretsPath: secretsPath,
 		Cipher:      algorithm,
-		Providers:   s.Providers.toDomain(),
+		Providers:   providers,
 	}
-}
-
-// providersYAML declares the enabled external providers; nil means disabled.
-type providersYAML struct {
-	// OnePassword enables op:// references.
-	OnePassword *cliProviderYAML `yaml:"op"`
-	// Bitwarden enables bws:// references.
-	Bitwarden *bitwardenYAML `yaml:"bws"`
-	// Passwordstate enables passwordstate:// references.
-	Passwordstate *passwordstateYAML `yaml:"passwordstate"`
-}
-
-// toDomain applies default timeouts to the declared providers.
-func (p providersYAML) toDomain() workspace.ProvidersConfig {
-	var providers workspace.ProvidersConfig
-	if p.OnePassword != nil {
-		providers.OnePassword = p.OnePassword.toDomain()
-	}
-	if p.Bitwarden != nil {
-		providers.Bitwarden = &workspace.BitwardenConfig{
-			Timeout:  p.Bitwarden.Timeout.orDefault(),
-			Projects: p.Bitwarden.Projects,
-		}
-	}
-	if p.Passwordstate != nil {
-		providers.Passwordstate = &workspace.PasswordstateConfig{
-			Timeout: p.Passwordstate.Timeout.orDefault(),
-			URL:     p.Passwordstate.URL,
-			ListIDs: p.Passwordstate.ListIDs,
-			Field:   string(p.Passwordstate.Field),
-		}
-	}
-	return providers
 }
 
 // cliProviderYAML configures a CLI-backed provider.

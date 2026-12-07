@@ -95,7 +95,7 @@ The examples below validate a workspace where `secrets.yaml` has an unused secre
     #
     # SEVERITY  SCOPE           KEY                    STATUS                         MESSAGE
     # error     secrets         development/old_token  SECRET_IS_NOT_REFERENCED       stored value is never referenced by any environment
-    # error     api/production  DB_PASSWORD            EXTERNAL_PROVIDER_NOT_ENABLED  the provider for this reference is not declared under secrets.providers
+    # error     api/production  DB_PASSWORD            EXTERNAL_PROVIDER_NOT_ENABLED  the provider for this reference is not declared under secrets
 
     # Machine-readable output.
     envx validate --output json
@@ -118,7 +118,7 @@ The examples below validate a workspace where `secrets.yaml` has an unused secre
     #       "environment": "production",
     #       "key": "DB_PASSWORD",
     #       "code": "EXTERNAL_PROVIDER_NOT_ENABLED",
-    #       "message": "the provider for this reference is not declared under secrets.providers"
+    #       "message": "the provider for this reference is not declared under secrets"
     #     }
     #   ]
     # }

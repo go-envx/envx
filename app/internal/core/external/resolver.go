@@ -126,7 +126,7 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 		if _, ok := SchemeOf(raw); ok && eval.Diagnostic.IsZero() {
 			eval.Diagnostic = finding(
 				diagnostic.ExternalProviderNotEnabled,
-				"the provider for this reference is not declared under secrets.providers",
+				"the provider for this reference is not declared under secrets",
 			)
 		}
 		return eval
