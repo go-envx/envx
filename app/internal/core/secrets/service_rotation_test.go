@@ -2,13 +2,18 @@ package secrets_test
 
 import (
 	"errors"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/core/secrets/keyring"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v2/app/internal/lib/filex"
 )
 
 // TestRotateReencryptsAndRetainsOldKey verifies rotation replaces the public
@@ -50,10 +55,11 @@ func TestRotateFailuresLeaveStoreUnchanged(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name    string
-		setup   func(*fixture)
-		wantErr string
-		target  error
+		name         string
+		setup        func(*fixture)
+		wantErr      string
+		target       error
+		wantRestores int
 	}{
 		{
 			name:    "missing private key",
@@ -94,7 +100,8 @@ func TestRotateFailuresLeaveStoreUnchanged(t *testing.T) {
 					f.store.revisions["api"]++
 				}
 			},
-			target: secrets.ErrConflict,
+			target:       secrets.ErrConflict,
+			wantRestores: 1,
 		},
 	}
 	for _, tt := range tests {
@@ -115,6 +122,12 @@ func TestRotateFailuresLeaveStoreUnchanged(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tt.wantErr) {
 				t.Errorf("error = %v, want %q", err, tt.wantErr)
+			}
+			if f.keys.restores != tt.wantRestores {
+				t.Errorf("restores = %d, want %d", f.keys.restores, tt.wantRestores)
+			}
+			if tt.wantRestores == 0 && strings.Contains(err.Error(), "restored group") {
+				t.Errorf("error = %q, must not claim restore", err.Error())
 			}
 			after := f.store.groups["api"]
 			if after.PublicKey != oldPublic || after.Values["A"] != before.Values["A"] {
@@ -249,4 +262,409 @@ func mapsEqual(a, b map[string]string) bool {
 		}
 	}
 	return true
+}
+
+// recordingKeys wraps a secrets.Keys to record Retained/Restored pairs and
+// inject Resolve or Restore failures in rotation tests.
+type recordingKeys struct {
+	inner          secrets.Keys
+	retained       []crypt.Keypair
+	restored       []crypt.Keypair
+	afterRetainErr error
+	restoreErr     error
+	onVerify       func() (secrets.PrivateKey, error)
+	resolveCalls   int
+	verifyOnCallN  int
+}
+
+func (k *recordingKeys) Location() string { return k.inner.Location() }
+
+func (k *recordingKeys) Resolve(group, publicKey string) (secrets.PrivateKey, error) {
+	k.resolveCalls++
+	if k.onVerify != nil && k.resolveCalls == k.verifyOnCallN {
+		return k.onVerify()
+	}
+	return k.inner.Resolve(group, publicKey)
+}
+
+func (k *recordingKeys) Retain(group string, pair crypt.Keypair) error {
+	if err := k.inner.Retain(group, pair); err != nil {
+		return err
+	}
+	k.retained = append(k.retained, pair)
+	if k.afterRetainErr != nil {
+		return k.afterRetainErr
+	}
+	return nil
+}
+
+func (k *recordingKeys) Restore(group string, pair crypt.Keypair) error {
+	if k.restoreErr != nil {
+		return k.restoreErr
+	}
+	if err := k.inner.Restore(group, pair); err != nil {
+		return err
+	}
+	k.restored = append(k.restored, pair)
+	return nil
+}
+
+// newKeyringRotationFixture builds a service backed by a real keyring file,
+// a recordingKeys wrapper, and an in-memory store seeded with one secret.
+func newKeyringRotationFixture(t *testing.T) (
+	svc *secrets.Service,
+	store *memStore,
+	keys *recordingKeys,
+	envPath string,
+	oldPublic string,
+) {
+	t.Helper()
+	envPath = filepath.Join(t.TempDir(), "envx.local.env")
+	repo, err := keyring.New(envPath, nil)
+	if err != nil {
+		t.Fatalf("keyring.New: %v", err)
+	}
+	keys = &recordingKeys{inner: repo}
+	store = newMemStore()
+	ciphers, err := secrets.NewCiphers(age.Algorithm, age.Cipher{})
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+	svc, err = secrets.New(store, keys, ciphers)
+	if err != nil {
+		t.Fatalf("secrets.New: %v", err)
+	}
+	gen, err := svc.GenerateKeypair("api", "")
+	if err != nil {
+		t.Fatalf("GenerateKeypair: %v", err)
+	}
+	if _, err := svc.SetSecret("api", "A", plaintextOf("1")); err != nil {
+		t.Fatalf("SetSecret: %v", err)
+	}
+	return svc, store, keys, envPath, gen.Keypair.PublicKey
+}
+
+// TestRotateRestoresOldKeyWhenCommitFailsWithoutWriting verifies that when
+// Commit fails without replacing secrets.yaml, the old private key is appended
+// back as active with a matching preview and the group remains decryptable.
+func TestRotateRestoresOldKeyWhenCommitFailsWithoutWriting(t *testing.T) {
+	t.Parallel()
+	svc, store, _, envPath, oldPublic := newKeyringRotationFixture(t)
+	commitErr := errors.New("permission denied")
+	store.commitErr = commitErr
+
+	_, err := svc.RotateKeypair("api")
+	if err == nil {
+		t.Fatal("RotateKeypair succeeded, want error")
+	}
+	if !errors.Is(err, commitErr) {
+		t.Errorf("error = %v, want wrapped %v", err, commitErr)
+	}
+	if !strings.Contains(err.Error(), "restored group") {
+		t.Errorf("error = %q, want restore note", err.Error())
+	}
+
+	got, err := svc.GetSecret("api", "A")
+	if err != nil || got.Value != "1" {
+		t.Fatalf("GetSecret after failed commit = %q, %v; want 1", got.Value, err)
+	}
+	if store.groups["api"].PublicKey != oldPublic {
+		t.Errorf("stored public key = %q, want %q", store.groups["api"].PublicKey, oldPublic)
+	}
+
+	raw, err := filex.Read(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(raw)
+	createdRe := regexp.MustCompile(
+		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
+			`with public key (\S+)$`,
+	)
+	restoredRe := regexp.MustCompile(
+		`(?m)^# restored at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
+			`after a failed rotation, public key (\S+)$`,
+	)
+	createdMatch := createdRe.FindStringSubmatch(content)
+	restoredMatch := restoredRe.FindStringSubmatch(content)
+	if len(createdMatch) < 2 || len(restoredMatch) < 2 {
+		t.Fatalf("missing expected comments in:\n%s", content)
+	}
+	if restoredMatch[1] != createdMatch[1] {
+		t.Errorf(
+			"restored preview = %q, want match for created preview %q",
+			restoredMatch[1], createdMatch[1],
+		)
+	}
+}
+
+// TestRotateWarnsWithoutRestoreWhenCommitLandsThenFails verifies that when
+// Commit writes the replacement and then fails (for example on SyncDir),
+// RotateKeypair keeps the new key active, does not restore, and warns.
+func TestRotateWarnsWithoutRestoreWhenCommitLandsThenFails(t *testing.T) {
+	t.Parallel()
+	svc, store, keys, envPath, oldPublic := newKeyringRotationFixture(t)
+	syncErr := errors.New("sync directory failed")
+	store.afterCommit = func() error { return syncErr }
+
+	res, err := svc.RotateKeypair("api")
+	if err != nil {
+		t.Fatalf("RotateKeypair: %v", err)
+	}
+	if res.Keypair.PublicKey == oldPublic {
+		t.Error("public key was not updated")
+	}
+	if len(keys.restored) != 0 {
+		t.Errorf("Restore called %d times, want 0", len(keys.restored))
+	}
+	for _, want := range []string{"may not be durable", syncErr.Error()} {
+		if !strings.Contains(res.Warning, want) {
+			t.Errorf("Warning = %q, want %q", res.Warning, want)
+		}
+	}
+
+	raw, err := filex.Read(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "# restored at") {
+		t.Errorf("unexpected restore entry in env file:\n%s", raw)
+	}
+	got, err := svc.GetSecret("api", "A")
+	if err != nil || got.Value != "1" {
+		t.Fatalf("GetSecret after landed commit = %q, %v; want 1", got.Value, err)
+	}
+}
+
+// TestRotateDoesNotRestoreWhenVerifyOutcomeUncertain verifies that when
+// post-Commit Read fails or sees an unexpected public key, no restore happens
+// and the error names both public keys without leaking private keys.
+func TestRotateDoesNotRestoreWhenVerifyOutcomeUncertain(t *testing.T) {
+	t.Parallel()
+
+	readErr := errors.New("disk read error")
+	commitErr := errors.New("commit failed")
+
+	tests := []struct {
+		name         string
+		setup        func(store *memStore)
+		wantErrIs    []error
+		wantSubstr   []string
+		forbidSubstr []string
+	}{
+		{
+			name: "re-read fails",
+			setup: func(store *memStore) {
+				store.beforeCommit = func() {
+					store.readErr = readErr
+				}
+			},
+			wantErrIs:  []error{commitErr, readErr},
+			wantSubstr: []string{"whichever matches"},
+		},
+		{
+			name: "stored key matches neither",
+			setup: func(store *memStore) {
+				store.beforeCommit = func() {
+					g := store.groups["api"]
+					g.PublicKey = "age-pq1-public-key:age1pq1someoneelse"
+					store.groups["api"] = g
+				}
+			},
+			wantErrIs: []error{commitErr},
+			wantSubstr: []string{
+				"changed concurrently",
+				"age-pq1-public-key:age1pq1someoneelse",
+				"neither local key",
+			},
+			forbidSubstr: []string{"whichever matches"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc, store, keys, envPath, oldPublic := newKeyringRotationFixture(t)
+			store.commitErr = commitErr
+			tt.setup(store)
+
+			_, err := svc.RotateKeypair("api")
+			if err == nil {
+				t.Fatal("RotateKeypair succeeded, want error")
+			}
+			for _, target := range tt.wantErrIs {
+				if !errors.Is(err, target) {
+					t.Errorf("error = %v, want %v", err, target)
+				}
+			}
+			if len(keys.restored) != 0 {
+				t.Errorf("Restore called %d times, want 0", len(keys.restored))
+			}
+			raw, readFileErr := filex.Read(envPath)
+			if readFileErr != nil {
+				t.Fatal(readFileErr)
+			}
+			if strings.Contains(string(raw), "# restored at") {
+				t.Errorf("unexpected restore entry in env file:\n%s", raw)
+			}
+
+			oldPair := keys.retained[0]
+			newPair := keys.retained[1]
+			wantAll := append([]string{oldPublic, newPair.PublicKey}, tt.wantSubstr...)
+			for _, wantPub := range wantAll {
+				if !strings.Contains(err.Error(), wantPub) {
+					t.Errorf("error = %q, want %q", err.Error(), wantPub)
+				}
+			}
+			for _, forbid := range tt.forbidSubstr {
+				if strings.Contains(err.Error(), forbid) {
+					t.Errorf("error = %q, must not contain %q", err.Error(), forbid)
+				}
+			}
+			for _, secretPriv := range []string{oldPair.PrivateKey, newPair.PrivateKey} {
+				if strings.Contains(err.Error(), secretPriv) {
+					t.Errorf("error leaked private key material")
+				}
+			}
+		})
+	}
+}
+
+// TestRotateReportsManualRecoveryWhenRestoreFails verifies that when Restore
+// fails after a failed Commit, both errors are joined and the message tells
+// the developer how to restore the old key by hand.
+func TestRotateReportsManualRecoveryWhenRestoreFails(t *testing.T) {
+	t.Parallel()
+	svc, store, keys, _, _ := newKeyringRotationFixture(t)
+	commitErr := errors.New("commit failed")
+	restoreErr := errors.New("read-only key file")
+	store.commitErr = commitErr
+	keys.restoreErr = restoreErr
+
+	_, err := svc.RotateKeypair("api")
+	if err == nil {
+		t.Fatal("RotateKeypair succeeded, want error")
+	}
+	if !errors.Is(err, commitErr) {
+		t.Errorf("error = %v, want %v", err, commitErr)
+	}
+	if !errors.Is(err, restoreErr) {
+		t.Errorf("error = %v, want %v", err, restoreErr)
+	}
+	for _, want := range []string{
+		keys.Location(),
+		"in an earlier entry",
+		"moved below the new entry by hand",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want %q", err.Error(), want)
+		}
+	}
+	for _, pair := range keys.retained {
+		if strings.Contains(err.Error(), pair.PrivateKey) {
+			t.Errorf("error leaked private key material")
+		}
+	}
+}
+
+// TestRotateRestoresOldKeyWhenRetainFailsAfterWriting verifies that when
+// Retain writes the new key and then returns an error (such as a failed Sync or
+// Close), RotateKeypair restores the old key so the group remains decryptable.
+func TestRotateRestoresOldKeyWhenRetainFailsAfterWriting(t *testing.T) {
+	t.Parallel()
+	svc, store, keys, envPath, oldPublic := newKeyringRotationFixture(t)
+	syncErr := errors.New("sync failed")
+	keys.afterRetainErr = syncErr
+
+	_, err := svc.RotateKeypair("api")
+	if err == nil {
+		t.Fatal("RotateKeypair succeeded, want error")
+	}
+	if !errors.Is(err, syncErr) {
+		t.Errorf("error = %v, want %v", err, syncErr)
+	}
+	if !strings.Contains(err.Error(), "restored group") {
+		t.Errorf("error = %q, want restore note", err.Error())
+	}
+	if len(keys.restored) != 1 || keys.restored[0].PublicKey != oldPublic {
+		t.Errorf("restored = %+v, want old key %q", keys.restored, oldPublic)
+	}
+	if store.groups["api"].PublicKey != oldPublic {
+		t.Errorf("store public key changed to %q", store.groups["api"].PublicKey)
+	}
+	raw, readErr := filex.Read(envPath)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !strings.Contains(string(raw), "# restored at ") {
+		t.Errorf("env file missing restore comment:\n%s", raw)
+	}
+	got, getErr := svc.GetSecret("api", "A")
+	if getErr != nil || got.Value != "1" {
+		t.Fatalf("GetSecret after Retain sync failure = %q, %v", got.Value, getErr)
+	}
+}
+
+// TestRotateRestoresOldKeyWhenPostRetainVerificationFails verifies that when
+// post-Retain Resolve fails or sees a shadowed key, the old key is restored.
+func TestRotateRestoresOldKeyWhenPostRetainVerificationFails(t *testing.T) {
+	t.Parallel()
+
+	verifyErr := errors.New("env parse failed")
+	tests := []struct {
+		name     string
+		onVerify func() (secrets.PrivateKey, error)
+		wantErr  string
+	}{
+		{
+			name: "resolve fails",
+			onVerify: func() (secrets.PrivateKey, error) {
+				return secrets.PrivateKey{}, verifyErr
+			},
+			wantErr: verifyErr.Error(),
+		},
+		{
+			name: "shadowing override appears",
+			onVerify: func() (secrets.PrivateKey, error) {
+				return secrets.PrivateKey{
+					Value:  "age-pq1-private-key:shadow",
+					Origin: "ENVX_PRIVATE_KEY_API",
+				}, nil
+			},
+			wantErr: "ENVX_PRIVATE_KEY_API",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc, store, keys, envPath, oldPublic := newKeyringRotationFixture(t)
+			// GenerateKeypair + SetSecret + initial Resolve in RotateKeypair:
+			// verify call happens right after Retain on the next Resolve.
+			keys.verifyOnCallN = keys.resolveCalls + 2
+			keys.onVerify = tt.onVerify
+
+			_, err := svc.RotateKeypair("api")
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("RotateKeypair error = %v, want %q", err, tt.wantErr)
+			}
+			if len(keys.restored) != 1 || keys.restored[0].PublicKey != oldPublic {
+				t.Errorf("restored = %+v, want old key %q", keys.restored, oldPublic)
+			}
+			if store.groups["api"].PublicKey != oldPublic {
+				t.Errorf("store public key changed to %q", store.groups["api"].PublicKey)
+			}
+			raw, readErr := filex.Read(envPath)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if !strings.Contains(string(raw), "# restored at ") {
+				t.Errorf("env file missing restore comment:\n%s", raw)
+			}
+			got, getErr := svc.GetSecret("api", "A")
+			if getErr != nil || got.Value != "1" {
+				t.Fatalf("GetSecret after verification failure = %q, %v", got.Value, getErr)
+			}
+		})
+	}
 }

@@ -72,7 +72,7 @@ func outputKeypairRotate(
 	console *printer.Printer,
 	result secrets.RotateKeypairResult,
 ) error {
-	return console.LogMessage(fmt.Sprintf(
+	if err := console.LogMessage(fmt.Sprintf(
 		"Rotated keypair for group %q and re-encrypted %s:\n"+
 			"  public key: %s\n"+
 			"  secrets store: %s\n"+
@@ -82,5 +82,11 @@ func outputKeypairRotate(
 		result.Keypair.PublicKey,
 		str.QuotePath(result.PublicKeyLocation),
 		str.QuotePath(result.PrivateKeyLocation),
-	))
+	)); err != nil {
+		return err
+	}
+	if result.Warning != "" {
+		return console.LogWarning(result.Warning)
+	}
+	return nil
 }

@@ -20,8 +20,14 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
-var createdCommentRe = regexp.MustCompile(
-	`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} with public key `,
+var (
+	createdCommentRe = regexp.MustCompile(
+		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} with public key `,
+	)
+	restoredCommentRe = regexp.MustCompile(
+		`(?m)^# restored at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
+			`after a failed rotation, public key `,
+	)
 )
 
 // hostEnv returns a host lookup over process vars.
@@ -476,5 +482,88 @@ func TestRetainTruncatesPublicKeyInComment(t *testing.T) {
 				t.Errorf("local env file comment = %q, want public key %q", content, tt.want)
 			}
 		})
+	}
+}
+
+// TestRestoreAppendsOldKeyWithMatchingPreview verifies Restore appends the old
+// key with a "# restored at" comment matching the original preview and makes
+// it the active resolved key while keeping earlier entries intact.
+func TestRestoreAppendsOldKeyWithMatchingPreview(t *testing.T) {
+	t.Parallel()
+	repo, path := newRepository(t, "", nil)
+
+	oldPair := crypt.Keypair{
+		PublicKey:       "age-pq1-public-key:age1pq1oldkey123456789",
+		PublicKeyPrefix: "age-pq1-public-key:age1pq1",
+		PrivateKey:      "age-pq1-private-key:old-secret",
+	}
+	newPair := crypt.Keypair{
+		PublicKey:       "age-pq1-public-key:age1pq1newkey123456789",
+		PublicKeyPrefix: "age-pq1-public-key:age1pq1",
+		PrivateKey:      "age-pq1-private-key:new-secret",
+	}
+	if err := repo.Retain("api", oldPair); err != nil {
+		t.Fatalf("Retain(old): %v", err)
+	}
+	if err := repo.Retain("api", newPair); err != nil {
+		t.Fatalf("Retain(new): %v", err)
+	}
+	if err := repo.Restore("api", oldPair); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+
+	data, err := filex.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(data)
+	wantPreview := "age-pq1-public-key:age1pq1oldkey12..."
+	if !createdCommentRe.MatchString(content) ||
+		!strings.Contains(content, " with public key "+wantPreview+"\n") {
+		t.Errorf("missing creation preview %q in:\n%s", wantPreview, content)
+	}
+	if !restoredCommentRe.MatchString(content) ||
+		!strings.Contains(
+			content, " after a failed rotation, public key "+wantPreview+"\n",
+		) {
+		t.Errorf("missing restoration preview %q in:\n%s", wantPreview, content)
+	}
+	wantNewLine := `ENVX_PRIVATE_KEY_API="age-pq1-private-key:new-secret"`
+	if !strings.Contains(content, wantNewLine) {
+		t.Errorf("new key entry should remain in file:\n%s", content)
+	}
+	testutil.AssertPerm(t, path, 0o600)
+
+	got, err := repo.Resolve("api", oldPair.PublicKey)
+	if err != nil || got.Value != oldPair.PrivateKey || got.Origin != secrets.OriginStore {
+		t.Errorf(
+			"Resolve after Restore = %+v, %v; want %q from store",
+			got, err, oldPair.PrivateKey,
+		)
+	}
+}
+
+// TestRestoreExistingActiveKeyIsNotRewritten verifies Restore of the already
+// active key leaves the local env file byte-for-byte unchanged.
+func TestRestoreExistingActiveKeyIsNotRewritten(t *testing.T) {
+	t.Parallel()
+	repo, path := newRepository(t, "", nil)
+	pair := crypt.Keypair{PublicKey: "pub", PrivateKey: "key"}
+	if err := repo.Retain("api", pair); err != nil {
+		t.Fatal(err)
+	}
+	before, err := filex.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Restore("api", pair); err != nil {
+		t.Fatal(err)
+	}
+	after, err := filex.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Errorf("local env file changed:\n%q\n%q", before, after)
 	}
 }

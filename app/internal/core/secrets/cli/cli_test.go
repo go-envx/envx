@@ -39,6 +39,8 @@ type memStore struct {
 	groups map[string]secrets.Group
 	// revisions counts writes per group.
 	revisions map[string]int
+	// afterCommit, when set, runs after Commit writes the replacement.
+	afterCommit func() error
 }
 
 // memKeys indexes retained private keys by group and public key.
@@ -152,6 +154,9 @@ func (s *memStore) Commit(expected secrets.Snapshot, replacement secrets.Group) 
 	replacement.Values = maps.Clone(replacement.Values)
 	s.groups[name] = replacement
 	s.revisions[name]++
+	if s.afterCommit != nil {
+		return s.afterCommit()
+	}
 	return nil
 }
 
@@ -175,6 +180,11 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
 	}
 	k.byPublic[group][pair.PublicKey] = pair.PrivateKey
 	return nil
+}
+
+// Restore implements secrets.Keys.
+func (k *memKeys) Restore(group string, pair crypt.Keypair) error {
+	return k.Retain(group, pair)
 }
 
 // service builds a service for seeding and inspection without recording a

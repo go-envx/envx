@@ -18,12 +18,16 @@ type RotateKeypairResult struct {
 	PrivateKeyLocation string
 	// Secrets lists the references re-encrypted under the new public key.
 	Secrets []Reference
+	// Warning reports a non-fatal condition after the commit landed (for
+	// example, a failed directory sync).
+	Warning string
 }
 
 // RotateKeypair replaces a group's identity and re-encrypts all of its values.
 // The new private key is retained, and verified not to be shadowed, before the
 // new public key and ciphertext are committed together. The old private key
-// is left in place.
+// is left in place, and restored as active if verification or commit fails
+// without landing the new public key.
 func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	group, err := NormalizeGroup(group)
 	if err != nil {
@@ -65,6 +69,13 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	if err != nil {
 		return RotateKeypairResult{}, err
 	}
+	old := crypt.Keypair{
+		PublicKey: snap.Group.PublicKey,
+		// shortcut: shares pair's prefix while rotation keeps the cipher;
+		// upgrade to read from the old cipher when --cipher is added.
+		PublicKeyPrefix: pair.PublicKeyPrefix,
+		PrivateKey:      oldKey.Value,
+	}
 	replacement := Group{
 		Name:      snap.Group.Name,
 		PublicKey: pair.PublicKey,
@@ -81,13 +92,11 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 		refs = append(refs, ref)
 	}
 
-	if err := s.retainForRotation(group, pair); err != nil {
+	if err := s.retainForRotation(group, pair, old); err != nil {
 		return RotateKeypairResult{}, err
 	}
 	if err := s.store.Commit(snap, replacement); err != nil {
-		return RotateKeypairResult{}, fmt.Errorf(
-			"committing rotated keypair for group %q: %w", group, err,
-		)
+		return s.handleCommitFailure(group, pair, old, refs, err)
 	}
 	return RotateKeypairResult{
 		Keypair:            s.committedKeypair(group, pair.PublicKey),
@@ -121,22 +130,105 @@ func (s *Service) decryptForRotation(
 	return plaintexts, nil
 }
 
-// retainForRotation retains the new private key and rejects a higher-priority
-// key source that would shadow it after the public key is committed.
-func (s *Service) retainForRotation(group string, pair crypt.Keypair) error {
+// retainForRotation retains the new private key and verifies it is active,
+// restoring old if verification fails or another source shadows the new key.
+func (s *Service) retainForRotation(group string, pair, old crypt.Keypair) error {
 	if err := s.keys.Retain(group, pair); err != nil {
-		return fmt.Errorf("writing private key for group %q: %w", group, err)
+		retainErr := fmt.Errorf("writing private key for group %q: %w", group, err)
+		// If Retain failed after writing (e.g. Sync/Close), the new key may
+		// already be active; restore old unless old is still untouched.
+		resolved, resolveErr := s.keys.Resolve(group, old.PublicKey)
+		if resolveErr == nil && resolved.Value == old.PrivateKey {
+			return retainErr
+		}
+		return s.restoreAfterFailure(group, old, retainErr)
 	}
 	resolved, err := s.keys.Resolve(group, pair.PublicKey)
 	if err != nil {
-		return fmt.Errorf(
-			"verifying private key for group %q: %w", group, err,
-		)
+		cause := fmt.Errorf("verifying private key for group %q: %w", group, err)
+		return s.restoreAfterFailure(group, old, cause)
 	}
 	if resolved.Value != pair.PrivateKey {
-		return s.rotationShadowed(group, resolved.Origin)
+		return s.restoreAfterFailure(
+			group, old, s.rotationShadowed(group, resolved.Origin),
+		)
 	}
 	return nil
+}
+
+// handleCommitFailure inspects the store after Commit returns an error to decide
+// whether the rotation landed on disk or the previous private key should be
+// restored.
+func (s *Service) handleCommitFailure(
+	group string,
+	pair, old crypt.Keypair,
+	refs []Reference,
+	commitErr error,
+) (RotateKeypairResult, error) {
+	commitWrapped := fmt.Errorf(
+		"committing rotated keypair for group %q: %w", group, commitErr,
+	)
+	current, readErr := s.store.Read(group)
+
+	switch {
+	case readErr == nil && current.Group.PublicKey == pair.PublicKey:
+		return RotateKeypairResult{
+			Keypair:            s.committedKeypair(group, pair.PublicKey),
+			PublicKeyLocation:  s.store.Location(),
+			PrivateKeyLocation: s.keys.Location(),
+			Secrets:            refs,
+			Warning: fmt.Sprintf(
+				"keypair rotation committed to %s, "+
+					"but the write may not be durable: %v",
+				s.store.Location(), commitErr,
+			),
+		}, nil
+	case readErr == nil && current.Group.PublicKey == old.PublicKey:
+		return RotateKeypairResult{}, s.restoreAfterFailure(
+			group, old, commitWrapped,
+		)
+	case readErr != nil:
+		return RotateKeypairResult{}, errors.Join(
+			commitWrapped,
+			fmt.Errorf(
+				"re-reading %s to verify rotation outcome: %w; "+
+					"both keys (%s and %s) are in %s; the correct one is "+
+					"whichever matches the public key in %s",
+				s.store.Location(), readErr, old.PublicKey, pair.PublicKey,
+				s.keys.Location(), s.store.Location(),
+			),
+		)
+	default:
+		return RotateKeypairResult{}, fmt.Errorf(
+			"%w; %s changed concurrently (now holds public key %q) and neither "+
+				"local key (%s or %s) matches it; both local keys were left "+
+				"untouched in %s",
+			commitWrapped, s.store.Location(), current.Group.PublicKey,
+			old.PublicKey, pair.PublicKey, s.keys.Location(),
+		)
+	}
+}
+
+// restoreAfterFailure restores the old private key as active after a failed
+// rotation step, or joins manual-recovery instructions onto cause if Restore
+// itself fails.
+func (s *Service) restoreAfterFailure(
+	group string, old crypt.Keypair, cause error,
+) error {
+	if err := s.keys.Restore(group, old); err != nil {
+		return errors.Join(
+			cause,
+			fmt.Errorf(
+				"restoring previous private key: %w; the old private key is "+
+					"still in %s (in an earlier entry) and must "+
+					"be moved below the new entry by hand",
+				err, s.keys.Location(),
+			),
+		)
+	}
+	return fmt.Errorf(
+		"%w (restored group %q to its previous private key)", cause, group,
+	)
 }
 
 // rotationShadowed reports a key source that would hide a rotated private key.

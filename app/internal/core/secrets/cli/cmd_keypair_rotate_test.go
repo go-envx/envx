@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,32 @@ func TestKeypairRotateCommand(t *testing.T) {
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout = %q, want %q", stdout, want)
+		}
+	}
+}
+
+// TestKeypairRotateCommandPrintsDurabilityWarning verifies a post-commit sync
+// failure succeeds, prints the rotated block to stdout, and logs a warning to
+// stderr.
+func TestKeypairRotateCommandPrintsDurabilityWarning(t *testing.T) {
+	t.Parallel()
+
+	factory := seededFactory(t)
+	factory.store.afterCommit = func() error {
+		return errors.New("sync directory failed")
+	}
+
+	stdout, stderr, err := execute(t, factory, "", "keypair", "rotate", "production")
+	if err != nil {
+		t.Fatalf("Execute(): %v", err)
+	}
+	after := factory.store.groups["production"].PublicKey
+	if !strings.Contains(stdout, "public key: "+after) {
+		t.Errorf("stdout = %q, want rotated block with %q", stdout, after)
+	}
+	for _, want := range []string{"WARNING:", "sync directory failed"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want %q", stderr, want)
 		}
 	}
 }

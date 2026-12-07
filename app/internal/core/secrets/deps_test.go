@@ -20,6 +20,10 @@ type memStore struct {
 	commits int
 	// beforeCommit runs inside Commit before the revision check.
 	beforeCommit func()
+	// commitErr, when set, fails every Commit before writing.
+	commitErr error
+	// afterCommit, when set, runs after Commit writes the replacement.
+	afterCommit func() error
 	// readErr, when set, fails every Read.
 	readErr error
 }
@@ -33,6 +37,8 @@ type memKeys struct {
 	overrides map[string]secrets.PrivateKey
 	// resolves counts Resolve calls.
 	resolves int
+	// restores counts Restore calls.
+	restores int
 	// retainErr, when set, fails every Retain.
 	retainErr error
 	// resolveErr, when set, fails every Resolve.
@@ -95,12 +101,18 @@ func (s *memStore) Commit(expected secrets.Snapshot, replacement secrets.Group) 
 	if s.beforeCommit != nil {
 		s.beforeCommit()
 	}
+	if s.commitErr != nil {
+		return s.commitErr
+	}
 	current, _ := s.Read(replacement.Name)
 	if current.Exists != expected.Exists || current.Revision != expected.Revision {
 		return secrets.ErrConflict
 	}
 	s.commits++
 	s.put(replacement)
+	if s.afterCommit != nil {
+		return s.afterCommit()
+	}
 	return nil
 }
 
@@ -135,6 +147,16 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
 	if k.retainErr != nil {
 		return k.retainErr
 	}
+	if k.byPublic[group] == nil {
+		k.byPublic[group] = make(map[string]string)
+	}
+	k.byPublic[group][pair.PublicKey] = pair.PrivateKey
+	return nil
+}
+
+// Restore implements secrets.Keys.
+func (k *memKeys) Restore(group string, pair crypt.Keypair) error {
+	k.restores++
 	if k.byPublic[group] == nil {
 		k.byPublic[group] = make(map[string]string)
 	}

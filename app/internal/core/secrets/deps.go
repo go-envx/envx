@@ -17,9 +17,10 @@ type Store interface {
 	Commit(expected Snapshot, replacement Group) error
 }
 
-// KeySource resolves a group's private key, preferring the key matching
-// publicKey. Unavailable keys wrap ErrKeyNotAvailable; malformed key material
-// wraps ErrInvalidKey.
+// KeySource resolves a group's active private key (the file keyring ignores
+// publicKey and returns the highest-priority or last-defined entry for group).
+// Unavailable keys wrap ErrKeyNotAvailable; malformed key material wraps
+// ErrInvalidKey.
 type KeySource interface {
 	Resolve(group, publicKey string) (PrivateKey, error)
 }
@@ -29,6 +30,7 @@ type Keys interface {
 	KeySource
 	Location() string
 	Retain(group string, pair crypt.Keypair) error
+	Restore(group string, pair crypt.Keypair) error
 }
 
 // Decrypter decrypts native ciphertext for one algorithm.

@@ -32,8 +32,8 @@ const (
 // Repository resolves private keys from the process environment and the local
 // env file, and retains new keys in that file.
 type Repository struct {
-	// mu serializes Retain calls so concurrent writes and .gitignore updates do
-	// not race on the same files.
+	// mu serializes Retain and Restore calls so concurrent writes and .gitignore
+	// updates do not race on the same files.
 	mu sync.Mutex
 	// path is the fallback local env file path when hostEnv supplies none.
 	path string
@@ -117,6 +117,29 @@ func (r *Repository) Resolve(group, _ string) (secrets.PrivateKey, error) {
 // comment to the local env file without rewriting existing lines. The file is
 // Git-ignored before any key material is written and is kept owner-only.
 func (r *Repository) Retain(group string, pair crypt.Keypair) error {
+	comment := fmt.Sprintf(
+		"# created at %s with public key %s",
+		time.Now().UTC().Format(timestampLayout),
+		truncatePublicKey(pair),
+	)
+	return r.appendKey(group, pair, comment)
+}
+
+// Restore durably appends a group's previous ENVX_PRIVATE_KEY_<GROUP> entry
+// and restoration comment to the local env file so it becomes the active key
+// again without rewriting existing lines.
+func (r *Repository) Restore(group string, pair crypt.Keypair) error {
+	comment := fmt.Sprintf(
+		"# restored at %s after a failed rotation, public key %s",
+		time.Now().UTC().Format(timestampLayout),
+		truncatePublicKey(pair),
+	)
+	return r.appendKey(group, pair, comment)
+}
+
+// appendKey validates inputs, ensures the local env file is Git-ignored, and
+// appends comment and ENVX_PRIVATE_KEY_<GROUP> unless the key is already active.
+func (r *Repository) appendKey(group string, pair crypt.Keypair, comment string) error {
 	name, err := secrets.NormalizeGroup(group)
 	if err != nil {
 		return err
@@ -158,13 +181,7 @@ func (r *Repository) Retain(group string, pair crypt.Keypair) error {
 		}
 	}
 
-	entry := fmt.Sprintf(
-		"# created at %s with public key %s\n%s=%q\n",
-		time.Now().UTC().Format(timestampLayout),
-		truncatePublicKey(pair),
-		specific,
-		pair.PrivateKey,
-	)
+	entry := fmt.Sprintf("%s\n%s=%q\n", comment, specific, pair.PrivateKey)
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		entry = "\n" + entry
 	}
