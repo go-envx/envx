@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
 
 	agepkg "filippo.io/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v2/app/internal/lib/printer"
 )
 
 // TestKeypairNewCommandErrors verifies flag, argument, cipher, and factory error
@@ -151,17 +154,79 @@ func assertNoWorkspaceSideEffects(t *testing.T, factory *fakeFactory) {
 func parseKeypairNewOutput(t *testing.T, stdout string) (pub, priv string) {
 	t.Helper()
 	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("output lines = %d (%q), want 2", len(lines), stdout)
+	if len(lines) != 5 {
+		t.Fatalf("output lines = %d (%q), want 5", len(lines), stdout)
 	}
-	var ok bool
-	pub, ok = strings.CutPrefix(lines[0], "public key: ")
-	if !ok || pub == "" {
-		t.Fatalf("line 1 = %q, want 'public key: <key>'", lines[0])
+	if lines[0] != "public key:" {
+		t.Fatalf("line 1 = %q, want %q", lines[0], "public key:")
 	}
-	priv, ok = strings.CutPrefix(lines[1], "private key: ")
-	if !ok || priv == "" {
-		t.Fatalf("line 2 = %q, want 'private key: <key>'", lines[1])
+	if lines[1] == "" {
+		t.Fatal("line 2 is empty, want public key")
 	}
-	return pub, priv
+	if lines[2] != "" {
+		t.Fatalf("line 3 = %q, want blank separator line", lines[2])
+	}
+	if lines[3] != "private key:" {
+		t.Fatalf("line 4 = %q, want %q", lines[3], "private key:")
+	}
+	if lines[4] == "" {
+		t.Fatal("line 5 is empty, want private key")
+	}
+	return lines[1], lines[4]
+}
+
+// TestOutputKeypairNewStyling verifies labels are colored when styling is
+// enabled and plain when disabled, while key values stay unstyled.
+func TestOutputKeypairNewStyling(t *testing.T) {
+	t.Parallel()
+
+	pair := crypt.Keypair{
+		PublicKey:  "pub-value",
+		PrivateKey: "priv-value",
+	}
+
+	t.Run("color enabled", func(t *testing.T) {
+		t.Parallel()
+
+		var out, errBuf bytes.Buffer
+		enabled := true
+		console := printer.New(printer.Options{
+			Out:   &out,
+			Err:   &errBuf,
+			Color: &enabled,
+		})
+		if err := outputKeypairNew(console, pair); err != nil {
+			t.Fatalf("outputKeypairNew() error = %v", err)
+		}
+
+		want := "\033[36mpublic key:\033[0m\npub-value\n\n" +
+			"\033[33mprivate key:\033[0m\npriv-value\n"
+		if got := out.String(); got != want {
+			t.Errorf("out = %q, want %q", got, want)
+		}
+		if errBuf.Len() != 0 {
+			t.Errorf("err = %q, want empty", errBuf.String())
+		}
+	})
+
+	t.Run("color disabled", func(t *testing.T) {
+		t.Parallel()
+
+		var out, errBuf bytes.Buffer
+		console := printer.NewPlain(&out, &errBuf)
+		if err := outputKeypairNew(console, pair); err != nil {
+			t.Fatalf("outputKeypairNew() error = %v", err)
+		}
+
+		want := "public key:\npub-value\n\nprivate key:\npriv-value\n"
+		if got := out.String(); got != want {
+			t.Errorf("out = %q, want %q", got, want)
+		}
+		if strings.Contains(out.String(), "\033") {
+			t.Error("plain output contained ANSI escape codes")
+		}
+		if errBuf.Len() != 0 {
+			t.Errorf("err = %q, want empty", errBuf.String())
+		}
+	})
 }

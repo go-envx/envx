@@ -129,6 +129,11 @@ func (p *Printer) Streams() stdio.Streams {
 	}
 }
 
+// OutStyle returns the styler for standard output.
+func (p *Printer) OutStyle() style.Styler {
+	return p.outStyle
+}
+
 // LogBlank writes an empty line to standard error, separating a banner or
 // warning from the output that follows on standard output.
 func (p *Printer) LogBlank() error {

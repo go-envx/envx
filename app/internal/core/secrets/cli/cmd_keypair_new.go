@@ -68,11 +68,15 @@ func newKeypairNewCommand(f Factory) *cobra.Command {
 	return cmd
 }
 
-// outputKeypairNew prints the native public and private keys to stdout.
+// outputKeypairNew prints the native public and private keys to stdout, with
+// each label on its own styled line and a blank line separating the two keys.
 func outputKeypairNew(console *printer.Printer, pair crypt.Keypair) error {
+	s := console.OutStyle()
 	return console.LogMessage(fmt.Sprintf(
-		"public key: %s\nprivate key: %s",
+		"%s\n%s\n\n%s\n%s",
+		s.Cyan("public key:"),
 		pair.PublicKey,
+		s.Yellow("private key:"),
 		pair.PrivateKey,
 	))
 }
