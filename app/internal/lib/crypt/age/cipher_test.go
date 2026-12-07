@@ -3,6 +3,7 @@ package age_test
 import (
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -100,6 +101,65 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 
 	if decrypted != plaintext {
 		t.Fatalf("Decrypt() = %q, want %q", decrypted, plaintext)
+	}
+}
+
+func TestAgeNativeKeypairRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	var c age.Cipher
+
+	pair, err := c.NativeKeypair()
+	if err != nil {
+		t.Fatalf("NativeKeypair() error = %v", err)
+	}
+	if !strings.HasPrefix(pair.PublicKey, "age1pq1") ||
+		strings.HasPrefix(pair.PublicKey, "age-pq1-public-key:") {
+		t.Fatalf("PublicKey = %q, want native age1pq1... key", pair.PublicKey)
+	}
+	if pair.PublicKeyPrefix != "age1pq1" {
+		t.Fatalf("PublicKeyPrefix = %q, want %q", pair.PublicKeyPrefix, "age1pq1")
+	}
+	if !strings.HasPrefix(pair.PrivateKey, "AGE-SECRET-KEY-PQ-1") ||
+		strings.HasPrefix(pair.PrivateKey, "age-pq1-private-key:") {
+		t.Fatalf(
+			"PrivateKey = %q, want native AGE-SECRET-KEY-PQ-1... key",
+			pair.PrivateKey,
+		)
+	}
+
+	recipient, err := agepkg.ParseHybridRecipient(pair.PublicKey)
+	if err != nil {
+		t.Fatalf("ParseHybridRecipient() error = %v", err)
+	}
+	identity, err := agepkg.ParseHybridIdentity(pair.PrivateKey)
+	if err != nil {
+		t.Fatalf("ParseHybridIdentity() error = %v", err)
+	}
+
+	plaintext := "hello native age world"
+	var buf bytes.Buffer
+	w, err := agepkg.Encrypt(&buf, recipient)
+	if err != nil {
+		t.Fatalf("age.Encrypt() error = %v", err)
+	}
+	if _, err := io.WriteString(w, plaintext); err != nil {
+		t.Fatalf("WriteString() error = %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	r, err := agepkg.Decrypt(&buf, identity)
+	if err != nil {
+		t.Fatalf("age.Decrypt() error = %v", err)
+	}
+	decrypted, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("ReadAll() error = %v", err)
+	}
+	if string(decrypted) != plaintext {
+		t.Fatalf("Decrypt() = %q, want %q", string(decrypted), plaintext)
 	}
 }
 

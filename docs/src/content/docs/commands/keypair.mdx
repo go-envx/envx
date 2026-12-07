@@ -1,21 +1,22 @@
 ---
 title: keypair
-description: Generate, inspect, and rotate a secret group's keypair.
+description: Generate, inspect, and rotate a secret group's keypair, or create standalone native keys.
 sidebar:
   order: 12
 ---
 
 ```sh
-envx keypair <command> <group>
+envx keypair <command> [flags]
 ```
 
-`keypair` manages the asymmetric keypair of one secret group. Public keys are stored in `secrets.yaml`, and private keys in the git-ignored [local env file](../../concepts/local-env/) (`envx.local.env` by default). Private-key material is never printed. See [Secrets store](../../concepts/secrets-store/) for how groups and keys are used.
+`keypair` manages asymmetric keypairs. `generate`, `inspect`, and `rotate` manage one secret group's keypair: public keys are stored in `secrets.yaml`, private keys are stored in the git-ignored [local env file](../../concepts/local-env/) (`envx.local.env` by default), and private-key material is never printed. `new` creates a standalone native keypair for use outside `envx` and prints both keys to stdout. See [Secrets store](../../concepts/secrets-store/) for how groups and keys are used.
 
 | Command | Purpose |
 | --- | --- |
 | [`generate`](#generate) | Generate a keypair for a new group. |
 | [`inspect`](#inspect) | Report a group's public key and private-key status. |
 | [`rotate`](#rotate) | Replace a group's keypair and re-encrypt its values. |
+| [`new`](#new) | Create a standalone native keypair for use outside envx. |
 
 ## `generate`
 
@@ -63,6 +64,37 @@ envx keypair rotate production
 Run `envx keypair rotate` from a clean Git working tree and commit the updated `secrets.yaml` as its own commit. Because rotation re-encrypts every value in the group, isolating it keeps diffs reviewable, makes rollback straightforward, and gives teammates and CI a clear cutover point for the new private key.
 :::
 
+## `new`
+
+```sh
+envx keypair new --cipher <algorithm>
+```
+
+Creates a standalone asymmetric keypair in the cipher's native format (without envx prefixes) and prints both keys to stdout. Nothing is written to disk, `envx.yaml` is never read, and the command works outside a workspace.
+
+| Cipher | Native format | Compatible tools |
+| --- | --- | --- |
+| `age-pq1` | `age1pq1...` public key and `AGE-SECRET-KEY-PQ-1...` identity | `age` / `filippo.io/age` v1.3+ |
+| `nacl-box` | 32-byte Curve25519 public and private keys in standard padded base64 | NaCl and libsodium tooling |
+
+:::danger[Prints private-key material]
+`keypair new` writes the unencrypted private key directly to stdout. Do not run it in CI or any environment where terminal output is logged.
+:::
+
+```sh
+envx keypair new --cipher age-pq1
+# public key: age1pq1...
+# private key: AGE-SECRET-KEY-PQ-1...
+
+envx keypair new --cipher nacl-box
+# public key: <base64>
+# private key: <base64>
+```
+
 ## Flags
 
-`keypair` and its subcommands have no command-specific flags. Only the [global flags](../overview/#global-flags) apply.
+| Flag | Applies to | Description |
+| --- | --- | --- |
+| `--cipher` | `new` | Cipher algorithm (`age-pq1` or `nacl-box`). Required on `new`. |
+
+Plus the [global flags](../overview/#global-flags).

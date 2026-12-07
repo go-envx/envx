@@ -7,11 +7,12 @@ import (
 
 const (
 	keypairUsage = "keypair [command]"
-	keypairShort = "Manage a secret group's keypair"
+	keypairShort = "Manage asymmetric keypairs"
 	keypairLong  = `
-		Generate, inspect, or rotate the asymmetric keypair for one secret group.
-		Managed public keys are stored in secrets.yaml; private keys are stored in
-		the configured git-ignored local env file (envx.local.env by default).
+		Generate, inspect, or rotate managed keypairs for secret groups, or create
+		standalone native keypairs for use outside envx. Managed public keys are
+		stored in secrets.yaml; private keys are stored in the configured
+		git-ignored local env file (envx.local.env by default).
 	`
 )
 
@@ -28,6 +29,7 @@ func NewKeypairCommand(factory Factory) *cobra.Command {
 	}
 	cmd.AddCommand(newKeypairGenerateCommand(factory))
 	cmd.AddCommand(newKeypairInspectCommand(factory))
+	cmd.AddCommand(newKeypairNewCommand(factory))
 	cmd.AddCommand(newKeypairRotateCommand(factory))
 	return cmd
 }

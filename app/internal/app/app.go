@@ -68,6 +68,12 @@ func newCiphers(algorithm string) (*secrets.Ciphers, error) {
 	return secrets.NewCiphers(algorithm, age.Cipher{}, naclbox.Cipher{})
 }
 
+// NewCiphers returns the supported cryptographic engines with algorithm as the
+// target cipher.
+func (Factory) NewCiphers(algorithm string) (*secrets.Ciphers, error) {
+	return newCiphers(algorithm)
+}
+
 // newProviders registers an adapter for each declared provider.
 func newProviders(
 	configs workspace.ProvidersConfig, hostEnv *hostenv.Lookup,

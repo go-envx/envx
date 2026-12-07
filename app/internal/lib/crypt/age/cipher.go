@@ -36,18 +36,33 @@ func (Cipher) OwnsPublicKey(publicKey string) bool {
 	return strings.HasPrefix(publicKey, publicKeyPrefix)
 }
 
-// Keypair creates an age hybrid post-quantum (ML-KEM-768 + X25519) identity
-// and returns its textual key forms.
-func (Cipher) Keypair() (crypt.Keypair, error) {
+// NativeKeypair creates an age hybrid post-quantum (ML-KEM-768 + X25519)
+// identity and returns its native age key forms without envx prefixes.
+func (Cipher) NativeKeypair() (crypt.Keypair, error) {
 	identity, err := agepkg.GenerateHybridIdentity()
 	if err != nil {
 		return crypt.Keypair{}, fmt.Errorf("generate age-pq1 keypair: %w", err)
 	}
 
 	return crypt.Keypair{
-		PublicKey:       publicKeyPrefix + identity.Recipient().String(),
-		PublicKeyPrefix: publicKeyPrefix + "age1pq1",
-		PrivateKey:      privateKeyPrefix + identity.String(),
+		PublicKey:       identity.Recipient().String(),
+		PublicKeyPrefix: "age1pq1",
+		PrivateKey:      identity.String(),
+	}, nil
+}
+
+// Keypair creates an age hybrid post-quantum (ML-KEM-768 + X25519) identity
+// and returns its textual key forms.
+func (c Cipher) Keypair() (crypt.Keypair, error) {
+	native, err := c.NativeKeypair()
+	if err != nil {
+		return crypt.Keypair{}, err
+	}
+
+	return crypt.Keypair{
+		PublicKey:       publicKeyPrefix + native.PublicKey,
+		PublicKeyPrefix: publicKeyPrefix + native.PublicKeyPrefix,
+		PrivateKey:      privateKeyPrefix + native.PrivateKey,
 	}, nil
 }
 

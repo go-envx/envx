@@ -13,6 +13,7 @@ import (
 	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 	"github.com/spf13/cobra"
 )
 
@@ -90,6 +91,14 @@ func (f *fakeFactory) NewSecretsService(configPath string) (*secrets.Service, er
 		return nil, f.err
 	}
 	return f.newService()
+}
+
+// NewCiphers implements Factory.
+func (f *fakeFactory) NewCiphers(algorithm string) (*secrets.Ciphers, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return secrets.NewCiphers(algorithm, age.Cipher{}, naclbox.Cipher{})
 }
 
 // newService builds a secrets service wired with the age cipher.

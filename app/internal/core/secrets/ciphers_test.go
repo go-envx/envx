@@ -19,6 +19,8 @@ func (stubCipher) OwnsPublicKey(string) bool { return false }
 
 func (stubCipher) Keypair() (crypt.Keypair, error) { return crypt.Keypair{}, nil }
 
+func (stubCipher) NativeKeypair() (crypt.Keypair, error) { return crypt.Keypair{}, nil }
+
 func (stubCipher) ValidateKeypair(string, string) error { return nil }
 
 func (stubCipher) Encrypt(string, string) ([]byte, error) { return nil, nil }

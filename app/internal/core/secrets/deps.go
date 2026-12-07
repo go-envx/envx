@@ -42,6 +42,7 @@ type Cipher interface {
 	Decrypter
 	OwnsPublicKey(publicKey string) bool
 	Keypair() (crypt.Keypair, error)
+	NativeKeypair() (crypt.Keypair, error)
 	ValidateKeypair(publicKey, privateKey string) error
 	Encrypt(plaintext, publicKey string) ([]byte, error)
 }

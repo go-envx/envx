@@ -34,9 +34,16 @@ var (
 		Short: "v",
 		Usage: "print detailed output",
 	}
+
+	// cipherFlag selects the cryptographic algorithm.
+	cipherFlag = cliflags.Spec[string]{
+		Name:  "cipher",
+		Usage: "cipher algorithm: age-pq1|nacl-box",
+	}
 )
 
 // Factory defines the capabilities required for the secrets/keypair commands.
 type Factory interface {
 	NewSecretsService(configPath string) (*secrets.Service, error)
+	NewCiphers(algorithm string) (*secrets.Ciphers, error)
 }

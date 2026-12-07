@@ -8,7 +8,7 @@ vars:
   INSTALL_DIR: '{{if eq OS "windows"}}{{.LOCALAPPDATA}}/Programs/envx{{else}}{{.HOME}}/.local/bin{{end}}'
 
 tasks:
-  all:
+  default:
     desc: 'Run the full pipeline in series: check, test, build, install'
     cmds:
       - task: check
@@ -31,7 +31,7 @@ tasks:
     cmds:
       - go build -o "{{.INSTALL_DIR}}/envx{{exeExt}}" ./cmd/envx
 
-  test:all:
+  test:
     desc: Run the entire test suite for the CLI (unit and e2e)
     cmds:
       - task: test:unit
@@ -62,7 +62,7 @@ tasks:
       - go tool govulncheck ./...
       - GOOS=darwin golangci-lint run
       - GOOS=windows golangci-lint run
-      - task: test:all
+      - task: test
       - task: build
 
   clean:
