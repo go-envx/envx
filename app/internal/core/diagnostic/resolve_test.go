@@ -15,6 +15,8 @@ func TestResolve(t *testing.T) {
 		"secretIsNotReferenced":     "off",
 		"privateKeyIsUnavailable":   "error",
 		"propertyNotDeclaredInBase": "warn",
+		"algorithmUnsupported":      "warn",
+		"algorithmMismatch":         "error",
 	})
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
@@ -23,6 +25,8 @@ func TestResolve(t *testing.T) {
 		diagnostic.SecretIsNotReferenced:     severity.None,
 		diagnostic.PrivateKeyIsUnavailable:   severity.Error,
 		diagnostic.PropertyNotDeclaredInBase: severity.Warn,
+		diagnostic.AlgorithmUnsupported:      severity.Warn,
+		diagnostic.AlgorithmMismatch:         severity.Error,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("Resolve() = %v, want %v", got, want)

@@ -65,6 +65,9 @@ func (f *fakeInspector) Audit(scope secrets.AuditScope) (secrets.Audit, error) {
 	if scope.Secrets {
 		out.Secrets = f.audit.Secrets
 	}
+	if scope.PublicKeys {
+		out.PublicKeys = f.audit.PublicKeys
+	}
 	if scope.Keypairs {
 		out.Keypairs = f.audit.Keypairs
 	}

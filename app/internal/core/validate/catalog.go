@@ -23,7 +23,8 @@ var groupOrder = []Group{GroupStore, GroupProvider, GroupResolution}
 // reported by the merge.
 var storeCodes = []diagnostic.Code{
 	diagnostic.SecretIsNotEncrypted,
-	diagnostic.SecretAlgorithmMismatch,
+	diagnostic.AlgorithmUnsupported,
+	diagnostic.AlgorithmMismatch,
 	diagnostic.SecretIsNotReferenced,
 	diagnostic.PublicKeyIsMissing,
 	diagnostic.PrivateKeyIsInvalid,

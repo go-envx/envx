@@ -158,7 +158,7 @@ func (c *Ciphers) openEnvelope(
 	if !ok {
 		return openedEnvelope{}, &envelopeError{
 			ref:     ref,
-			code:    diagnostic.SecretAlgorithmMismatch,
+			code:    diagnostic.AlgorithmUnsupported,
 			message: fmt.Sprintf("stored with unsupported algorithm %q", env.algorithm),
 		}
 	}
@@ -167,14 +167,14 @@ func (c *Ciphers) openEnvelope(
 		if !ok {
 			return openedEnvelope{}, &envelopeError{
 				ref:     ref,
-				code:    diagnostic.SecretAlgorithmMismatch,
+				code:    diagnostic.AlgorithmUnsupported,
 				message: "the group has an unsupported public key",
 			}
 		}
 		if !env.sealedBy(groupCipher.Algorithm()) {
 			return openedEnvelope{}, &envelopeError{
 				ref:  ref,
-				code: diagnostic.SecretAlgorithmMismatch,
+				code: diagnostic.AlgorithmUnsupported,
 				message: fmt.Sprintf(
 					"stored with %q, but the group's public key uses %q",
 					env.algorithm, groupCipher.Algorithm(),

@@ -95,11 +95,14 @@ func failing(key string, code diagnostic.Code, items ...string) env.ExplainEntry
 }
 
 // stored returns an audited stored value.
-func stored(group, key string, encrypted, mismatch bool) secrets.StoredSecret {
+func stored(
+	group, key string, encrypted, unsupported, mismatch bool,
+) secrets.StoredSecret {
 	return secrets.StoredSecret{
-		Reference:         secrets.Reference{Group: group, Key: key},
-		Encrypted:         encrypted,
-		AlgorithmMismatch: mismatch,
+		Reference:            secrets.Reference{Group: group, Key: key},
+		Encrypted:            encrypted,
+		AlgorithmUnsupported: unsupported,
+		AlgorithmMismatch:    mismatch,
 	}
 }
 

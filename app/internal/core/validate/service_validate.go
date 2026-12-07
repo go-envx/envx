@@ -195,8 +195,11 @@ func (s *Service) audit(r *run) error {
 	p := r.params
 	scope := secrets.AuditScope{
 		Secrets: p.runs(diagnostic.SecretIsNotEncrypted) ||
-			p.runs(diagnostic.SecretAlgorithmMismatch) ||
+			p.runs(diagnostic.AlgorithmUnsupported) ||
+			p.runs(diagnostic.AlgorithmMismatch) ||
 			p.runs(diagnostic.SecretIsNotReferenced),
+		PublicKeys: p.runs(diagnostic.AlgorithmUnsupported) ||
+			p.runs(diagnostic.AlgorithmMismatch),
 		Keypairs: p.runs(diagnostic.PrivateKeyIsInvalid) ||
 			p.runs(diagnostic.PrivateKeyIsUnavailable),
 		MissingPublicKeys: p.runs(diagnostic.PublicKeyIsMissing),
@@ -221,9 +224,16 @@ func (s *Service) audit(r *run) error {
 				Key:     key,
 				Message: "stored value is not encrypted",
 			})
+		case stored.AlgorithmUnsupported:
+			s.record(r, diagnostic.Finding{
+				Code: diagnostic.AlgorithmUnsupported,
+				Key:  key,
+				Message: "stored under an unsupported algorithm or one that " +
+					"disagrees with its group's public key",
+			})
 		case stored.AlgorithmMismatch:
 			s.record(r, diagnostic.Finding{
-				Code:    diagnostic.SecretAlgorithmMismatch,
+				Code:    diagnostic.AlgorithmMismatch,
 				Key:     key,
 				Message: "stored under a different algorithm than the configured cipher",
 			})
@@ -233,6 +243,22 @@ func (s *Service) audit(r *run) error {
 				Code:    diagnostic.SecretIsNotReferenced,
 				Key:     key,
 				Message: "stored value is never referenced by any environment",
+			})
+		}
+	}
+	for _, pk := range audit.PublicKeys {
+		switch {
+		case pk.AlgorithmUnsupported:
+			s.record(r, diagnostic.Finding{
+				Code:    diagnostic.AlgorithmUnsupported,
+				Key:     pk.Group,
+				Message: "public key uses an unsupported algorithm",
+			})
+		case pk.AlgorithmMismatch:
+			s.record(r, diagnostic.Finding{
+				Code:    diagnostic.AlgorithmMismatch,
+				Key:     pk.Group,
+				Message: "public key uses a different algorithm than the configured cipher",
 			})
 		}
 	}

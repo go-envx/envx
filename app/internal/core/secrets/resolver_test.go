@@ -150,7 +150,7 @@ func TestResolverEvaluate(t *testing.T) {
 		},
 		{
 			"algorithm", "secret://legacy/OTHER",
-			diagnostic.SecretAlgorithmMismatch, severity.Error,
+			diagnostic.AlgorithmUnsupported, severity.Error,
 		},
 		{
 			"no key", "secret://nokey/TOKEN",
@@ -284,17 +284,17 @@ func TestResolverDispatchesByEnvelopeAndGroupCipher(t *testing.T) {
 		},
 		{
 			raw:      "secret://legacy/UNSUPPORTED",
-			wantCode: diagnostic.SecretAlgorithmMismatch,
+			wantCode: diagnostic.AlgorithmUnsupported,
 			wantErr:  `unsupported algorithm "rot13"`,
 		},
 		{
 			raw:      "secret://legacy/MISMATCH",
-			wantCode: diagnostic.SecretAlgorithmMismatch,
+			wantCode: diagnostic.AlgorithmUnsupported,
 			wantErr:  "group's public key uses",
 		},
 		{
 			raw:      "secret://badpub/TOKEN",
-			wantCode: diagnostic.SecretAlgorithmMismatch,
+			wantCode: diagnostic.AlgorithmUnsupported,
 			wantErr:  "unsupported public key",
 		},
 	}

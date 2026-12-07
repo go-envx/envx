@@ -28,14 +28,18 @@ func TestAudit(t *testing.T) {
 	wantSecrets := []secrets.StoredSecret{
 		{Reference: secrets.Reference{Group: "api", Key: "TOKEN"}, Encrypted: true},
 		{
-			Reference:         secrets.Reference{Group: "orphan", Key: "OTHER"},
-			Encrypted:         true,
-			AlgorithmMismatch: true,
+			Reference:            secrets.Reference{Group: "orphan", Key: "OTHER"},
+			Encrypted:            true,
+			AlgorithmUnsupported: true,
 		},
 		{Reference: secrets.Reference{Group: "orphan", Key: "PLAIN"}},
 	}
 	if !slices.Equal(audit.Secrets, wantSecrets) {
 		t.Errorf("Secrets = %+v, want %+v", audit.Secrets, wantSecrets)
+	}
+	wantPublicKeys := []secrets.StoredPublicKey{{Group: "api"}}
+	if !slices.Equal(audit.PublicKeys, wantPublicKeys) {
+		t.Errorf("PublicKeys = %+v, want %+v", audit.PublicKeys, wantPublicKeys)
 	}
 	if len(audit.Keypairs) != 1 || audit.Keypairs[0].Group != "api" {
 		t.Errorf("Keypairs = %+v", audit.Keypairs)
@@ -54,7 +58,7 @@ func TestAuditScopeSkipsPrivateKeys(t *testing.T) {
 	f.set(t, "api", "TOKEN", "v")
 	f.keys.resolves = 0
 
-	scope := secrets.AuditScope{Secrets: true, MissingPublicKeys: true}
+	scope := secrets.AuditScope{Secrets: true, PublicKeys: true, MissingPublicKeys: true}
 	audit, err := f.service.Audit(scope)
 	if err != nil {
 		t.Fatalf("Audit: %v", err)
@@ -62,7 +66,7 @@ func TestAuditScopeSkipsPrivateKeys(t *testing.T) {
 	if f.keys.resolves != 0 {
 		t.Errorf("resolved private keys %d times, want 0", f.keys.resolves)
 	}
-	if len(audit.Keypairs) != 0 || len(audit.Secrets) != 1 {
+	if len(audit.Keypairs) != 0 || len(audit.Secrets) != 1 || len(audit.PublicKeys) != 1 {
 		t.Errorf("audit = %+v", audit)
 	}
 }
@@ -114,5 +118,115 @@ func TestAuditValidatesKeypairsByGroupCipher(t *testing.T) {
 	}
 	if !slices.Equal(audit.Keypairs, want) {
 		t.Errorf("Keypairs = %+v, want %+v", audit.Keypairs, want)
+	}
+}
+
+// TestAuditClassifiesAlgorithms verifies Secrets and PublicKeys separate
+// unsupported or group-incompatible algorithms from supported non-target drift.
+func TestAuditClassifiesAlgorithms(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm)
+	agePub := f.seedGroup(t, "api", age.Cipher{})
+	naclPub := f.seedGroup(t, "legacy", naclbox.Cipher{})
+	f.store.put(secrets.Group{
+		Name:      "api",
+		PublicKey: agePub,
+		Values: map[string]string{
+			"AGE":     "encrypted-age-pq1:AAEC",
+			"NACL":    "encrypted-nacl-box:AAEC",
+			"UNKNOWN": "encrypted-rot13:AAEC",
+		},
+	})
+	f.store.put(secrets.Group{
+		Name:      "legacy",
+		PublicKey: naclPub,
+		Values: map[string]string{
+			"AGE":     "encrypted-age-pq1:AAEC",
+			"NACL":    "encrypted-nacl-box:AAEC",
+			"UNKNOWN": "encrypted-rot13:AAEC",
+		},
+	})
+	f.store.put(secrets.Group{
+		Name:      "badpub",
+		PublicKey: "rot13-public-key:abc",
+		Values: map[string]string{
+			"AGE":     "encrypted-age-pq1:AAEC",
+			"NACL":    "encrypted-nacl-box:AAEC",
+			"UNKNOWN": "encrypted-rot13:AAEC",
+		},
+	})
+	f.store.put(secrets.Group{
+		Name: "orphan",
+		Values: map[string]string{
+			"NACL":    "encrypted-nacl-box:AAEC",
+			"UNKNOWN": "encrypted-rot13:AAEC",
+		},
+	})
+
+	audit, err := f.service.Audit(secrets.AuditScope{Secrets: true, PublicKeys: true})
+	if err != nil {
+		t.Fatalf("Audit: %v", err)
+	}
+
+	wantPublicKeys := []secrets.StoredPublicKey{
+		{Group: "api"},
+		{Group: "badpub", AlgorithmUnsupported: true},
+		{Group: "legacy", AlgorithmMismatch: true},
+	}
+	if !slices.Equal(audit.PublicKeys, wantPublicKeys) {
+		t.Errorf("PublicKeys = %+v, want %+v", audit.PublicKeys, wantPublicKeys)
+	}
+
+	wantSecrets := []secrets.StoredSecret{
+		{Reference: secrets.Reference{Group: "api", Key: "AGE"}, Encrypted: true},
+		{
+			Reference:            secrets.Reference{Group: "api", Key: "NACL"},
+			Encrypted:            true,
+			AlgorithmUnsupported: true,
+		},
+		{
+			Reference:            secrets.Reference{Group: "api", Key: "UNKNOWN"},
+			Encrypted:            true,
+			AlgorithmUnsupported: true,
+		},
+		{Reference: secrets.Reference{Group: "badpub", Key: "AGE"}, Encrypted: true},
+		{
+			Reference:         secrets.Reference{Group: "badpub", Key: "NACL"},
+			Encrypted:         true,
+			AlgorithmMismatch: true,
+		},
+		{
+			Reference:            secrets.Reference{Group: "badpub", Key: "UNKNOWN"},
+			Encrypted:            true,
+			AlgorithmUnsupported: true,
+		},
+		{
+			Reference:            secrets.Reference{Group: "legacy", Key: "AGE"},
+			Encrypted:            true,
+			AlgorithmUnsupported: true,
+		},
+		{
+			Reference:         secrets.Reference{Group: "legacy", Key: "NACL"},
+			Encrypted:         true,
+			AlgorithmMismatch: true,
+		},
+		{
+			Reference:            secrets.Reference{Group: "legacy", Key: "UNKNOWN"},
+			Encrypted:            true,
+			AlgorithmUnsupported: true,
+		},
+		{
+			Reference:         secrets.Reference{Group: "orphan", Key: "NACL"},
+			Encrypted:         true,
+			AlgorithmMismatch: true,
+		},
+		{
+			Reference:            secrets.Reference{Group: "orphan", Key: "UNKNOWN"},
+			Encrypted:            true,
+			AlgorithmUnsupported: true,
+		},
+	}
+	if !slices.Equal(audit.Secrets, wantSecrets) {
+		t.Errorf("Secrets = %+v, want %+v", audit.Secrets, wantSecrets)
 	}
 }
