@@ -609,7 +609,7 @@ Examples on this page are collapsed by default to keep it scannable.
   # envx.yaml
   secrets:
     path: secrets.yaml
-    cipher: age
+    cipher: age-pq1
     providers:
       op:
         timeout: 30s
@@ -623,9 +623,9 @@ Examples on this page are collapsed by default to keep it scannable.
 
 ### `cipher`
 
-  <SchemaMeta type={'"age" | "nacl-box"'} />
+  <SchemaMeta type={'"age-pq1" | "nacl-box"'} />
 
-  The encryption algorithm for the store: `age` (hybrid post-quantum ML-KEM-768 + X25519) or `nacl-box` (NaCl sealed box over Curve25519). It applies to key generation and to every value in the store. A stored value sealed under a different algorithm is not decrypted; [`validate`](../../commands/validate/) reports it as `secret_algorithm_mismatch`. **Default Value:** `age`
+  The encryption algorithm for the store: `age-pq1` (age hybrid post-quantum ML-KEM-768 + X25519) or `nacl-box` (NaCl sealed box over Curve25519). It applies to key generation and to every value in the store. A stored value sealed under a different algorithm is not decrypted; [`validate`](../../commands/validate/) reports it as `secret_algorithm_mismatch`. **Default Value:** `age-pq1`
 
 ### `providers`
 
@@ -773,19 +773,19 @@ Examples on this page are collapsed by default to keep it scannable.
       ```yaml
       # secrets.yaml
       public-keys:
-        development: age1pq1...
-        production: age1pq1...
+        development: age-pq1-public-key:age1pq1...
+        production: age-pq1-public-key:age1pq1...
       secrets:
         development:
-          db_password: encrypted-age:AwQF...
-          old_token: encrypted-age:BxRG... # unused, suppressed by off
+          db_password: encrypted-age-pq1:AwQF...
+          old_token: encrypted-age-pq1:BxRG... # unused, suppressed by off
         production:
-          db_password: encrypted-age:CySH...
+          db_password: encrypted-age-pq1:CySH...
       ```
 
       ```dotenv title="envx.local.env"
-      # created at 2026-12-03 21:03:31 with public key age-public-key:age1pq1...
-      ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-PQ-1..."
+      # created at 2026-12-03 21:03:31 with public key age-pq1-public-key:age1pq1...
+      ENVX_PRIVATE_KEY_DEVELOPMENT="age-pq1-private-key:AGE-SECRET-KEY-PQ-1..."
       ```
     </Fragment>
     <Fragment slot="commands">

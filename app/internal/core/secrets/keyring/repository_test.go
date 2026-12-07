@@ -117,17 +117,17 @@ func TestResolveFollowsHostEnvFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := repo.Retain("api", crypt.Keypair{
-		PublicKey: "age-public-key:pub", PrivateKey: "age-private-key:priv",
+		PublicKey: "age-pq1-public-key:pub", PrivateKey: "age-pq1-private-key:priv",
 	}); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	if got := repo.Location(); got != outside {
 		t.Errorf("Location = %q, want %q", got, outside)
 	}
-	key, err := repo.Resolve("api", "age-public-key:pub")
-	if err != nil || key.Value != "age-private-key:priv" ||
+	key, err := repo.Resolve("api", "age-pq1-public-key:pub")
+	if err != nil || key.Value != "age-pq1-private-key:priv" ||
 		key.Origin != secrets.OriginStore {
-		t.Errorf("Resolve = %+v, %v; want age-private-key:priv from store", key, err)
+		t.Errorf("Resolve = %+v, %v; want age-pq1-private-key:priv from store", key, err)
 	}
 }
 
@@ -181,8 +181,8 @@ func TestRetainPreservesExistingContentAndWritesComment(t *testing.T) {
 	repo, path := newRepository(t, initial, nil)
 
 	if err := repo.Retain("api", crypt.Keypair{
-		PublicKey:  "age-public-key:age1test",
-		PrivateKey: "age-private-key:new-key",
+		PublicKey:  "age-pq1-public-key:age1test",
+		PrivateKey: "age-pq1-private-key:new-key",
 	}); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
@@ -196,22 +196,22 @@ func TestRetainPreservesExistingContentAndWritesComment(t *testing.T) {
 		"# keep me",
 		"DEV_EMAIL=dev@example.com",
 		`ENVX_PRIVATE_KEY_API="old-key"`,
-		`ENVX_PRIVATE_KEY_API="age-private-key:new-key"`,
+		`ENVX_PRIVATE_KEY_API="age-pq1-private-key:new-key"`,
 	} {
 		if !strings.Contains(content, line+"\n") {
 			t.Errorf("local env file missing %q:\n%s", line, content)
 		}
 	}
 	if !createdCommentRe.MatchString(content) ||
-		!strings.Contains(content, " with public key age-public-key:age1test\n") {
+		!strings.Contains(content, " with public key age-pq1-public-key:age1test\n") {
 		t.Errorf("local env file missing creation comment:\n%s", content)
 	}
 	testutil.AssertPerm(t, path, 0o600)
 
-	key, err := repo.Resolve("api", "age-public-key:age1test")
-	if err != nil || key.Value != "age-private-key:new-key" ||
+	key, err := repo.Resolve("api", "age-pq1-public-key:age1test")
+	if err != nil || key.Value != "age-pq1-private-key:new-key" ||
 		key.Origin != secrets.OriginStore {
-		t.Errorf("Resolve = %+v, %v; want age-private-key:new-key from store", key, err)
+		t.Errorf("Resolve = %+v, %v; want age-pq1-private-key:new-key from store", key, err)
 	}
 }
 
@@ -407,13 +407,13 @@ func TestRetainTruncatesPublicKeyInComment(t *testing.T) {
 		want string
 	}{
 		{
-			name: "age hybrid key truncated",
+			name: "age-pq1 hybrid key truncated",
 			pair: crypt.Keypair{
-				PublicKey:       "age-public-key:age1pq1abcdefgh1234567890",
-				PublicKeyPrefix: "age-public-key:age1pq1",
-				PrivateKey:      "age-private-key:AGE-SECRET-KEY-PQ-1TEST",
+				PublicKey:       "age-pq1-public-key:age1pq1abcdefgh1234567890",
+				PublicKeyPrefix: "age-pq1-public-key:age1pq1",
+				PrivateKey:      "age-pq1-private-key:AGE-SECRET-KEY-PQ-1TEST",
 			},
-			want: "age-public-key:age1pq1abcdefgh...",
+			want: "age-pq1-public-key:age1pq1abcdefgh...",
 		},
 		{
 			name: "nacl-box key truncated",

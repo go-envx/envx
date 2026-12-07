@@ -87,7 +87,7 @@ func TestParseDocumentAppliesDefaults(t *testing.T) {
 			body: base,
 			secrets: workspace.SecretsConfig{
 				SecretsPath: filepath.Join(root, "secrets.yaml"),
-				Cipher:      "age",
+				Cipher:      "age-pq1",
 			},
 		},
 		"custom store and cipher": {

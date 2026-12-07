@@ -212,13 +212,13 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		patched := replaceYAMLKey(t, existing, "plain:", "    plain: raw-plaintext") +
 			"    wrong_alg: encrypted-naclbox:AAEC\n" +
 			"  nopub:\n" +
-			"    token: encrypted-age:AAEC\n"
+			"    token: encrypted-age-pq1:AAEC\n"
 		writeFile(t, secretsPath, patched)
 
 		// Remove the local env file so private keys come only from process env:
 		// app gets a malformed key; other has no key at all.
 		writeFile(t, filepath.Join(work, "envx.local.env"), "")
-		env := []string{"ENVX_PRIVATE_KEY_APP=not-a-valid-age-key"}
+		env := []string{"ENVX_PRIVATE_KEY_APP=not-a-valid-age-pq1-key"}
 
 		report, code := runValidateJSON(t, env, cfg)
 		if code == 0 || !report.Summary.Failed {
@@ -254,7 +254,7 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		writeFile(t, cfg,
 			"environments: [production]\n"+
 				"secrets:\n"+
-				"  cipher: age\n"+
+				"  cipher: age-pq1\n"+
 				"validate:\n"+
 				"  privateKeyIsUnavailable: warn\n"+
 				"projects:\n"+

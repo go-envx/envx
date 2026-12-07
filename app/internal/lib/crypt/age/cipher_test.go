@@ -15,9 +15,12 @@ import (
 func TestAgeAlgorithm(t *testing.T) {
 	t.Parallel()
 
+	if age.Algorithm != "age-pq1" {
+		t.Fatalf("Algorithm = %q, want %q", age.Algorithm, "age-pq1")
+	}
 	var c age.Cipher
-	if got := c.Algorithm(); got != age.Algorithm {
-		t.Fatalf("Algorithm() = %q, want %q", got, age.Algorithm)
+	if got := c.Algorithm(); got != "age-pq1" {
+		t.Fatalf("Algorithm() = %q, want %q", got, "age-pq1")
 	}
 }
 
@@ -30,19 +33,19 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Keypair() error = %v", err)
 	}
-	if !strings.HasPrefix(pair.PublicKey, "age-public-key:age1pq1") {
-		t.Fatalf("PublicKey = %q, want age-public-key:age1pq1... prefix", pair.PublicKey)
+	if !strings.HasPrefix(pair.PublicKey, "age-pq1-public-key:age1pq1") {
+		t.Fatalf("PublicKey = %q, want age-pq1-public-key:age1pq1... prefix", pair.PublicKey)
 	}
-	if pair.PublicKeyPrefix != "age-public-key:age1pq1" {
+	if pair.PublicKeyPrefix != "age-pq1-public-key:age1pq1" {
 		t.Fatalf(
 			"PublicKeyPrefix = %q, want %q",
 			pair.PublicKeyPrefix,
-			"age-public-key:age1pq1",
+			"age-pq1-public-key:age1pq1",
 		)
 	}
-	if !strings.HasPrefix(pair.PrivateKey, "age-private-key:AGE-SECRET-KEY-PQ-1") {
+	if !strings.HasPrefix(pair.PrivateKey, "age-pq1-private-key:AGE-SECRET-KEY-PQ-1") {
 		t.Fatalf(
-			"PrivateKey = %q, want age-private-key:AGE-SECRET-KEY-PQ-1... prefix",
+			"PrivateKey = %q, want age-pq1-private-key:AGE-SECRET-KEY-PQ-1... prefix",
 			pair.PrivateKey,
 		)
 	}
@@ -139,7 +142,7 @@ func TestAgeValidateKeypairErrors(t *testing.T) {
 		},
 		{
 			name:       "corrupted public key",
-			publicKey:  "age-public-key:corrupted",
+			publicKey:  "age-pq1-public-key:corrupted",
 			privateKey: pair.PrivateKey,
 		},
 		{
@@ -150,7 +153,7 @@ func TestAgeValidateKeypairErrors(t *testing.T) {
 		{
 			name:       "corrupted private key",
 			publicKey:  pair.PublicKey,
-			privateKey: "age-private-key:corrupted",
+			privateKey: "age-pq1-private-key:corrupted",
 		},
 		{
 			name:       "mismatched keys",
@@ -184,7 +187,7 @@ func TestAgeEncryptInvalidKey(t *testing.T) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
 	}
 
-	if _, err := c.Encrypt("plaintext", "age-public-key:corrupt"); !errors.Is(
+	if _, err := c.Encrypt("plaintext", "age-pq1-public-key:corrupt"); !errors.Is(
 		err, crypt.ErrInvalidKey,
 	) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
@@ -202,7 +205,7 @@ func TestAgeDecryptInvalidKey(t *testing.T) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
 	}
 
-	if _, err := c.Decrypt([]byte("data"), "age-private-key:corrupt"); !errors.Is(
+	if _, err := c.Decrypt([]byte("data"), "age-pq1-private-key:corrupt"); !errors.Is(
 		err, crypt.ErrInvalidKey,
 	) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
@@ -218,8 +221,8 @@ func TestAgeRejectsClassicX25519Keys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateX25519Identity() error = %v", err)
 	}
-	classicPub := "age-public-key:" + classic.Recipient().String()
-	classicPriv := "age-private-key:" + classic.String()
+	classicPub := "age-pq1-public-key:" + classic.Recipient().String()
+	classicPriv := "age-pq1-private-key:" + classic.String()
 
 	hybrid, err := c.Keypair()
 	if err != nil {

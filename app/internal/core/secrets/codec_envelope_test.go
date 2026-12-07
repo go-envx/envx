@@ -9,7 +9,7 @@ import (
 // FuzzEnvelopeRoundTrip verifies every encodable algorithm and payload decodes
 // back unchanged.
 func FuzzEnvelopeRoundTrip(f *testing.F) {
-	f.Add("age", []byte{1, 2, 3})
+	f.Add("age-pq1", []byte{1, 2, 3})
 	f.Add("naclbox", []byte("payload"))
 	f.Fuzz(func(t *testing.T, algorithm string, payload []byte) {
 		encoded, err := envelope{algorithm: algorithm, payload: payload}.encode()
@@ -36,12 +36,12 @@ func TestOpenEnvelope(t *testing.T) {
 		stored  string
 		wantErr string
 	}{
-		{stored: "encrypted-age:AAEC"},
+		{stored: "encrypted-age-pq1:AAEC"},
 		{stored: "plaintext", wantErr: "not encrypted"},
 		{stored: "encrypted-naclbox:AAEC", wantErr: `uses algorithm "naclbox"`},
 	}
 	for _, tt := range tests {
-		_, err := openEnvelope(ref, tt.stored, "age")
+		_, err := openEnvelope(ref, tt.stored, "age-pq1")
 		if tt.wantErr == "" {
 			if err != nil {
 				t.Errorf("openEnvelope(%q): %v", tt.stored, err)
@@ -64,12 +64,12 @@ func TestValidateEnvelope(t *testing.T) {
 		wantErr bool
 	}{
 		{stored: "legacy plaintext"},
-		{stored: "encrypted-age:AAEC"},
-		{stored: "encrypted-age:", wantErr: true},
-		{stored: "encrypted-age", wantErr: true},
+		{stored: "encrypted-age-pq1:AAEC"},
+		{stored: "encrypted-age-pq1:", wantErr: true},
+		{stored: "encrypted-age-pq1", wantErr: true},
 		{stored: "encrypted-:AA", wantErr: true},
-		{stored: "encrypted-age:AA==", wantErr: true},
-		{stored: "encrypted-age:a:b", wantErr: true},
+		{stored: "encrypted-age-pq1:AA==", wantErr: true},
+		{stored: "encrypted-age-pq1:a:b", wantErr: true},
 	}
 	for _, tt := range tests {
 		if err := ValidateEnvelope(tt.stored); (err != nil) != tt.wantErr {

@@ -8,8 +8,8 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 )
 
-// TestSetGetRoundTrip verifies Set stores an age envelope under the normalized
-// group and Get decrypts it back.
+// TestSetGetRoundTrip verifies Set stores an age-pq1 envelope under the
+// normalized group and Get decrypts it back.
 func TestSetGetRoundTrip(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -23,8 +23,9 @@ func TestSetGetRoundTrip(t *testing.T) {
 	if res.Secret != want || res.Location != "mem://secrets" {
 		t.Errorf("Set result = %+v", res)
 	}
-	if stored := f.stored("api", "TOKEN"); !strings.HasPrefix(stored, "encrypted-age:") {
-		t.Errorf("stored value = %q, want age envelope", stored)
+	stored := f.stored("api", "TOKEN")
+	if !strings.HasPrefix(stored, "encrypted-age-pq1:") {
+		t.Errorf("stored value = %q, want age-pq1 envelope", stored)
 	}
 
 	got, err := f.service.GetSecret("api", "TOKEN")

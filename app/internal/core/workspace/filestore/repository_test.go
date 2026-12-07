@@ -94,7 +94,7 @@ func TestLoadValid(t *testing.T) {
 		environments: [development, production]
 		secrets:
 		  path: ./private/secrets.yaml
-		  cipher: age
+		  cipher: age-pq1
 		projects:
 		  api:
 		    includes:
@@ -117,8 +117,8 @@ func TestLoadValid(t *testing.T) {
 	if ws.Secrets.SecretsPath != wantSecrets {
 		t.Errorf("SecretsPath = %q, want %q", ws.Secrets.SecretsPath, wantSecrets)
 	}
-	if ws.Secrets.Cipher != "age" {
-		t.Errorf("Cipher = %q, want age", ws.Secrets.Cipher)
+	if ws.Secrets.Cipher != "age-pq1" {
+		t.Errorf("Cipher = %q, want age-pq1", ws.Secrets.Cipher)
 	}
 	if _, ok := ws.LookupProject("api"); !ok {
 		t.Error("expected project api to be present")

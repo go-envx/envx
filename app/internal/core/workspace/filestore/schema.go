@@ -18,7 +18,7 @@ const (
 	// defaultLocalEnvFilename is the machine-local variables file beside the manifest.
 	defaultLocalEnvFilename = "envx.local.env"
 	// defaultCipher is the algorithm used when the manifest names none.
-	defaultCipher = "age"
+	defaultCipher = "age-pq1"
 	// defaultProviderTimeout bounds each external provider call when unset.
 	defaultProviderTimeout = 30 * time.Second
 	// minIndent and maxIndent bound the YAML block indentation a manifest may imply.
