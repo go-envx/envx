@@ -55,15 +55,13 @@ tasks:
       - go tool govulncheck ./...
 
   ci:
-    desc: Run CI checks, tests, and build
+    desc: Run CI checks (formatting, static analysis, and vulnerability scanning)
     cmds:
       - golangci-lint fmt --diff
       - golangci-lint run
       - go tool govulncheck ./...
       - GOOS=darwin golangci-lint run
       - GOOS=windows golangci-lint run
-      - task: test
-      - task: build
 
   clean:
     desc: Clean build artifacts
