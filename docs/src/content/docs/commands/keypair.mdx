@@ -23,7 +23,7 @@ envx keypair <command> <group>
 envx keypair generate <group>
 ```
 
-Generates a keypair for the group, writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp and public-key comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
+Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default), writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp and public-key comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
 
 ```sh
 envx keypair generate production
@@ -51,7 +51,7 @@ envx keypair inspect production
 envx keypair rotate <group>
 ```
 
-Replaces the group's keypair and re-encrypts every value in the group under the new public key. The current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. The new public key is written to `secrets.yaml` and the new `ENVX_PRIVATE_KEY_<GROUP>` entry is appended to the local env file (where the last definition wins).
+Replaces the group's keypair using the group's current cipher and re-encrypts every value in the group under the new public key, even if [`secrets.cipher`](../../configuration/schema/#cipher) has changed. The current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. The new public key is written to `secrets.yaml` and the new `ENVX_PRIVATE_KEY_<GROUP>` entry is appended to the local env file (where the last definition wins).
 
 When the current key comes from a higher-priority process environment variable, rotating into the local env file is refused. The error names the variable.
 

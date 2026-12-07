@@ -16,10 +16,11 @@
 
 | Key | Default | Reports |
 | --- | --- | --- |
+| `algorithmMismatch` | `off` | A public key or stored value whose algorithm differs from `secrets.cipher`. |
+| `algorithmUnsupported` | `error` | A public key or stored value using an unsupported algorithm, or a value disagreeing with its group's public key. |
 | `privateKeyIsInvalid` | `error` | A group whose private key is malformed or mismatched. |
 | `privateKeyIsUnavailable` | `off` | A group with no private key available in this context. |
 | `publicKeyIsMissing` | `error` | A group with stored secrets but no public key. |
-| `secretAlgorithmMismatch` | `error` | A value stored under a non-configured algorithm. |
 | `secretIsNotEncrypted` | `error` | A stored value left unencrypted. |
 | `secretIsNotReferenced` | `error` | A stored value no environment references. |
 
