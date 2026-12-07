@@ -154,7 +154,7 @@ func TestRotateKeypairAppendsToLocalEnv(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SetSecret: %v", err)
 	}
-	rot, err := manager.RotateKeypair("app")
+	rot, err := manager.RotateKeypair("app", "")
 	if err != nil {
 		t.Fatalf("RotateKeypair: %v", err)
 	}
@@ -526,8 +526,9 @@ func TestNewCiphersWiresAllSupportedCiphers(t *testing.T) {
 
 // TestExistingGroupSurvivesDefaultCipherChange verifies that a group created
 // under nacl-box continues to support env resolution, secret writes/reads,
-// keypair inspection, and rotation (preserving nacl-box) after secrets.cipher
-// changes to age-pq1, while new groups use age-pq1.
+// keypair inspection, and explicit nacl-box rotation after secrets.cipher
+// changes to age-pq1, while an unflagged rotation migrates it to age-pq1 and
+// new groups use age-pq1.
 func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 	t.Parallel()
 
@@ -599,7 +600,8 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 		t.Errorf("TOKEN = %q, want first", gotEnv.Value)
 	}
 
-	// Existing group continues to inspect, write, read, and rotate in nacl-box.
+	// Existing group continues to inspect, write, read, and rotate in nacl-box
+	// when requested explicitly, and migrates to age-pq1 on a default rotate.
 	meta, err := secSvc.InspectKeypair("app")
 	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyValid {
 		t.Fatalf("InspectKeypair(app) = %+v, %v", meta, err)
@@ -609,9 +611,9 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 	); err != nil {
 		t.Fatalf("SetSecret(second): %v", err)
 	}
-	rot, err := secSvc.RotateKeypair("app")
+	rot, err := secSvc.RotateKeypair("app", naclbox.Algorithm)
 	if err != nil {
-		t.Fatalf("RotateKeypair(app): %v", err)
+		t.Fatalf("RotateKeypair(app, nacl-box): %v", err)
 	}
 	if !strings.HasPrefix(rot.Keypair.PublicKey, "nacl-box-public-key:") {
 		t.Errorf("rotated public key = %q, want nacl-box", rot.Keypair.PublicKey)
@@ -619,6 +621,26 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 	gotSecret, err := secSvc.GetSecret("app", "token")
 	if err != nil || gotSecret.Value != "second" {
 		t.Errorf("GetSecret(app/token) = %+v, %v", gotSecret, err)
+	}
+
+	migrated, err := secSvc.RotateKeypair("app", "")
+	if err != nil {
+		t.Fatalf("RotateKeypair(app, \"\"): %v", err)
+	}
+	if migrated.PreviousAlgorithm != naclbox.Algorithm ||
+		migrated.Algorithm != age.Algorithm {
+		t.Errorf(
+			"migrated algorithms = (%q -> %q), want (%q -> %q)",
+			migrated.PreviousAlgorithm, migrated.Algorithm,
+			naclbox.Algorithm, age.Algorithm,
+		)
+	}
+	if !strings.HasPrefix(migrated.Keypair.PublicKey, "age-pq1-public-key:") {
+		t.Errorf("migrated public key = %q, want age-pq1", migrated.Keypair.PublicKey)
+	}
+	gotSecret, err = secSvc.GetSecret("app", "token")
+	if err != nil || gotSecret.Value != "second" {
+		t.Errorf("GetSecret(app/token) after migrate = %+v, %v", gotSecret, err)
 	}
 
 	// New groups use the updated workspace default cipher (age-pq1).

@@ -12,6 +12,10 @@ import (
 type RotateKeypairResult struct {
 	// Keypair describes the newly committed public key.
 	Keypair KeypairMetadata
+	// PreviousAlgorithm is the cipher algorithm the group used before rotation.
+	PreviousAlgorithm string
+	// Algorithm is the cipher algorithm the group uses after rotation.
+	Algorithm string
 	// PublicKeyLocation identifies the store holding the public key.
 	PublicKeyLocation string
 	// PrivateKeyLocation identifies where the private key was retained.
@@ -24,12 +28,20 @@ type RotateKeypairResult struct {
 }
 
 // RotateKeypair replaces a group's identity and re-encrypts all of its values.
-// The new private key is retained, and verified not to be shadowed, before the
-// new public key and ciphertext are committed together. The old private key
-// is left in place, and restored as active if verification or commit fails
-// without landing the new public key.
-func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
+// Existing values are decrypted with the group's current cipher and
+// re-encrypted under algorithm (or the workspace's configured target cipher
+// when algorithm is empty). The new private key is retained, and verified not
+// to be shadowed, before the new public key and ciphertext are committed
+// together. The old private key is left in place, and restored as active if
+// verification or commit fails without landing the new public key.
+func (s *Service) RotateKeypair(
+	group, algorithm string,
+) (RotateKeypairResult, error) {
 	group, err := NormalizeGroup(group)
+	if err != nil {
+		return RotateKeypairResult{}, err
+	}
+	newCipher, err := s.cipherForAlgorithm(algorithm)
 	if err != nil {
 		return RotateKeypairResult{}, err
 	}
@@ -40,7 +52,7 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	if snap.Group.PublicKey == "" {
 		return RotateKeypairResult{}, s.noPublicKey(group)
 	}
-	cipher, err := s.cipherForPublicKey(group, snap.Group.PublicKey)
+	oldCipher, err := s.cipherForPublicKey(group, snap.Group.PublicKey)
 	if err != nil {
 		return RotateKeypairResult{}, err
 	}
@@ -65,15 +77,13 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 		return RotateKeypairResult{}, err
 	}
 
-	pair, err := s.newKeypair(cipher, group)
+	pair, err := s.newKeypair(newCipher, group)
 	if err != nil {
 		return RotateKeypairResult{}, err
 	}
 	old := crypt.Keypair{
-		PublicKey: snap.Group.PublicKey,
-		// shortcut: shares pair's prefix while rotation keeps the cipher;
-		// upgrade to read from the old cipher when --cipher is added.
-		PublicKeyPrefix: pair.PublicKeyPrefix,
+		PublicKey:       snap.Group.PublicKey,
+		PublicKeyPrefix: oldCipher.PublicKeyPrefix(),
 		PrivateKey:      oldKey.Value,
 	}
 	replacement := Group{
@@ -84,7 +94,7 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	refs := make([]Reference, 0, len(plaintexts))
 	for _, key := range s.sortedKeys(plaintexts) {
 		ref := Reference{Group: group, Key: key}
-		sealed, err := s.seal(cipher, ref, plaintexts[key], pair.PublicKey)
+		sealed, err := s.seal(newCipher, ref, plaintexts[key], pair.PublicKey)
 		if err != nil {
 			return RotateKeypairResult{}, err
 		}
@@ -95,15 +105,18 @@ func (s *Service) RotateKeypair(group string) (RotateKeypairResult, error) {
 	if err := s.retainForRotation(group, pair, old); err != nil {
 		return RotateKeypairResult{}, err
 	}
-	if err := s.store.Commit(snap, replacement); err != nil {
-		return s.handleCommitFailure(group, pair, old, refs, err)
-	}
-	return RotateKeypairResult{
+	result := RotateKeypairResult{
 		Keypair:            s.committedKeypair(group, pair.PublicKey),
+		PreviousAlgorithm:  oldCipher.Algorithm(),
+		Algorithm:          newCipher.Algorithm(),
 		PublicKeyLocation:  s.store.Location(),
 		PrivateKeyLocation: s.keys.Location(),
 		Secrets:            refs,
-	}, nil
+	}
+	if err := s.store.Commit(snap, replacement); err != nil {
+		return s.handleCommitFailure(group, pair, old, result, err)
+	}
+	return result, nil
 }
 
 // decryptForRotation decrypts every value in a group, requiring each to be
@@ -162,7 +175,7 @@ func (s *Service) retainForRotation(group string, pair, old crypt.Keypair) error
 func (s *Service) handleCommitFailure(
 	group string,
 	pair, old crypt.Keypair,
-	refs []Reference,
+	result RotateKeypairResult,
 	commitErr error,
 ) (RotateKeypairResult, error) {
 	commitWrapped := fmt.Errorf(
@@ -172,17 +185,12 @@ func (s *Service) handleCommitFailure(
 
 	switch {
 	case readErr == nil && current.Group.PublicKey == pair.PublicKey:
-		return RotateKeypairResult{
-			Keypair:            s.committedKeypair(group, pair.PublicKey),
-			PublicKeyLocation:  s.store.Location(),
-			PrivateKeyLocation: s.keys.Location(),
-			Secrets:            refs,
-			Warning: fmt.Sprintf(
-				"keypair rotation committed to %s, "+
-					"but the write may not be durable: %v",
-				s.store.Location(), commitErr,
-			),
-		}, nil
+		result.Warning = fmt.Sprintf(
+			"keypair rotation committed to %s, "+
+				"but the write may not be durable: %v",
+			s.store.Location(), commitErr,
+		)
+		return result, nil
 	case readErr == nil && current.Group.PublicKey == old.PublicKey:
 		return RotateKeypairResult{}, s.restoreAfterFailure(
 			group, old, commitWrapped,

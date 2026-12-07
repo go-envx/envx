@@ -17,8 +17,9 @@ import (
 const Algorithm = "age-pq1"
 
 const (
-	publicKeyPrefix  = "age-pq1-public-key:"
-	privateKeyPrefix = "age-pq1-private-key:"
+	publicKeyPrefix       = "age-pq1-public-key:"
+	nativePublicKeyPrefix = "age1pq1"
+	privateKeyPrefix      = "age-pq1-private-key:"
 )
 
 // Cipher implements cryptographic operations with age hybrid post-quantum
@@ -36,6 +37,11 @@ func (Cipher) OwnsPublicKey(publicKey string) bool {
 	return strings.HasPrefix(publicKey, publicKeyPrefix)
 }
 
+// PublicKeyPrefix returns the fixed prefix preceding the variable public key body.
+func (Cipher) PublicKeyPrefix() string {
+	return publicKeyPrefix + nativePublicKeyPrefix
+}
+
 // NativeKeypair creates an age hybrid post-quantum (ML-KEM-768 + X25519)
 // identity and returns its native age key forms without envx prefixes.
 func (Cipher) NativeKeypair() (crypt.Keypair, error) {
@@ -46,7 +52,7 @@ func (Cipher) NativeKeypair() (crypt.Keypair, error) {
 
 	return crypt.Keypair{
 		PublicKey:       identity.Recipient().String(),
-		PublicKeyPrefix: "age1pq1",
+		PublicKeyPrefix: nativePublicKeyPrefix,
 		PrivateKey:      identity.String(),
 	}, nil
 }
@@ -61,7 +67,7 @@ func (c Cipher) Keypair() (crypt.Keypair, error) {
 
 	return crypt.Keypair{
 		PublicKey:       publicKeyPrefix + native.PublicKey,
-		PublicKeyPrefix: publicKeyPrefix + native.PublicKeyPrefix,
+		PublicKeyPrefix: c.PublicKeyPrefix(),
 		PrivateKey:      privateKeyPrefix + native.PrivateKey,
 	}, nil
 }

@@ -36,6 +36,11 @@ func (Cipher) OwnsPublicKey(publicKey string) bool {
 	return strings.HasPrefix(publicKey, publicKeyPrefix)
 }
 
+// PublicKeyPrefix returns the fixed prefix preceding the variable public key body.
+func (Cipher) PublicKeyPrefix() string {
+	return publicKeyPrefix
+}
+
 // NativeKeypair creates a Curve25519 keypair and returns the 32-byte public and
 // 32-byte private keys in standard padded base64 without envx prefixes.
 func (Cipher) NativeKeypair() (crypt.Keypair, error) {

@@ -327,6 +327,28 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 				strictCode, strictReport,
 			)
 		}
+
+		// Rotating without --cipher defaults to secrets.cipher and clears
+		// algorithmMismatch.
+		rotRes := mustEnvx(
+			t, nil, "keypair", "rotate", "legacy", "--config", cfg,
+		)
+		if !strings.Contains(rotRes.stdout, "cipher: nacl-box -> age-pq1") {
+			t.Errorf("rotate output missing cipher transition:\n%s", rotRes.stdout)
+		}
+		afterReport, afterCode := runValidateJSON(t, nil, cfg, "--strict")
+		if afterCode != 0 || afterReport.Summary.Failed || len(afterReport.Findings) != 0 {
+			t.Fatalf(
+				"validate --strict after --cipher migration should pass: exit %d, report %+v",
+				afterCode, afterReport,
+			)
+		}
+		got := mustEnvx(
+			t, nil, "get", "--config", cfg, "--env", "production", "app", "TOKEN", "--reveal",
+		)
+		if strings.TrimSpace(got.stdout) != "s3cr3t" {
+			t.Errorf("get TOKEN after migration = %q, want s3cr3t", got.stdout)
+		}
 	})
 
 	t.Run("privateKeyIsUnavailable opt-in", func(t *testing.T) {

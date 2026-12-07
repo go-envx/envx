@@ -626,7 +626,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type={'"age-pq1" | "nacl-box"'} />
 
-  The encryption algorithm for new keypairs and optional policy checks: `age-pq1` (age hybrid post-quantum ML-KEM-768 + X25519) or `nacl-box` (NaCl sealed box over Curve25519). Existing groups continue encrypting, decrypting, and rotating with the algorithm of their own stored public key, even if `secrets.cipher` changes later. To enforce a single cipher across the store, enable the [`algorithmMismatch`](#validate) check in [`validate`](../../commands/validate/) (off by default).
+  The encryption algorithm for new and rotated keypairs and optional policy checks: `age-pq1` (age hybrid post-quantum ML-KEM-768 + X25519) or `nacl-box` (NaCl sealed box over Curve25519). Existing groups continue encrypting and decrypting with the algorithm of their own stored public key, even if `secrets.cipher` changes later; rotating a group migrates it to `secrets.cipher` unless `--cipher` is passed. To enforce a single cipher across the store, enable the [`algorithmMismatch`](#validate) check in [`validate`](../../commands/validate/) (off by default).
 
   - **Default Value:** `age-pq1`
 

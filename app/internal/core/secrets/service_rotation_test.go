@@ -26,7 +26,7 @@ func TestRotateReencryptsAndRetainsOldKey(t *testing.T) {
 	f.set(t, "api", "B", "2")
 	oldPrivate := f.keys.byPublic["api"][oldPublic]
 
-	res, err := f.service.RotateKeypair("api")
+	res, err := f.service.RotateKeypair("api", "")
 	if err != nil {
 		t.Fatalf("RotateKeypair: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestRotateFailuresLeaveStoreUnchanged(t *testing.T) {
 			tt.setup(f)
 			before := f.store.groups["api"]
 
-			_, err := f.service.RotateKeypair("api")
+			_, err := f.service.RotateKeypair("api", "")
 			if err == nil {
 				t.Fatal("RotateKeypair succeeded, want error")
 			}
@@ -140,40 +140,90 @@ func TestRotateFailuresLeaveStoreUnchanged(t *testing.T) {
 	}
 }
 
-// TestRotatePreservesGroupCipher verifies RotateKeypair keeps the group's
-// current cipher even when the workspace target cipher is different.
-func TestRotatePreservesGroupCipher(t *testing.T) {
+// TestRotateUsesTargetCipherByDefault verifies RotateKeypair with an empty
+// algorithm uses the workspace target cipher, migrating or keeping as needed.
+func TestRotateUsesTargetCipherByDefault(t *testing.T) {
 	t.Parallel()
-	f := newMultiCipherFixture(t, age.Algorithm)
-	oldPublic := f.seedGroup(t, "legacy", naclbox.Cipher{})
-	f.set(t, "legacy", "A", "1")
-	f.set(t, "legacy", "B", "2")
-	oldPrivate := f.keys.byPublic["legacy"][oldPublic]
 
-	res, err := f.service.RotateKeypair("legacy")
-	if err != nil {
-		t.Fatalf("RotateKeypair: %v", err)
+	tests := []struct {
+		name          string
+		target        string
+		from          secrets.Cipher
+		wantPubPrefix string
+		wantEnvPrefix string
+	}{
+		{
+			name:          "nacl-box under age-pq1 target migrates to age-pq1",
+			target:        age.Algorithm,
+			from:          naclbox.Cipher{},
+			wantPubPrefix: "age-pq1-public-key:",
+			wantEnvPrefix: "encrypted-age-pq1:",
+		},
+		{
+			name:          "age-pq1 under nacl-box target migrates to nacl-box",
+			target:        naclbox.Algorithm,
+			from:          age.Cipher{},
+			wantPubPrefix: "nacl-box-public-key:",
+			wantEnvPrefix: "encrypted-nacl-box:",
+		},
+		{
+			name:          "nacl-box under nacl-box target stays nacl-box",
+			target:        naclbox.Algorithm,
+			from:          naclbox.Cipher{},
+			wantPubPrefix: "nacl-box-public-key:",
+			wantEnvPrefix: "encrypted-nacl-box:",
+		},
 	}
-	newPublic := res.Keypair.PublicKey
-	if newPublic == oldPublic {
-		t.Fatal("public key was not replaced")
-	}
-	if !strings.HasPrefix(newPublic, "nacl-box-public-key:") {
-		t.Errorf("rotated public key = %q, want nacl-box prefix", newPublic)
-	}
-	if f.keys.byPublic["legacy"][oldPublic] != oldPrivate {
-		t.Error("old private key was not retained")
-	}
-	for key, plaintext := range map[string]string{"A": "1", "B": "2"} {
-		if stored := f.stored("legacy", key); !strings.HasPrefix(
-			stored, "encrypted-nacl-box:",
-		) {
-			t.Errorf("stored %s = %q, want nacl-box envelope", key, stored)
-		}
-		got, err := f.service.GetSecret("legacy", key)
-		if err != nil || got.Value != plaintext {
-			t.Errorf("GetSecret(%s) = %q, %v", key, got.Value, err)
-		}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMultiCipherFixture(t, tt.target)
+			oldPublic := f.seedGroup(t, "legacy", tt.from)
+			f.set(t, "legacy", "A", "1")
+			f.set(t, "legacy", "B", "2")
+			oldPrivate := f.keys.byPublic["legacy"][oldPublic]
+
+			res, err := f.service.RotateKeypair("legacy", "")
+			if err != nil {
+				t.Fatalf("RotateKeypair: %v", err)
+			}
+			if res.PreviousAlgorithm != tt.from.Algorithm() ||
+				res.Algorithm != tt.target {
+				t.Errorf(
+					"algorithms = (%q -> %q), want (%q -> %q)",
+					res.PreviousAlgorithm, res.Algorithm,
+					tt.from.Algorithm(), tt.target,
+				)
+			}
+			newPublic := res.Keypair.PublicKey
+			if newPublic == oldPublic {
+				t.Fatal("public key was not replaced")
+			}
+			if !strings.HasPrefix(newPublic, tt.wantPubPrefix) {
+				t.Errorf(
+					"rotated public key = %q, want prefix %q",
+					newPublic, tt.wantPubPrefix,
+				)
+			}
+			if f.keys.byPublic["legacy"][oldPublic] != oldPrivate {
+				t.Error("old private key was not retained")
+			}
+			for key, plaintext := range map[string]string{"A": "1", "B": "2"} {
+				if stored := f.stored("legacy", key); !strings.HasPrefix(
+					stored, tt.wantEnvPrefix,
+				) {
+					t.Errorf(
+						"stored %s = %q, want prefix %q",
+						key, stored, tt.wantEnvPrefix,
+					)
+				}
+				got, err := f.service.GetSecret("legacy", key)
+				if err != nil || got.Value != plaintext {
+					t.Errorf("GetSecret(%s) = %q, %v", key, got.Value, err)
+				}
+			}
+		})
 	}
 }
 
@@ -236,7 +286,7 @@ func TestRotateRejectsUnsupportedOrMismatchedCipher(t *testing.T) {
 			before := f.store.groups["legacy"]
 			beforeKeys := len(f.keys.byPublic["legacy"])
 
-			_, err := f.service.RotateKeypair("legacy")
+			_, err := f.service.RotateKeypair("legacy", "")
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("RotateKeypair error = %v, want %q", err, tt.wantErr)
 			}
@@ -353,7 +403,7 @@ func TestRotateRestoresOldKeyWhenCommitFailsWithoutWriting(t *testing.T) {
 	commitErr := errors.New("permission denied")
 	store.commitErr = commitErr
 
-	_, err := svc.RotateKeypair("api")
+	_, err := svc.RotateKeypair("api", "")
 	if err == nil {
 		t.Fatal("RotateKeypair succeeded, want error")
 	}
@@ -407,7 +457,7 @@ func TestRotateWarnsWithoutRestoreWhenCommitLandsThenFails(t *testing.T) {
 	syncErr := errors.New("sync directory failed")
 	store.afterCommit = func() error { return syncErr }
 
-	res, err := svc.RotateKeypair("api")
+	res, err := svc.RotateKeypair("api", "")
 	if err != nil {
 		t.Fatalf("RotateKeypair: %v", err)
 	}
@@ -488,7 +538,7 @@ func TestRotateDoesNotRestoreWhenVerifyOutcomeUncertain(t *testing.T) {
 			store.commitErr = commitErr
 			tt.setup(store)
 
-			_, err := svc.RotateKeypair("api")
+			_, err := svc.RotateKeypair("api", "")
 			if err == nil {
 				t.Fatal("RotateKeypair succeeded, want error")
 			}
@@ -541,7 +591,7 @@ func TestRotateReportsManualRecoveryWhenRestoreFails(t *testing.T) {
 	store.commitErr = commitErr
 	keys.restoreErr = restoreErr
 
-	_, err := svc.RotateKeypair("api")
+	_, err := svc.RotateKeypair("api", "")
 	if err == nil {
 		t.Fatal("RotateKeypair succeeded, want error")
 	}
@@ -576,7 +626,7 @@ func TestRotateRestoresOldKeyWhenRetainFailsAfterWriting(t *testing.T) {
 	syncErr := errors.New("sync failed")
 	keys.afterRetainErr = syncErr
 
-	_, err := svc.RotateKeypair("api")
+	_, err := svc.RotateKeypair("api", "")
 	if err == nil {
 		t.Fatal("RotateKeypair succeeded, want error")
 	}
@@ -644,7 +694,7 @@ func TestRotateRestoresOldKeyWhenPostRetainVerificationFails(t *testing.T) {
 			keys.verifyOnCallN = keys.resolveCalls + 2
 			keys.onVerify = tt.onVerify
 
-			_, err := svc.RotateKeypair("api")
+			_, err := svc.RotateKeypair("api", "")
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("RotateKeypair error = %v, want %q", err, tt.wantErr)
 			}
@@ -666,5 +716,214 @@ func TestRotateRestoresOldKeyWhenPostRetainVerificationFails(t *testing.T) {
 				t.Fatalf("GetSecret after verification failure = %q, %v", got.Value, getErr)
 			}
 		})
+	}
+}
+
+// TestRotateMigratesCipher verifies RotateKeypair honors an explicit cipher
+// override (whether migrating to another algorithm or preserving a legacy
+// algorithm despite a different workspace target).
+func TestRotateMigratesCipher(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		target        string
+		from          secrets.Cipher
+		to            string
+		wantPubPrefix string
+		wantEnvPrefix string
+	}{
+		{
+			name:          "nacl-box to age-pq1",
+			target:        age.Algorithm,
+			from:          naclbox.Cipher{},
+			to:            age.Algorithm,
+			wantPubPrefix: "age-pq1-public-key:",
+			wantEnvPrefix: "encrypted-age-pq1:",
+		},
+		{
+			name:          "age-pq1 to nacl-box",
+			target:        age.Algorithm,
+			from:          age.Cipher{},
+			to:            naclbox.Algorithm,
+			wantPubPrefix: "nacl-box-public-key:",
+			wantEnvPrefix: "encrypted-nacl-box:",
+		},
+		{
+			name:          "age-pq1 to age-pq1",
+			target:        age.Algorithm,
+			from:          age.Cipher{},
+			to:            age.Algorithm,
+			wantPubPrefix: "age-pq1-public-key:",
+			wantEnvPrefix: "encrypted-age-pq1:",
+		},
+		{
+			name:          "nacl-box to nacl-box under age-pq1 target",
+			target:        age.Algorithm,
+			from:          naclbox.Cipher{},
+			to:            naclbox.Algorithm,
+			wantPubPrefix: "nacl-box-public-key:",
+			wantEnvPrefix: "encrypted-nacl-box:",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMultiCipherFixture(t, tt.target)
+			oldPublic := f.seedGroup(t, "api", tt.from)
+			f.set(t, "api", "A", "1")
+			f.set(t, "api", "B", "2")
+			oldPrivate := f.keys.byPublic["api"][oldPublic]
+
+			res, err := f.service.RotateKeypair("api", tt.to)
+			if err != nil {
+				t.Fatalf("RotateKeypair(%q): %v", tt.to, err)
+			}
+			if res.PreviousAlgorithm != tt.from.Algorithm() ||
+				res.Algorithm != tt.to {
+				t.Errorf(
+					"algorithms = (%q -> %q), want (%q -> %q)",
+					res.PreviousAlgorithm, res.Algorithm,
+					tt.from.Algorithm(), tt.to,
+				)
+			}
+			newPublic := res.Keypair.PublicKey
+			if newPublic == oldPublic {
+				t.Fatal("public key was not replaced")
+			}
+			if !strings.HasPrefix(newPublic, tt.wantPubPrefix) {
+				t.Errorf(
+					"public key = %q, want prefix %q", newPublic, tt.wantPubPrefix,
+				)
+			}
+			if f.keys.byPublic["api"][oldPublic] != oldPrivate {
+				t.Error("old private key was not retained")
+			}
+			for key, plaintext := range map[string]string{"A": "1", "B": "2"} {
+				stored := f.stored("api", key)
+				if !strings.HasPrefix(stored, tt.wantEnvPrefix) {
+					t.Errorf(
+						"stored %s = %q, want prefix %q",
+						key, stored, tt.wantEnvPrefix,
+					)
+				}
+				got, err := f.service.GetSecret("api", key)
+				if err != nil || got.Value != plaintext {
+					t.Errorf(
+						"GetSecret(%s) = %q, %v; want %q",
+						key, got.Value, err, plaintext,
+					)
+				}
+			}
+		})
+	}
+}
+
+// TestRotateRejectsUnknownAlgorithm verifies an unknown target algorithm fails
+// before anything is read from or written to the store or keyring.
+func TestRotateRejectsUnknownAlgorithm(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm)
+	oldPublic := f.generate(t, "api")
+	f.set(t, "api", "A", "1")
+	before := f.store.groups["api"]
+	commitsBefore := f.store.commits
+	keysBefore := len(f.keys.byPublic["api"])
+
+	_, err := f.service.RotateKeypair("api", "rot13")
+	if err == nil {
+		t.Fatal("RotateKeypair(rot13) succeeded, want error")
+	}
+	for _, want := range []string{
+		`unsupported cipher algorithm: "rot13"`,
+		"age-pq1, nacl-box",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want %q", err.Error(), want)
+		}
+	}
+	after := f.store.groups["api"]
+	if after.PublicKey != oldPublic || !mapsEqual(after.Values, before.Values) {
+		t.Error("store changed after unknown algorithm error")
+	}
+	if f.store.commits != commitsBefore {
+		t.Errorf("commits = %d, want %d", f.store.commits, commitsBefore)
+	}
+	if len(f.keys.byPublic["api"]) != keysBefore {
+		t.Errorf(
+			"retained keys = %d, want %d", len(f.keys.byPublic["api"]), keysBefore,
+		)
+	}
+	if f.keys.restores != 0 {
+		t.Errorf("restores = %d, want 0", f.keys.restores)
+	}
+}
+
+// TestRotateCrossCipherRestorePreservesOldPreview verifies that when a
+// cross-cipher rotation fails at Commit, the restored entry uses the old
+// cipher's public key preview and leaves the group decryptable.
+func TestRotateCrossCipherRestorePreservesOldPreview(t *testing.T) {
+	t.Parallel()
+	envPath := filepath.Join(t.TempDir(), "envx.local.env")
+	repo, err := keyring.New(envPath, nil)
+	if err != nil {
+		t.Fatalf("keyring.New: %v", err)
+	}
+	store := newMemStore()
+	ciphers, err := secrets.NewCiphers(
+		age.Algorithm, age.Cipher{}, naclbox.Cipher{},
+	)
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+	svc, err := secrets.New(store, repo, ciphers)
+	if err != nil {
+		t.Fatalf("secrets.New: %v", err)
+	}
+	if _, err := svc.GenerateKeypair("api", age.Algorithm); err != nil {
+		t.Fatalf("GenerateKeypair: %v", err)
+	}
+	if _, err := svc.SetSecret("api", "A", plaintextOf("1")); err != nil {
+		t.Fatalf("SetSecret: %v", err)
+	}
+
+	commitErr := errors.New("permission denied")
+	store.commitErr = commitErr
+	_, err = svc.RotateKeypair("api", naclbox.Algorithm)
+	if !errors.Is(err, commitErr) {
+		t.Fatalf("error = %v, want wrapped %v", err, commitErr)
+	}
+	if !strings.Contains(err.Error(), "restored group") {
+		t.Errorf("error = %q, want restore note", err.Error())
+	}
+
+	got, err := svc.GetSecret("api", "A")
+	if err != nil || got.Value != "1" {
+		t.Fatalf("GetSecret after failed cross-cipher commit = %q, %v", got.Value, err)
+	}
+	raw, err := filex.Read(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(raw)
+	createdRe := regexp.MustCompile(
+		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
+			`with public key (\S+)$`,
+	)
+	restoredRe := regexp.MustCompile(
+		`(?m)^# restored at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
+			`after a failed rotation, public key (\S+)$`,
+	)
+	createdMatch := createdRe.FindStringSubmatch(content)
+	restoredMatch := restoredRe.FindStringSubmatch(content)
+	if len(createdMatch) < 2 || len(restoredMatch) < 2 {
+		t.Fatalf("missing expected comments in:\n%s", content)
+	}
+	if restoredMatch[1] != createdMatch[1] {
+		t.Errorf(
+			"restored preview = %q, want match for created preview %q",
+			restoredMatch[1], createdMatch[1],
+		)
 	}
 }
