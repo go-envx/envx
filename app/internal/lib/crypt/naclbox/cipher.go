@@ -31,6 +31,11 @@ func (Cipher) Algorithm() string {
 	return Algorithm
 }
 
+// OwnsPublicKey reports whether publicKey carries the NaCl Box public-key prefix.
+func (Cipher) OwnsPublicKey(publicKey string) bool {
+	return strings.HasPrefix(publicKey, publicKeyPrefix)
+}
+
 // Keypair creates a NaCl Box keypair and returns self-identifying textual keys.
 func (Cipher) Keypair() (crypt.Keypair, error) {
 	pub, priv, err := boxpkg.GenerateKey(rand.Reader)

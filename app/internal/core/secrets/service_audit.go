@@ -83,7 +83,7 @@ func (s *Service) storedSecret(ref Reference, stored string) StoredSecret {
 	entry := StoredSecret{Reference: ref, Encrypted: isEnvelope(stored)}
 	if entry.Encrypted {
 		if env, err := decodeEnvelope(stored); err == nil {
-			entry.AlgorithmMismatch = !env.sealedBy(s.cipher.Algorithm())
+			entry.AlgorithmMismatch = !env.sealedBy(s.ciphers.Target().Algorithm())
 		}
 	}
 	return entry

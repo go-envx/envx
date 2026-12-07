@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-
 	"github.com/go-envx/envx/v2/app/internal/core/external"
 	"github.com/go-envx/envx/v2/app/internal/core/external/bitwarden"
 	"github.com/go-envx/envx/v2/app/internal/core/external/onepassword"
@@ -64,16 +62,10 @@ func loadWorkspace(configPath string) (workspace.Workspace, error) {
 	return *ws, nil
 }
 
-// newCipher selects the engine for the configured algorithm.
-func newCipher(algorithm string) (secrets.Cipher, error) {
-	switch algorithm {
-	case age.Algorithm:
-		return age.Cipher{}, nil
-	case naclbox.Algorithm:
-		return naclbox.Cipher{}, nil
-	default:
-		return nil, fmt.Errorf("unsupported cipher algorithm: %q", algorithm)
-	}
+// newCiphers registers every supported cryptographic engine and selects the
+// configured algorithm as the target cipher for new keypairs.
+func newCiphers(algorithm string) (*secrets.Ciphers, error) {
+	return secrets.NewCiphers(algorithm, age.Cipher{}, naclbox.Cipher{})
 }
 
 // newProviders registers an adapter for each declared provider.

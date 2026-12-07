@@ -1,0 +1,164 @@
+package secrets_test
+
+import (
+	"testing"
+
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+)
+
+type stubCipher struct {
+	algorithm string
+}
+
+func (s stubCipher) Algorithm() string { return s.algorithm }
+
+func (stubCipher) OwnsPublicKey(string) bool { return false }
+
+func (stubCipher) Keypair() (crypt.Keypair, error) { return crypt.Keypair{}, nil }
+
+func (stubCipher) ValidateKeypair(string, string) error { return nil }
+
+func (stubCipher) Encrypt(string, string) ([]byte, error) { return nil, nil }
+
+func (stubCipher) Decrypt([]byte, string) (string, error) { return "", nil }
+
+// TestNewCiphers verifies target selection, algorithm lookup, and public-key
+// ownership lookup across all supported ciphers.
+func TestNewCiphers(t *testing.T) {
+	t.Parallel()
+
+	agePair, err := (age.Cipher{}).Keypair()
+	if err != nil {
+		t.Fatalf("age Keypair: %v", err)
+	}
+	naclPair, err := (naclbox.Cipher{}).Keypair()
+	if err != nil {
+		t.Fatalf("naclbox Keypair: %v", err)
+	}
+
+	for _, target := range []string{age.Algorithm, naclbox.Algorithm} {
+		t.Run(target, func(t *testing.T) {
+			t.Parallel()
+
+			reg, err := secrets.NewCiphers(target, age.Cipher{}, naclbox.Cipher{})
+			if err != nil {
+				t.Fatalf("NewCiphers(%q): %v", target, err)
+			}
+			if got := reg.Target().Algorithm(); got != target {
+				t.Errorf("Target().Algorithm() = %q, want %q", got, target)
+			}
+
+			for _, alg := range []string{age.Algorithm, naclbox.Algorithm} {
+				got, ok := reg.ForAlgorithm(alg)
+				if !ok || got.Algorithm() != alg {
+					t.Errorf("ForAlgorithm(%q) = (%v, %v), want %q", alg, got, ok, alg)
+				}
+			}
+			if got, ok := reg.ForAlgorithm("rot13"); ok || got != nil {
+				t.Errorf("ForAlgorithm(rot13) = (%v, %v), want (nil, false)", got, ok)
+			}
+
+			if got, ok := reg.ForPublicKey(agePair.PublicKey); !ok ||
+				got.Algorithm() != age.Algorithm {
+				t.Errorf(
+					"ForPublicKey(age) = (%v, %v), want %q",
+					got, ok, age.Algorithm,
+				)
+			}
+			if got, ok := reg.ForPublicKey(naclPair.PublicKey); !ok ||
+				got.Algorithm() != naclbox.Algorithm {
+				t.Errorf(
+					"ForPublicKey(naclbox) = (%v, %v), want %q",
+					got, ok, naclbox.Algorithm,
+				)
+			}
+			if got, ok := reg.ForPublicKey(""); ok || got != nil {
+				t.Errorf("ForPublicKey(\"\") = (%v, %v), want (nil, false)", got, ok)
+			}
+			if got, ok := reg.ForPublicKey("unknown-public-key:abc"); ok || got != nil {
+				t.Errorf(
+					"ForPublicKey(unknown) = (%v, %v), want (nil, false)", got, ok,
+				)
+			}
+		})
+	}
+}
+
+// TestNewCiphersRejectsInvalidConfiguration verifies NewCiphers rejects empty,
+// nil, malformed, duplicate, or unsupported configurations.
+func TestNewCiphersRejectsInvalidConfiguration(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		target    string
+		supported []secrets.Cipher
+	}{
+		{
+			name:      "no supported ciphers",
+			target:    age.Algorithm,
+			supported: nil,
+		},
+		{
+			name:      "nil cipher",
+			target:    age.Algorithm,
+			supported: []secrets.Cipher{age.Cipher{}, nil},
+		},
+		{
+			name:      "empty algorithm",
+			target:    age.Algorithm,
+			supported: []secrets.Cipher{stubCipher{algorithm: ""}},
+		},
+		{
+			name:      "whitespace algorithm",
+			target:    "bad alg",
+			supported: []secrets.Cipher{stubCipher{algorithm: "bad alg"}},
+		},
+		{
+			name:      "colon algorithm",
+			target:    "bad:alg",
+			supported: []secrets.Cipher{stubCipher{algorithm: "bad:alg"}},
+		},
+		{
+			name:      "duplicate algorithm",
+			target:    age.Algorithm,
+			supported: []secrets.Cipher{age.Cipher{}, age.Cipher{}},
+		},
+		{
+			name:      "unsupported target",
+			target:    "rot13",
+			supported: []secrets.Cipher{age.Cipher{}, naclbox.Cipher{}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := secrets.NewCiphers(tc.target, tc.supported...); err == nil {
+				t.Errorf(
+					"NewCiphers(%q, %v) succeeded, want error",
+					tc.target, tc.supported,
+				)
+			}
+		})
+	}
+}
+
+// TestNilCiphers verifies nil *Ciphers receivers behave safely.
+func TestNilCiphers(t *testing.T) {
+	t.Parallel()
+
+	var reg *secrets.Ciphers
+	if got := reg.Target(); got != nil {
+		t.Errorf("Target() = %v, want nil", got)
+	}
+	if got, ok := reg.ForAlgorithm(age.Algorithm); ok || got != nil {
+		t.Errorf("ForAlgorithm() = (%v, %v), want (nil, false)", got, ok)
+	}
+	if got, ok := reg.ForPublicKey("age-pq1-public-key:age1pq1x"); ok || got != nil {
+		t.Errorf("ForPublicKey() = (%v, %v), want (nil, false)", got, ok)
+	}
+}

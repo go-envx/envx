@@ -43,7 +43,8 @@ func (s *Service) GetSecret(group, key string) (GetSecretResult, error) {
 	if !ok {
 		return GetSecretResult{}, notFound(ref)
 	}
-	payload, err := openEnvelope(ref, stored, s.cipher.Algorithm())
+	cipher := s.ciphers.Target()
+	payload, err := openEnvelope(ref, stored, cipher.Algorithm())
 	if err != nil {
 		return GetSecretResult{}, err
 	}
@@ -53,7 +54,7 @@ func (s *Service) GetSecret(group, key string) (GetSecretResult, error) {
 			"resolving private key for group %q: %w", ref.Group, err,
 		)
 	}
-	plaintext, err := s.cipher.Decrypt(payload, privateKey.Value)
+	plaintext, err := cipher.Decrypt(payload, privateKey.Value)
 	if err != nil {
 		return GetSecretResult{}, fmt.Errorf(
 			"decrypting secret %q in group %q: %w", ref.Key, ref.Group, err,

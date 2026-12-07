@@ -40,6 +40,7 @@ type Decrypter interface {
 // Cipher is a complete cryptographic engine.
 type Cipher interface {
 	Decrypter
+	OwnsPublicKey(publicKey string) bool
 	Keypair() (crypt.Keypair, error)
 	ValidateKeypair(publicKey, privateKey string) error
 	Encrypt(plaintext, publicKey string) ([]byte, error)

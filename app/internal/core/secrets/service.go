@@ -13,33 +13,34 @@ type Service struct {
 	store Store
 	// keys resolves and retains private keys.
 	keys Keys
-	// cipher generates keypairs and seals and opens values.
-	cipher Cipher
+	// ciphers provides the target cipher and supported cryptographic engines.
+	ciphers *Ciphers
 }
 
 // New constructs a secrets service. All dependencies are required.
-func New(store Store, keys Keys, cipher Cipher) (*Service, error) {
+func New(store Store, keys Keys, ciphers *Ciphers) (*Service, error) {
 	if store == nil {
 		return nil, errors.New("secrets store is required")
 	}
 	if keys == nil {
 		return nil, errors.New("private keys are required")
 	}
-	if cipher == nil {
-		return nil, errors.New("cipher is required")
+	if ciphers == nil || ciphers.Target() == nil {
+		return nil, errors.New("ciphers are required")
 	}
-	return &Service{store: store, keys: keys, cipher: cipher}, nil
+	return &Service{store: store, keys: keys, ciphers: ciphers}, nil
 }
 
 // seal encrypts plaintext under publicKey and wraps it in an envelope.
 func (s *Service) seal(ref Reference, plaintext, publicKey string) (string, error) {
-	native, err := s.cipher.Encrypt(plaintext, publicKey)
+	cipher := s.ciphers.Target()
+	native, err := cipher.Encrypt(plaintext, publicKey)
 	if err != nil {
 		return "", fmt.Errorf(
 			"encrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
 		)
 	}
-	sealed, err := envelope{algorithm: s.cipher.Algorithm(), payload: native}.encode()
+	sealed, err := envelope{algorithm: cipher.Algorithm(), payload: native}.encode()
 	if err != nil {
 		return "", fmt.Errorf(
 			"encoding secret %q in group %q: %w", ref.Key, ref.Group, err,
@@ -50,11 +51,12 @@ func (s *Service) seal(ref Reference, plaintext, publicKey string) (string, erro
 
 // open decodes and decrypts one stored envelope.
 func (s *Service) open(ref Reference, stored, privateKey string) (string, error) {
-	payload, err := openEnvelope(ref, stored, s.cipher.Algorithm())
+	cipher := s.ciphers.Target()
+	payload, err := openEnvelope(ref, stored, cipher.Algorithm())
 	if err != nil {
 		return "", err
 	}
-	plaintext, err := s.cipher.Decrypt(payload, privateKey)
+	plaintext, err := cipher.Decrypt(payload, privateKey)
 	if err != nil {
 		return "", fmt.Errorf(
 			"decrypting secret %q in group %q: %w", ref.Key, ref.Group, err,

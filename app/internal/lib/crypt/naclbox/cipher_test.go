@@ -18,6 +18,38 @@ func TestNaClBoxAlgorithm(t *testing.T) {
 	}
 }
 
+func TestNaClBoxOwnsPublicKey(t *testing.T) {
+	t.Parallel()
+
+	var c naclbox.Cipher
+	pair, err := c.Keypair()
+	if err != nil {
+		t.Fatalf("Keypair() error = %v", err)
+	}
+
+	tests := []struct {
+		name      string
+		publicKey string
+		want      bool
+	}{
+		{name: "generated", publicKey: pair.PublicKey, want: true},
+		{name: "prefixed", publicKey: "nacl-box-public-key:example", want: true},
+		{name: "empty", publicKey: "", want: false},
+		{name: "age-pq1", publicKey: "age-pq1-public-key:age1pq1example", want: false},
+		{name: "private key", publicKey: pair.PrivateKey, want: false},
+		{name: "invalid", publicKey: "invalid", want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.OwnsPublicKey(tc.publicKey); got != tc.want {
+				t.Errorf("OwnsPublicKey(%q) = %v, want %v", tc.publicKey, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestNaClBoxEncryptDecryptRoundTrip(t *testing.T) {
 	t.Parallel()
 

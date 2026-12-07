@@ -16,6 +16,8 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/core/validate"
 	"github.com/go-envx/envx/v2/app/internal/core/value"
 	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
@@ -475,5 +477,51 @@ func TestNewScaffoldServiceNeedsNoWorkspace(t *testing.T) {
 	}
 	if len(result.Written) == 0 {
 		t.Error("Create wrote no files")
+	}
+}
+
+// TestNewCiphersWiresAllSupportedCiphers verifies newCiphers registers every
+// supported cipher while selecting the requested target algorithm.
+func TestNewCiphersWiresAllSupportedCiphers(t *testing.T) {
+	t.Parallel()
+
+	agePair, err := (age.Cipher{}).Keypair()
+	if err != nil {
+		t.Fatalf("age Keypair: %v", err)
+	}
+	naclPair, err := (naclbox.Cipher{}).Keypair()
+	if err != nil {
+		t.Fatalf("naclbox Keypair: %v", err)
+	}
+
+	for _, target := range []string{age.Algorithm, naclbox.Algorithm} {
+		t.Run(target, func(t *testing.T) {
+			t.Parallel()
+
+			ciphers, err := newCiphers(target)
+			if err != nil {
+				t.Fatalf("newCiphers(%q): %v", target, err)
+			}
+			if got := ciphers.Target().Algorithm(); got != target {
+				t.Errorf("Target().Algorithm() = %q, want %q", got, target)
+			}
+			for _, alg := range []string{age.Algorithm, naclbox.Algorithm} {
+				if c, ok := ciphers.ForAlgorithm(alg); !ok || c.Algorithm() != alg {
+					t.Errorf("ForAlgorithm(%q) = (%v, %v)", alg, c, ok)
+				}
+			}
+			if c, ok := ciphers.ForPublicKey(agePair.PublicKey); !ok ||
+				c.Algorithm() != age.Algorithm {
+				t.Errorf("ForPublicKey(age) = (%v, %v)", c, ok)
+			}
+			if c, ok := ciphers.ForPublicKey(naclPair.PublicKey); !ok ||
+				c.Algorithm() != naclbox.Algorithm {
+				t.Errorf("ForPublicKey(naclbox) = (%v, %v)", c, ok)
+			}
+		})
+	}
+
+	if _, err := newCiphers("rot13"); err == nil {
+		t.Error("newCiphers(rot13) succeeded, want error")
 	}
 }

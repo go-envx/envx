@@ -31,6 +31,11 @@ func (Cipher) Algorithm() string {
 	return Algorithm
 }
 
+// OwnsPublicKey reports whether publicKey carries the age-pq1 public-key prefix.
+func (Cipher) OwnsPublicKey(publicKey string) bool {
+	return strings.HasPrefix(publicKey, publicKeyPrefix)
+}
+
 // Keypair creates an age hybrid post-quantum (ML-KEM-768 + X25519) identity
 // and returns its textual key forms.
 func (Cipher) Keypair() (crypt.Keypair, error) {

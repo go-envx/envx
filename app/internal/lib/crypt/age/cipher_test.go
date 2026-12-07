@@ -24,6 +24,39 @@ func TestAgeAlgorithm(t *testing.T) {
 	}
 }
 
+func TestAgeOwnsPublicKey(t *testing.T) {
+	t.Parallel()
+
+	var c age.Cipher
+	pair, err := c.Keypair()
+	if err != nil {
+		t.Fatalf("Keypair() error = %v", err)
+	}
+
+	tests := []struct {
+		name      string
+		publicKey string
+		want      bool
+	}{
+		{name: "generated", publicKey: pair.PublicKey, want: true},
+		{name: "prefixed", publicKey: "age-pq1-public-key:age1pq1example", want: true},
+		{name: "empty", publicKey: "", want: false},
+		{name: "naclbox", publicKey: "nacl-box-public-key:abc", want: false},
+		{name: "legacy age", publicKey: "age-public-key:age1example", want: false},
+		{name: "private key", publicKey: pair.PrivateKey, want: false},
+		{name: "invalid", publicKey: "invalid", want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.OwnsPublicKey(tc.publicKey); got != tc.want {
+				t.Errorf("OwnsPublicKey(%q) = %v, want %v", tc.publicKey, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	t.Parallel()
 

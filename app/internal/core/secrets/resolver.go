@@ -17,8 +17,8 @@ type Resolver struct {
 	reader Reader
 	// keys resolves private keys on first use per group.
 	keys KeySource
-	// cipher decrypts revealed values.
-	cipher Decrypter
+	// ciphers provides the target cipher and supported cryptographic engines.
+	ciphers *Ciphers
 	// reveal decrypts references instead of masking them.
 	reveal bool
 	// groups caches snapshots read during this operation.
@@ -37,7 +37,7 @@ type keyLookup struct {
 
 // NewResolver constructs an operation-scoped resolver.
 func NewResolver(
-	reader Reader, keys KeySource, cipher Decrypter, reveal bool,
+	reader Reader, keys KeySource, ciphers *Ciphers, reveal bool,
 ) (*Resolver, error) {
 	if reader == nil {
 		return nil, errors.New("secrets reader is required")
@@ -45,13 +45,13 @@ func NewResolver(
 	if keys == nil {
 		return nil, errors.New("private keys are required")
 	}
-	if cipher == nil {
-		return nil, errors.New("cipher is required")
+	if ciphers == nil || ciphers.Target() == nil {
+		return nil, errors.New("ciphers are required")
 	}
 	return &Resolver{
 		reader:      reader,
 		keys:        keys,
-		cipher:      cipher,
+		ciphers:     ciphers,
 		reveal:      reveal,
 		groups:      make(map[string]Snapshot),
 		privateKeys: make(map[string]keyLookup),
@@ -84,7 +84,8 @@ func (r *Resolver) Resolve(raw, environment string) (string, error) {
 	if !ok {
 		return "", notFound(ref)
 	}
-	payload, err := openEnvelope(ref, stored, r.cipher.Algorithm())
+	cipher := r.ciphers.Target()
+	payload, err := openEnvelope(ref, stored, cipher.Algorithm())
 	if err != nil {
 		return "", err
 	}
@@ -92,7 +93,7 @@ func (r *Resolver) Resolve(raw, environment string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolving private key for group %q: %w", ref.Group, err)
 	}
-	plaintext, err := r.cipher.Decrypt(payload, key)
+	plaintext, err := cipher.Decrypt(payload, key)
 	if err != nil {
 		return "", fmt.Errorf(
 			"decrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
@@ -134,7 +135,7 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	if !r.reveal {
 		return eval
 	}
-	plaintext, err := r.cipher.Decrypt(payload, key)
+	plaintext, err := r.ciphers.Target().Decrypt(payload, key)
 	if err != nil {
 		eval.Diagnostic = r.finding(
 			diagnostic.PrivateKeyIsInvalid,
@@ -170,7 +171,7 @@ func (r *Resolver) inspect(
 			diagnostic.SecretIsNotEncrypted, "the stored value is not encrypted",
 		)
 	}
-	if configured := r.cipher.Algorithm(); !env.sealedBy(configured) {
+	if configured := r.ciphers.Target().Algorithm(); !env.sealedBy(configured) {
 		return nil, "", r.finding(diagnostic.SecretAlgorithmMismatch, fmt.Sprintf(
 			"stored with %q, but the configured cipher is %q", env.algorithm, configured,
 		))

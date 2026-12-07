@@ -16,6 +16,8 @@ type fixture struct {
 	keys *memKeys
 	// cipher is the real age engine.
 	cipher age.Cipher
+	// ciphers is the registry wrapping cipher.
+	ciphers *secrets.Ciphers
 	// service is the service under test.
 	service *secrets.Service
 }
@@ -24,7 +26,12 @@ type fixture struct {
 func newFixture(t *testing.T, groups ...secrets.Group) *fixture {
 	t.Helper()
 	f := &fixture{store: newMemStore(groups...), keys: newMemKeys()}
-	service, err := secrets.New(f.store, f.keys, f.cipher)
+	ciphers, err := secrets.NewCiphers(age.Algorithm, f.cipher)
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+	f.ciphers = ciphers
+	service, err := secrets.New(f.store, f.keys, f.ciphers)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -72,13 +79,16 @@ func mustErrorIs(t *testing.T, err, target error) {
 func TestNewRequiresDependencies(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	if _, err := secrets.New(nil, f.keys, f.cipher); err == nil {
+	if _, err := secrets.New(nil, f.keys, f.ciphers); err == nil {
 		t.Error("New without store succeeded")
 	}
-	if _, err := secrets.New(f.store, nil, f.cipher); err == nil {
+	if _, err := secrets.New(f.store, nil, f.ciphers); err == nil {
 		t.Error("New without keys succeeded")
 	}
 	if _, err := secrets.New(f.store, f.keys, nil); err == nil {
-		t.Error("New without cipher succeeded")
+		t.Error("New without ciphers succeeded")
+	}
+	if _, err := secrets.New(f.store, f.keys, &secrets.Ciphers{}); err == nil {
+		t.Error("New with empty ciphers succeeded")
 	}
 }

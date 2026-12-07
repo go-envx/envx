@@ -10,33 +10,58 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/lib/severity"
 )
 
-// countingDecrypter records decrypt calls.
-type countingDecrypter struct {
-	// Decrypter performs the real decryption.
-	secrets.Decrypter
+// countingCipher records decrypt calls.
+type countingCipher struct {
+	// Cipher performs the real cryptographic operations.
+	secrets.Cipher
 	// calls counts Decrypt calls.
 	calls int
 }
 
 // Decrypt counts the call and delegates.
-func (d *countingDecrypter) Decrypt(
+func (d *countingCipher) Decrypt(
 	ciphertext []byte, privateKey string,
 ) (string, error) {
 	d.calls++
-	return d.Decrypter.Decrypt(ciphertext, privateKey)
+	return d.Cipher.Decrypt(ciphertext, privateKey)
 }
 
-// newResolver returns a resolver over the fixture with a counting decrypter.
+// newResolver returns a resolver over the fixture with a counting cipher.
 func newResolver(
 	t *testing.T, f *fixture, reveal bool,
-) (*secrets.Resolver, *countingDecrypter) {
+) (*secrets.Resolver, *countingCipher) {
 	t.Helper()
-	decrypter := &countingDecrypter{Decrypter: f.cipher}
-	resolver, err := secrets.NewResolver(f.store, f.keys, decrypter, reveal)
+	cipher := &countingCipher{Cipher: f.cipher}
+	ciphers, err := secrets.NewCiphers(cipher.Algorithm(), cipher)
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+	resolver, err := secrets.NewResolver(f.store, f.keys, ciphers, reveal)
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
-	return resolver, decrypter
+	return resolver, cipher
+}
+
+// TestNewResolverRequiresDependencies verifies NewResolver rejects each missing
+// dependency.
+func TestNewResolverRequiresDependencies(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := secrets.NewResolver(nil, f.keys, f.ciphers, false); err == nil {
+		t.Error("NewResolver without reader succeeded")
+	}
+	if _, err := secrets.NewResolver(f.store, nil, f.ciphers, false); err == nil {
+		t.Error("NewResolver without keys succeeded")
+	}
+	if _, err := secrets.NewResolver(f.store, f.keys, nil, false); err == nil {
+		t.Error("NewResolver without ciphers succeeded")
+	}
+	if _, err := secrets.NewResolver(
+		f.store, f.keys, &secrets.Ciphers{}, false,
+	); err == nil {
+		t.Error("NewResolver with empty ciphers succeeded")
+	}
 }
 
 // TestResolverResolve verifies passthrough, escaping, masking, revealing, and

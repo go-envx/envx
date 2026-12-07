@@ -89,7 +89,16 @@ func (f *fakeFactory) NewSecretsService(configPath string) (*secrets.Service, er
 	if f.err != nil {
 		return nil, f.err
 	}
-	return secrets.New(f.store, f.keys, age.Cipher{})
+	return f.newService()
+}
+
+// newService builds a secrets service wired with the age cipher.
+func (f *fakeFactory) newService() (*secrets.Service, error) {
+	ciphers, err := secrets.NewCiphers(age.Algorithm, age.Cipher{})
+	if err != nil {
+		return nil, err
+	}
+	return secrets.New(f.store, f.keys, ciphers)
 }
 
 // Location implements secrets.Store.
@@ -161,7 +170,7 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
 // request.
 func (f *fakeFactory) service(t *testing.T) *secrets.Service {
 	t.Helper()
-	service, err := secrets.New(f.store, f.keys, age.Cipher{})
+	service, err := f.newService()
 	if err != nil {
 		t.Fatalf("secrets.New(): %v", err)
 	}
