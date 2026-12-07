@@ -36,6 +36,7 @@ var (
 	}
 
 	// cipherFlag selects the cryptographic algorithm.
+	// Keep the usage list in sync with the ciphers registered in app.newCiphers.
 	cipherFlag = cliflags.Spec[string]{
 		Name:  "cipher",
 		Usage: "cipher algorithm: age-pq1|nacl-box",

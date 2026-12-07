@@ -64,7 +64,7 @@ func newCipherFixture(
 // generate creates a keypair for group through the service.
 func (f *fixture) generate(t *testing.T, group string) string {
 	t.Helper()
-	res, err := f.service.GenerateKeypair(group)
+	res, err := f.service.GenerateKeypair(group, "")
 	if err != nil {
 		t.Fatalf("GenerateKeypair(%q): %v", group, err)
 	}

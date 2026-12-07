@@ -35,10 +35,17 @@ type GenerateKeypairResult struct {
 	PrivateKeyLocation string
 }
 
-// GenerateKeypair creates a group identity, retaining the private key before
-// committing the matching public key.
-func (s *Service) GenerateKeypair(group string) (GenerateKeypairResult, error) {
+// GenerateKeypair creates a group identity using algorithm (or the workspace
+// target cipher when empty), retaining the private key before committing the
+// matching public key.
+func (s *Service) GenerateKeypair(
+	group, algorithm string,
+) (GenerateKeypairResult, error) {
 	group, err := NormalizeGroup(group)
+	if err != nil {
+		return GenerateKeypairResult{}, err
+	}
+	cipher, err := s.cipherForAlgorithm(algorithm)
 	if err != nil {
 		return GenerateKeypairResult{}, err
 	}
@@ -51,7 +58,7 @@ func (s *Service) GenerateKeypair(group string) (GenerateKeypairResult, error) {
 			"group %q already has a public key: %w", group, ErrKeypairExists,
 		)
 	}
-	pair, err := s.newKeypair(s.ciphers.Target(), group)
+	pair, err := s.newKeypair(cipher, group)
 	if err != nil {
 		return GenerateKeypairResult{}, err
 	}

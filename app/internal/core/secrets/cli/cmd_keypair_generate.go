@@ -14,12 +14,15 @@ const (
 	generateUsage = "generate <group>"
 	generateShort = "Generate a missing secret-group keypair"
 	generateLong  = `
-		Generate a keypair for GROUP and write its public key to secrets.yaml and
-		its private key to the configured local env file. Existing groups are
-		rejected; use 'envx keypair rotate' to replace an existing keypair.
+		Generate a keypair for GROUP using the workspace's configured
+		secrets.cipher by default, or the algorithm selected with --cipher.
+		Writes the public key to secrets.yaml and the private key to the
+		configured local env file. Existing groups are rejected; use
+		'envx keypair rotate' to replace an existing keypair.
 	`
 	generateExample = `
 		envx keypair generate production
+		envx keypair generate production --cipher nacl-box
 		envx keypair generate shared
 	`
 )
@@ -33,8 +36,9 @@ func newKeypairGenerateCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(generateExample, 2),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line argument for group.
+			// Extract command-line argument and flags.
 			group := args[0]
+			algorithm := cipherFlag.Value(cmd)
 
 			// Extract the configuration path from the command flags.
 			configPath := workspacecli.ConfigPath(cmd)
@@ -46,7 +50,7 @@ func newKeypairGenerateCommand(f Factory) *cobra.Command {
 			}
 
 			// Generate the keypair using the secrets service.
-			result, err := secretsService.GenerateKeypair(group)
+			result, err := secretsService.GenerateKeypair(group, algorithm)
 			if err != nil {
 				return err
 			}
@@ -64,6 +68,7 @@ func newKeypairGenerateCommand(f Factory) *cobra.Command {
 			)
 		},
 	}
+	cipherFlag.Bind(cmd)
 	return cmd
 }
 

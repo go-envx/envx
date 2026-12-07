@@ -1,6 +1,8 @@
 package secrets_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
@@ -157,10 +159,65 @@ func TestNilCiphers(t *testing.T) {
 	if got := reg.Target(); got != nil {
 		t.Errorf("Target() = %v, want nil", got)
 	}
+	if got := reg.Algorithms(); got != nil {
+		t.Errorf("Algorithms() = %v, want nil", got)
+	}
 	if got, ok := reg.ForAlgorithm(age.Algorithm); ok || got != nil {
 		t.Errorf("ForAlgorithm() = (%v, %v), want (nil, false)", got, ok)
 	}
 	if got, ok := reg.ForPublicKey("age-pq1-public-key:age1pq1x"); ok || got != nil {
 		t.Errorf("ForPublicKey() = (%v, %v), want (nil, false)", got, ok)
+	}
+}
+
+// TestCiphersAlgorithms verifies registration order and defensive copying.
+func TestCiphersAlgorithms(t *testing.T) {
+	t.Parallel()
+
+	reg, err := secrets.NewCiphers(
+		age.Algorithm, age.Cipher{}, naclbox.Cipher{},
+	)
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+	want := []string{age.Algorithm, naclbox.Algorithm}
+	got := reg.Algorithms()
+	if !slices.Equal(got, want) {
+		t.Fatalf("Algorithms() = %v, want %v", got, want)
+	}
+
+	got[0] = "mutated"
+	if after := reg.Algorithms(); !slices.Equal(after, want) {
+		t.Errorf("Algorithms() after mutation = %v, want %v", after, want)
+	}
+
+	reversed, err := secrets.NewCiphers(
+		age.Algorithm, naclbox.Cipher{}, age.Cipher{},
+	)
+	if err != nil {
+		t.Fatalf("NewCiphers reversed: %v", err)
+	}
+	wantReversed := []string{naclbox.Algorithm, age.Algorithm}
+	if gotRev := reversed.Algorithms(); !slices.Equal(gotRev, wantReversed) {
+		t.Errorf("Algorithms() reversed = %v, want %v", gotRev, wantReversed)
+	}
+}
+
+// TestNewCiphersUnsupportedErrorListsSupported verifies an unsupported target
+// error names the requested algorithm and lists the supported ones.
+func TestNewCiphersUnsupportedErrorListsSupported(t *testing.T) {
+	t.Parallel()
+
+	_, err := secrets.NewCiphers("rot13", age.Cipher{}, naclbox.Cipher{})
+	if err == nil {
+		t.Fatal("NewCiphers(rot13) succeeded, want error")
+	}
+	for _, want := range []string{
+		`unsupported cipher algorithm: "rot13"`,
+		"(supported: age-pq1, nacl-box)",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want substring %q", err.Error(), want)
+		}
 	}
 }

@@ -73,7 +73,7 @@ func seededFactory(t *testing.T) *fakeFactory {
 	t.Helper()
 	f := newFakeFactory()
 	service := f.service(t)
-	if _, err := service.GenerateKeypair("production"); err != nil {
+	if _, err := service.GenerateKeypair("production", ""); err != nil {
 		t.Fatalf("GenerateKeypair(): %v", err)
 	}
 	if _, err := service.SetSecret("production", "api_key", func() (string, error) {
@@ -101,9 +101,11 @@ func (f *fakeFactory) NewCiphers(algorithm string) (*secrets.Ciphers, error) {
 	return secrets.NewCiphers(algorithm, age.Cipher{}, naclbox.Cipher{})
 }
 
-// newService builds a secrets service wired with the age cipher.
+// newService builds a secrets service wired with all supported ciphers.
 func (f *fakeFactory) newService() (*secrets.Service, error) {
-	ciphers, err := secrets.NewCiphers(age.Algorithm, age.Cipher{})
+	ciphers, err := secrets.NewCiphers(
+		age.Algorithm, age.Cipher{}, naclbox.Cipher{},
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package secrets
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Ciphers holds the workspace's supported cryptographic engines alongside the
@@ -37,16 +38,36 @@ func NewCiphers(target string, supported ...Cipher) (*Ciphers, error) {
 		ordered = append(ordered, c)
 	}
 
-	selected, ok := byAlgorithm[target]
-	if !ok {
-		return nil, fmt.Errorf("unsupported cipher algorithm: %q", target)
-	}
-
-	return &Ciphers{
-		target:      selected,
+	reg := &Ciphers{
 		ordered:     ordered,
 		byAlgorithm: byAlgorithm,
-	}, nil
+	}
+	selected, ok := byAlgorithm[target]
+	if !ok {
+		return nil, unsupportedAlgorithmError(target, reg.Algorithms())
+	}
+	reg.target = selected
+	return reg, nil
+}
+
+// Algorithms returns the registered cipher algorithms in registration order.
+func (c *Ciphers) Algorithms() []string {
+	if c == nil || len(c.ordered) == 0 {
+		return nil
+	}
+	algorithms := make([]string, len(c.ordered))
+	for i, cipher := range c.ordered {
+		algorithms[i] = cipher.Algorithm()
+	}
+	return algorithms
+}
+
+func unsupportedAlgorithmError(algorithm string, supported []string) error {
+	return fmt.Errorf(
+		"unsupported cipher algorithm: %q (supported: %s)",
+		algorithm,
+		strings.Join(supported, ", "),
+	)
 }
 
 // Target returns the configured or default cipher for new keypairs.

@@ -21,13 +21,14 @@ envx keypair <command> [flags]
 ## `generate`
 
 ```sh
-envx keypair generate <group>
+envx keypair generate <group> [--cipher <algorithm>]
 ```
 
-Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default), writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp and public-key comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
+Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`, writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp and public-key comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
 
 ```sh
 envx keypair generate production
+envx keypair generate production --cipher nacl-box
 envx keypair generate shared
 ```
 
@@ -107,6 +108,6 @@ envx keypair new --cipher age-pq1 > output.txt
 
 | Flag | Applies to | Description |
 | --- | --- | --- |
-| `--cipher` | `new` | Cipher algorithm (`age-pq1` or `nacl-box`). Required on `new`. |
+| `--cipher` | `generate`, `new` | Cipher algorithm (`age-pq1` or `nacl-box`). Defaults to `secrets.cipher` on `generate`; required on `new`. |
 
 Plus the [global flags](../overview/#global-flags).

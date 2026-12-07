@@ -39,7 +39,7 @@ func TestKeypairNewCommandErrors(t *testing.T) {
 		{
 			name:       "unsupported cipher",
 			args:       []string{"keypair", "new", "--cipher", "rot13"},
-			wantSubstr: "unsupported cipher algorithm",
+			wantSubstr: `unsupported cipher algorithm: "rot13" (supported: age-pq1, nacl-box)`,
 		},
 		{
 			name:       "factory error",

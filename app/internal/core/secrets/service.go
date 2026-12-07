@@ -40,6 +40,19 @@ func (s *Service) cipherForPublicKey(group, publicKey string) (Cipher, error) {
 	return cipher, nil
 }
 
+// cipherForAlgorithm returns the registered cipher for algorithm, or the
+// target cipher when algorithm is empty.
+func (s *Service) cipherForAlgorithm(algorithm string) (Cipher, error) {
+	if algorithm == "" {
+		return s.ciphers.Target(), nil
+	}
+	cipher, ok := s.ciphers.ForAlgorithm(algorithm)
+	if !ok {
+		return nil, unsupportedAlgorithmError(algorithm, s.ciphers.Algorithms())
+	}
+	return cipher, nil
+}
+
 // seal encrypts plaintext under publicKey using cipher and wraps it in an
 // envelope.
 func (s *Service) seal(

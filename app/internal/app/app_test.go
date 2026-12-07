@@ -90,7 +90,7 @@ func TestNewEnvServiceReadsHostOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSecretsService: %v", err)
 	}
-	if _, err := manager.GenerateKeypair("app"); err != nil {
+	if _, err := manager.GenerateKeypair("app", ""); err != nil {
 		t.Fatalf("GenerateKeypair: %v", err)
 	}
 	plaintext := func() (string, error) { return "s3cr3t", nil }
@@ -145,7 +145,7 @@ func TestRotateKeypairAppendsToLocalEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSecretsService: %v", err)
 	}
-	gen, err := manager.GenerateKeypair("app")
+	gen, err := manager.GenerateKeypair("app", "")
 	if err != nil {
 		t.Fatalf("GenerateKeypair: %v", err)
 	}
@@ -182,7 +182,7 @@ func localEnvWorkspace(t *testing.T) (dir, key string) {
 	if err != nil {
 		t.Fatalf("NewSecretsService: %v", err)
 	}
-	if _, err := manager.GenerateKeypair("app"); err != nil {
+	if _, err := manager.GenerateKeypair("app", ""); err != nil {
 		t.Fatalf("GenerateKeypair: %v", err)
 	}
 	plaintext := func() (string, error) { return "s3cr3t", nil }
@@ -549,7 +549,7 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSecretsService(nacl-box): %v", err)
 	}
-	naclGen, err := secSvc.GenerateKeypair("app")
+	naclGen, err := secSvc.GenerateKeypair("app", "")
 	if err != nil {
 		t.Fatalf("GenerateKeypair(app): %v", err)
 	}
@@ -622,7 +622,7 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 	}
 
 	// New groups use the updated workspace default cipher (age-pq1).
-	newGen, err := secSvc.GenerateKeypair("billing")
+	newGen, err := secSvc.GenerateKeypair("billing", "")
 	if err != nil {
 		t.Fatalf("GenerateKeypair(billing): %v", err)
 	}
