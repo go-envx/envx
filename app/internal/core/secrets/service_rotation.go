@@ -27,6 +27,53 @@ type RotateKeypairResult struct {
 	Warning string
 }
 
+// RotateKeypairsResult reports the outcome of rotating one or more groups.
+type RotateKeypairsResult struct {
+	// Rotated lists the groups that rotated, in the order they ran.
+	Rotated []RotateKeypairResult
+	// Failed lists the normalized names of groups that failed to rotate, in the
+	// order they ran.
+	Failed []string
+}
+
+// RotateKeypairs rotates each group in turn, continuing past failures. It
+// returns the rotated groups, the names of any groups that failed, and an error
+// joining every failure.
+func (s *Service) RotateKeypairs(
+	groups []string, algorithm string,
+) (RotateKeypairsResult, error) {
+	normalized := make([]string, 0, len(groups))
+	seen := make(map[string]struct{}, len(groups))
+	for _, raw := range groups {
+		group, err := NormalizeGroup(raw)
+		if err != nil {
+			return RotateKeypairsResult{}, err
+		}
+		if _, ok := seen[group]; ok {
+			continue
+		}
+		seen[group] = struct{}{}
+		normalized = append(normalized, group)
+	}
+	if _, err := s.cipherForAlgorithm(algorithm); err != nil {
+		return RotateKeypairsResult{}, err
+	}
+
+	rotated := make([]RotateKeypairResult, 0, len(normalized))
+	var failed []string
+	var errs []error
+	for _, group := range normalized {
+		result, err := s.RotateKeypair(group, algorithm)
+		if err != nil {
+			failed = append(failed, group)
+			errs = append(errs, fmt.Errorf("%s: %w", group, err))
+			continue
+		}
+		rotated = append(rotated, result)
+	}
+	return RotateKeypairsResult{Rotated: rotated, Failed: failed}, errors.Join(errs...)
+}
+
 // RotateKeypair replaces a group's identity and re-encrypts all of its values.
 // Existing values are decrypted with the group's current cipher and
 // re-encrypted under algorithm (or the workspace's configured target cipher

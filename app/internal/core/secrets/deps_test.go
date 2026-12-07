@@ -22,6 +22,8 @@ type memStore struct {
 	beforeCommit func()
 	// commitErr, when set, fails every Commit before writing.
 	commitErr error
+	// commitErrFor fails Commit for the named lowercase group before writing.
+	commitErrFor map[string]error
 	// afterCommit, when set, runs after Commit writes the replacement.
 	afterCommit func() error
 	// readErr, when set, fails every Read.
@@ -103,6 +105,9 @@ func (s *memStore) Commit(expected secrets.Snapshot, replacement secrets.Group) 
 	}
 	if s.commitErr != nil {
 		return s.commitErr
+	}
+	if err := s.commitErrFor[strings.ToLower(replacement.Name)]; err != nil {
+		return err
 	}
 	current, _ := s.Read(replacement.Name)
 	if current.Exists != expected.Exists || current.Revision != expected.Revision {

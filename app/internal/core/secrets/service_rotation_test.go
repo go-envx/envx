@@ -927,3 +927,258 @@ func TestRotateCrossCipherRestorePreservesOldPreview(t *testing.T) {
 		)
 	}
 }
+
+// TestRotateKeypairsAllSucceed verifies RotateKeypairs rotates multiple groups
+// in order and applies an explicit cipher override to every group.
+func TestRotateKeypairsAllSucceed(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm)
+	groups := []string{"alpha", "beta", "gamma"}
+	oldPubs := make(map[string]string, len(groups))
+	for _, g := range groups {
+		oldPubs[g] = f.generate(t, g)
+		f.set(t, g, "SECRET", "val-"+g)
+	}
+
+	res, err := f.service.RotateKeypairs(groups, naclbox.Algorithm)
+	if err != nil {
+		t.Fatalf("RotateKeypairs: %v", err)
+	}
+	if len(res.Failed) != 0 {
+		t.Errorf("Failed = %v, want empty", res.Failed)
+	}
+	if len(res.Rotated) != len(groups) {
+		t.Fatalf("len(Rotated) = %d, want %d", len(res.Rotated), len(groups))
+	}
+	for i, g := range groups {
+		if res.Rotated[i].Keypair.Group != g {
+			t.Errorf(
+				"Rotated[%d].Group = %q, want %q", i, res.Rotated[i].Keypair.Group, g,
+			)
+		}
+		if res.Rotated[i].Keypair.PublicKey == oldPubs[g] {
+			t.Errorf("group %q public key was not replaced", g)
+		}
+		if res.Rotated[i].Algorithm != naclbox.Algorithm {
+			t.Errorf(
+				"group %q Algorithm = %q, want %q",
+				g, res.Rotated[i].Algorithm, naclbox.Algorithm,
+			)
+		}
+		got, err := f.service.GetSecret(g, "SECRET")
+		if err != nil || got.Value != "val-"+g {
+			t.Errorf("GetSecret(%s/SECRET) = %q, %v", g, got.Value, err)
+		}
+	}
+}
+
+// TestRotateKeypairsContinuesPastFailures verifies missing keys, shadowed keys,
+// and plaintext values fail only their own groups while healthy groups rotate.
+func TestRotateKeypairsContinuesPastFailures(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	healthy := []string{"first", "last"}
+	oldPubs := make(map[string]string)
+	for _, g := range append(slices.Clone(healthy), "missing", "shadowed", "plain") {
+		oldPubs[g] = f.generate(t, g)
+		f.set(t, g, "K", "v-"+g)
+	}
+	delete(f.keys.byPublic, "missing")
+	f.keys.overrides["shadowed"] = secrets.PrivateKey{
+		Value:  f.keys.byPublic["shadowed"][oldPubs["shadowed"]],
+		Origin: "ENVX_PRIVATE_KEY_SHADOWED",
+	}
+	plainGroup := f.store.groups["plain"]
+	plainGroup.Values["RAW"] = "plaintext"
+	f.store.put(plainGroup)
+
+	input := []string{"first", "missing", "shadowed", "plain", "last"}
+	res, err := f.service.RotateKeypairs(input, "")
+	if err == nil {
+		t.Fatal("RotateKeypairs succeeded, want error")
+	}
+	if len(res.Rotated) != 2 ||
+		res.Rotated[0].Keypair.Group != "first" ||
+		res.Rotated[1].Keypair.Group != "last" {
+		t.Fatalf("rotated groups = %+v, want [first, last]", res.Rotated)
+	}
+	wantFailed := []string{"missing", "shadowed", "plain"}
+	if !slices.Equal(res.Failed, wantFailed) {
+		t.Errorf("Failed = %v, want %v", res.Failed, wantFailed)
+	}
+	for _, g := range healthy {
+		if f.store.groups[g].PublicKey == oldPubs[g] {
+			t.Errorf("healthy group %q was not rotated", g)
+		}
+		got, getErr := f.service.GetSecret(g, "K")
+		if getErr != nil || got.Value != "v-"+g {
+			t.Errorf("GetSecret(%s/K) = %q, %v", g, got.Value, getErr)
+		}
+	}
+	for _, g := range wantFailed {
+		if f.store.groups[g].PublicKey != oldPubs[g] {
+			t.Errorf("failed group %q public key changed", g)
+		}
+	}
+	for _, want := range []string{"missing:", "shadowed:", "plain:"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want %q", err.Error(), want)
+		}
+	}
+}
+
+// TestRotateKeypairsCommitFailureRestoresOnlyFailedGroup verifies a Commit
+// failure on one group restores only that group's old key while others rotate.
+func TestRotateKeypairsCommitFailureRestoresOnlyFailedGroup(t *testing.T) {
+	t.Parallel()
+	envPath := filepath.Join(t.TempDir(), "envx.local.env")
+	repo, err := keyring.New(envPath, nil)
+	if err != nil {
+		t.Fatalf("keyring.New: %v", err)
+	}
+	store := newMemStore()
+	ciphers, err := secrets.NewCiphers(age.Algorithm, age.Cipher{})
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+	svc, err := secrets.New(store, repo, ciphers)
+	if err != nil {
+		t.Fatalf("secrets.New: %v", err)
+	}
+
+	oldPubs := make(map[string]string, 3)
+	for _, g := range []string{"alpha", "broken", "beta"} {
+		gen, genErr := svc.GenerateKeypair(g, "")
+		if genErr != nil {
+			t.Fatalf("GenerateKeypair(%s): %v", g, genErr)
+		}
+		oldPubs[g] = gen.Keypair.PublicKey
+		if _, setErr := svc.SetSecret(g, "A", plaintextOf("v-"+g)); setErr != nil {
+			t.Fatalf("SetSecret(%s): %v", g, setErr)
+		}
+	}
+
+	store.commitErrFor = map[string]error{"broken": secrets.ErrConflict}
+	res, rotErr := svc.RotateKeypairs([]string{"alpha", "broken", "beta"}, "")
+	if !errors.Is(rotErr, secrets.ErrConflict) {
+		t.Fatalf("error = %v, want %v", rotErr, secrets.ErrConflict)
+	}
+	if len(res.Rotated) != 2 ||
+		res.Rotated[0].Keypair.Group != "alpha" ||
+		res.Rotated[1].Keypair.Group != "beta" {
+		t.Fatalf("rotated = %+v, want [alpha, beta]", res.Rotated)
+	}
+	if !slices.Equal(res.Failed, []string{"broken"}) {
+		t.Errorf("Failed = %v, want [broken]", res.Failed)
+	}
+	if store.groups["broken"].PublicKey != oldPubs["broken"] {
+		t.Errorf("broken public key changed after failed commit")
+	}
+	for _, g := range []string{"alpha", "beta"} {
+		if store.groups[g].PublicKey == oldPubs[g] {
+			t.Errorf("group %q public key was not rotated", g)
+		}
+	}
+	for _, g := range []string{"alpha", "broken", "beta"} {
+		got, getErr := svc.GetSecret(g, "A")
+		if getErr != nil || got.Value != "v-"+g {
+			t.Errorf("GetSecret(%s/A) = %q, %v", g, got.Value, getErr)
+		}
+	}
+	raw, readErr := filex.Read(envPath)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if strings.Count(string(raw), "# restored at ") != 1 {
+		t.Errorf("expected 1 restore entry in env file:\n%s", raw)
+	}
+}
+
+// TestRotateKeypairsDeduplicatesAndNormalizes verifies duplicate or mixed-case
+// group names normalize to lowercase and rotate only once in first-seen order.
+func TestRotateKeypairsDeduplicatesAndNormalizes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.generate(t, "api")
+	f.generate(t, "shared")
+	commitsBefore := f.store.commits
+
+	res, err := f.service.RotateKeypairs(
+		[]string{"API", "shared", "api", "Shared"}, "",
+	)
+	if err != nil {
+		t.Fatalf("RotateKeypairs: %v", err)
+	}
+	if len(res.Failed) != 0 {
+		t.Errorf("Failed = %v, want empty", res.Failed)
+	}
+	if len(res.Rotated) != 2 {
+		t.Fatalf("len(Rotated) = %d, want 2", len(res.Rotated))
+	}
+	if res.Rotated[0].Keypair.Group != "api" ||
+		res.Rotated[1].Keypair.Group != "shared" {
+		t.Errorf("groups = [%s, %s], want [api, shared]",
+			res.Rotated[0].Keypair.Group, res.Rotated[1].Keypair.Group)
+	}
+	if f.store.commits-commitsBefore != 2 {
+		t.Errorf("commits = %d, want 2", f.store.commits-commitsBefore)
+	}
+}
+
+// TestRotateKeypairsRejectsInvalidInputWithoutWrites verifies an unknown cipher
+// or invalid group name fails before any group is rotated or written.
+func TestRotateKeypairsRejectsInvalidInputWithoutWrites(t *testing.T) {
+	t.Parallel()
+
+	t.Run("unknown cipher fails once without writes", func(t *testing.T) {
+		t.Parallel()
+		f := newMultiCipherFixture(t, age.Algorithm)
+		pubA := f.generate(t, "alpha")
+		pubB := f.generate(t, "beta")
+		commitsBefore := f.store.commits
+
+		res, err := f.service.RotateKeypairs([]string{"alpha", "beta"}, "rot13")
+		if err == nil {
+			t.Fatal("RotateKeypairs succeeded, want error")
+		}
+		if len(res.Rotated) != 0 || len(res.Failed) != 0 {
+			t.Errorf("res = %+v, want empty", res)
+		}
+		if count := strings.Count(
+			err.Error(), `unsupported cipher algorithm: "rot13"`,
+		); count != 1 {
+			t.Errorf("expected 1 cipher error, got %d in %q", count, err.Error())
+		}
+		if f.store.commits != commitsBefore {
+			t.Errorf("commits changed: %d -> %d", commitsBefore, f.store.commits)
+		}
+		if f.store.groups["alpha"].PublicKey != pubA ||
+			f.store.groups["beta"].PublicKey != pubB {
+			t.Error("store public keys changed")
+		}
+	})
+
+	t.Run("invalid group name fails before any rotation", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		pubA := f.generate(t, "alpha")
+		commitsBefore := f.store.commits
+
+		res, err := f.service.RotateKeypairs([]string{"alpha", "bad-name"}, "")
+		if err == nil {
+			t.Fatal("RotateKeypairs succeeded, want error")
+		}
+		if len(res.Rotated) != 0 || len(res.Failed) != 0 {
+			t.Errorf("res = %+v, want empty", res)
+		}
+		if !strings.Contains(err.Error(), `invalid secret group "bad-name"`) {
+			t.Errorf("error = %q, want invalid group error", err.Error())
+		}
+		if f.store.commits != commitsBefore {
+			t.Errorf("commits changed: %d -> %d", commitsBefore, f.store.commits)
+		}
+		if f.store.groups["alpha"].PublicKey != pubA {
+			t.Error("alpha public key changed")
+		}
+	})
+}

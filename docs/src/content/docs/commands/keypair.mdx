@@ -9,13 +9,13 @@ sidebar:
 envx keypair <command> [flags]
 ```
 
-`keypair` manages asymmetric keypairs. `generate`, `inspect`, and `rotate` manage one secret group's keypair: public keys are stored in `secrets.yaml`, private keys are stored in the git-ignored [local env file](../../concepts/local-env/) (`envx.local.env` by default), and private-key material is never printed. `new` creates a standalone native keypair for use outside `envx` and prints both keys to stdout. See [Secrets store](../../concepts/secrets-store/) for how groups and keys are used.
+`keypair` manages asymmetric keypairs. `generate` and `inspect` manage one secret group's keypair, and `rotate` rotates one or more groups: public keys are stored in `secrets.yaml`, private keys are stored in the git-ignored [local env file](../../concepts/local-env/) (`envx.local.env` by default), and private-key material is never printed. `new` creates a standalone native keypair for use outside `envx` and prints both keys to stdout. See [Secrets store](../../concepts/secrets-store/) for how groups and keys are used.
 
 | Command | Purpose |
 | --- | --- |
 | [`generate`](#generate) | Generate a keypair for a new group. |
 | [`inspect`](#inspect) | Report a group's public key and private-key status. |
-| [`rotate`](#rotate) | Replace a group's keypair and re-encrypt its values. |
+| [`rotate`](#rotate) | Replace one or more groups' keypairs and re-encrypt their values. |
 | [`new`](#new) | Create a standalone native keypair for use outside envx. |
 
 ## `generate`
@@ -50,18 +50,21 @@ envx keypair inspect production
 ## `rotate`
 
 ```sh
-envx keypair rotate <group> [--cipher <algorithm>]
+envx keypair rotate <group>... [--cipher <algorithm>]
 ```
 
-Replaces the group's keypair and re-encrypts every value in the group under a new public key using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`. When the algorithm changes, the summary prints a `cipher: <old> -> <new>` line. The current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. The new public key is written to `secrets.yaml` and the new `ENVX_PRIVATE_KEY_<GROUP>` entry is appended to the local env file (where the last definition wins).
+Replaces each group's keypair and re-encrypts every value in that group under a new public key using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`. When a group's algorithm changes, its summary prints a `cipher: <old> -> <new>` line. Each group's current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. Each new public key is written to `secrets.yaml` and each new `ENVX_PRIVATE_KEY_<GROUP>` entry is appended to the local env file (where the last definition wins).
 
-Rotate is typically used for routine key replacement. It can also be used to change the cipher algorithm used for the group. Changing `secrets.cipher` affects only new and rotated keypairs, so existing groups keep their algorithm until rotated. Rotating a group whose algorithm differs from `secrets.cipher` migrates it and clears its opt-in [`algorithmMismatch`](../../configuration/schema/#validate) findings. To keep a group on a different algorithm, pass `--cipher` every time you rotate it.
+Groups are rotated one at a time in the order given, ignoring duplicate names. If one group fails, it is restored to its previous key when possible and rotation continues for the remaining groups; at the end, `rotate` prints a summary of which groups failed and exits non-zero. Because succeeded groups are already committed, rerunning `envx keypair rotate` with just the failed groups is safe unless the error asks you to fix the local env file by hand first.
 
-When the current key comes from a higher-priority process environment variable, rotating into the local env file is refused. The error names the variable.
+Rotate is typically used for routine key replacement. It can also be used to change the cipher algorithm used for a group. Changing `secrets.cipher` affects only new and rotated keypairs, so existing groups keep their algorithm until rotated. Rotating a group whose algorithm differs from `secrets.cipher` migrates it and clears its opt-in [`algorithmMismatch`](../../configuration/schema/#validate) findings. To keep a group on a different algorithm, pass `--cipher` every time you rotate it.
+
+When a group's current key comes from a higher-priority process environment variable, rotating into the local env file is refused. The error names the variable.
 
 ```sh
 envx keypair rotate production
-envx keypair rotate production --cipher nacl-box
+envx keypair rotate production staging
+envx keypair rotate production staging --cipher nacl-box
 ```
 
 :::tip[Rotate in a clean working tree]

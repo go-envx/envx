@@ -216,3 +216,158 @@ func TestKeypairRotateCommandCipherFlag(t *testing.T) {
 		}
 	})
 }
+
+// TestKeypairRotateCommandMultipleGroups verifies multiple groups rotate in
+// order and render separate blocks separated by a blank line.
+func TestKeypairRotateCommandMultipleGroups(t *testing.T) {
+	t.Parallel()
+
+	factory := newFakeFactory()
+	svc := factory.service(t)
+	if _, err := svc.GenerateKeypair("alpha", "age-pq1"); err != nil {
+		t.Fatalf("GenerateKeypair(alpha): %v", err)
+	}
+	if _, err := svc.SetSecret("alpha", "k", func() (string, error) {
+		return "v1", nil
+	}); err != nil {
+		t.Fatalf("SetSecret(alpha): %v", err)
+	}
+	if _, err := svc.GenerateKeypair("beta", "nacl-box"); err != nil {
+		t.Fatalf("GenerateKeypair(beta): %v", err)
+	}
+	if _, err := svc.SetSecret("beta", "k", func() (string, error) {
+		return "v2", nil
+	}); err != nil {
+		t.Fatalf("SetSecret(beta): %v", err)
+	}
+
+	beforeAlpha := factory.store.groups["alpha"].PublicKey
+	beforeBeta := factory.store.groups["beta"].PublicKey
+
+	stdout, stderr, err := execute(
+		t, factory, "", "keypair", "rotate", "alpha", "beta",
+	)
+	if err != nil {
+		t.Fatalf("Execute(): %v", err)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want empty", stderr)
+	}
+	afterAlpha := factory.store.groups["alpha"].PublicKey
+	afterBeta := factory.store.groups["beta"].PublicKey
+	if afterAlpha == beforeAlpha || afterBeta == beforeBeta {
+		t.Fatal("expected both public keys to rotate")
+	}
+
+	alphaIdx := strings.Index(stdout, `Rotated keypair for group "alpha"`)
+	betaIdx := strings.Index(stdout, `Rotated keypair for group "beta"`)
+	if alphaIdx == -1 || betaIdx == -1 || alphaIdx >= betaIdx {
+		t.Fatalf("unexpected group order in stdout:\n%s", stdout)
+	}
+	if !strings.Contains(stdout, "\n\nRotated keypair for group \"beta\"") {
+		t.Errorf("missing blank line between blocks in stdout:\n%s", stdout)
+	}
+	if !strings.Contains(stdout, "  cipher: nacl-box -> age-pq1\n") {
+		t.Errorf("stdout missing cipher migration line:\n%s", stdout)
+	}
+}
+
+// TestKeypairRotateCommandPartialFailure verifies healthy groups still rotate
+// and print their blocks, followed by the failure summary and joined errors.
+func TestKeypairRotateCommandPartialFailure(t *testing.T) {
+	t.Parallel()
+
+	factory := newFakeFactory()
+	svc := factory.service(t)
+	for _, g := range []string{"alpha", "prod", "staging", "beta"} {
+		if _, err := svc.GenerateKeypair(g, ""); err != nil {
+			t.Fatalf("GenerateKeypair(%s): %v", g, err)
+		}
+		if _, err := svc.SetSecret(g, "k", func() (string, error) {
+			return "v-" + g, nil
+		}); err != nil {
+			t.Fatalf("SetSecret(%s): %v", g, err)
+		}
+	}
+	delete(factory.keys.byPublic, "prod")
+	delete(factory.keys.byPublic, "staging")
+
+	before := make(map[string]string, 4)
+	for _, g := range []string{"alpha", "prod", "staging", "beta"} {
+		before[g] = factory.store.groups[g].PublicKey
+	}
+
+	stdout, stderr, err := execute(
+		t, factory, "", "keypair", "rotate", "alpha", "prod", "staging", "beta",
+	)
+	if err == nil {
+		t.Fatal("Execute() succeeded, want error")
+	}
+	if factory.store.groups["alpha"].PublicKey == before["alpha"] ||
+		factory.store.groups["beta"].PublicKey == before["beta"] {
+		t.Error("healthy groups did not rotate")
+	}
+	if factory.store.groups["prod"].PublicKey != before["prod"] ||
+		factory.store.groups["staging"].PublicKey != before["staging"] {
+		t.Error("failed groups should stay on their previous public keys")
+	}
+
+	alphaIdx := strings.Index(stdout, `Rotated keypair for group "alpha"`)
+	betaIdx := strings.Index(stdout, `Rotated keypair for group "beta"`)
+	if alphaIdx == -1 || betaIdx == -1 || alphaIdx >= betaIdx {
+		t.Fatalf("stdout missing alpha/beta blocks in order:\n%s", stdout)
+	}
+	wantSummary := "\nERROR: rotated 2 of 4 groups; failed: prod, staging\n"
+	if !strings.HasPrefix(stderr, wantSummary) {
+		t.Errorf("stderr = %q, want prefix %q", stderr, wantSummary)
+	}
+	for _, want := range []string{"prod:", "staging:"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want %q", err.Error(), want)
+		}
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
+	}
+}
+
+// TestKeypairRotateCommandAllFailedMultipleGroups verifies that when every
+// requested group fails, stdout stays empty and stderr omits a leading blank.
+func TestKeypairRotateCommandAllFailedMultipleGroups(t *testing.T) {
+	t.Parallel()
+
+	factory := newFakeFactory()
+	svc := factory.service(t)
+	for _, g := range []string{"prod", "staging"} {
+		if _, err := svc.GenerateKeypair(g, ""); err != nil {
+			t.Fatalf("GenerateKeypair(%s): %v", g, err)
+		}
+	}
+	delete(factory.keys.byPublic, "prod")
+	delete(factory.keys.byPublic, "staging")
+
+	stdout, stderr, err := execute(
+		t, factory, "", "keypair", "rotate", "prod", "staging",
+	)
+	if err == nil {
+		t.Fatal("Execute() succeeded, want error")
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want empty", stdout)
+	}
+	wantSummary := "ERROR: rotated 0 of 2 groups; failed: prod, staging\n"
+	if !strings.HasPrefix(stderr, wantSummary) {
+		t.Errorf("stderr = %q, want prefix %q", stderr, wantSummary)
+	}
+}
+
+// TestKeypairRotateCommandRequiresGroup verifies rotate rejects zero args.
+func TestKeypairRotateCommandRequiresGroup(t *testing.T) {
+	t.Parallel()
+
+	factory := seededFactory(t)
+	_, _, err := execute(t, factory, "", "keypair", "rotate")
+	if err == nil || !strings.Contains(err.Error(), "requires at least 1 arg") {
+		t.Errorf("err = %v, want at-least-1-arg error", err)
+	}
+}
