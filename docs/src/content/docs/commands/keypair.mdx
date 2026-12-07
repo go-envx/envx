@@ -68,7 +68,7 @@ Run `envx keypair rotate` from a clean Git working tree and commit the updated `
 ## `new`
 
 ```sh
-envx keypair new --cipher <algorithm>
+envx keypair new --cipher <algorithm> [--output text|json|env]
 ```
 
 Creates a standalone asymmetric keypair in the cipher's native format (without envx prefixes) and prints both keys to stdout. Nothing is written to disk, `envx.yaml` is never read, and the command works outside a workspace.
@@ -82,26 +82,50 @@ Creates a standalone asymmetric keypair in the cipher's native format (without e
 `keypair new` writes the unencrypted private key directly to stdout. Do not run it in CI or any environment where terminal output is logged.
 :::
 
+Use `--output json` or `--output env` for scripting. Each run creates a different keypair, so capture the output once and read both keys from it. `--output env` prints single-quoted `PUBLIC_KEY` and `PRIVATE_KEY` assignments that a POSIX shell can `eval` and dotenv parsers can read, with no `jq` required.
+
 ```sh
+# Print an age-pq1 keypair
 envx keypair new --cipher age-pq1
-# public key:
-# age1pq1...
-#
-# private key:
-# AGE-SECRET-KEY-PQ-1...
+  # cipher:
+  # age-pq1
+  #
+  # public key:
+  # age1pq1...
+  #
+  # private key:
+  # AGE-SECRET-KEY-PQ-1...
 
+# Print a nacl-box keypair
 envx keypair new --cipher nacl-box
-# public key:
-# <base64>
-#
-# private key:
-# <base64>
-```
+  # cipher:
+  # nacl-box
+  #
+  # public key:
+  # <base64>
+  #
+  # private key:
+  # <base64>
 
-Redirect stdout to save the output to a file:
-
-```sh
+# Save the keypair to a file
 envx keypair new --cipher age-pq1 > output.txt
+
+# Print the keypair as JSON
+envx keypair new --cipher age-pq1 --output json
+  # {
+  #   "cipher": "age-pq1",
+  #   "public_key": "age1pq1...",
+  #   "private_key": "AGE-SECRET-KEY-PQ-1..."
+  # }
+
+# Capture one keypair and read both keys with jq
+pair=$(envx keypair new --cipher age-pq1 --output json)
+public_key=$(jq -r .public_key <<<"$pair")
+private_key=$(jq -r .private_key <<<"$pair")
+
+# Load the keypair into shell variables without jq
+eval "$(envx keypair new --cipher nacl-box --output env)"
+echo "$PUBLIC_KEY"
 ```
 
 ## Flags
@@ -109,5 +133,6 @@ envx keypair new --cipher age-pq1 > output.txt
 | Flag | Applies to | Description |
 | --- | --- | --- |
 | `--cipher` | `generate`, `new` | Cipher algorithm (`age-pq1` or `nacl-box`). Defaults to `secrets.cipher` on `generate`; required on `new`. |
+| `-o`, `--output` | `new` | Output format: `text` (default), `json`, or `env`. |
 
 Plus the [global flags](../overview/#global-flags).

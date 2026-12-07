@@ -41,6 +41,13 @@ var (
 		Name:  "cipher",
 		Usage: "cipher algorithm: age-pq1|nacl-box",
 	}
+
+	// newOutputFlag selects the rendering format for "keypair new".
+	newOutputFlag = cliflags.Spec[string]{
+		Name:  "output",
+		Short: "o",
+		Usage: "output format: text|json|env",
+	}
 )
 
 // Factory defines the capabilities required for the secrets/keypair commands.

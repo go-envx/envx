@@ -3,12 +3,14 @@ package cli
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
 	agepkg "filippo.io/age"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 	"github.com/go-envx/envx/v2/app/internal/lib/printer"
 )
 
@@ -40,6 +42,11 @@ func TestKeypairNewCommandErrors(t *testing.T) {
 			name:       "unsupported cipher",
 			args:       []string{"keypair", "new", "--cipher", "rot13"},
 			wantSubstr: `unsupported cipher algorithm: "rot13" (supported: age-pq1, nacl-box)`,
+		},
+		{
+			name:       "invalid output format",
+			args:       []string{"keypair", "new", "--cipher", "age-pq1", "-o", "yaml"},
+			wantSubstr: `invalid output format "yaml" (want text, json, or env)`,
 		},
 		{
 			name:       "factory error",
@@ -84,7 +91,7 @@ func TestKeypairNewCommandAge(t *testing.T) {
 	}
 	assertNoWorkspaceSideEffects(t, factory)
 
-	pub, priv := parseKeypairNewOutput(t, stdout)
+	pub, priv := parseKeypairNewOutput(t, stdout, "age-pq1")
 	if !strings.HasPrefix(pub, "age1pq1") ||
 		strings.HasPrefix(pub, "age-pq1-public-key:") {
 		t.Fatalf("public key = %q, want native age1pq1... key", pub)
@@ -113,7 +120,7 @@ func TestKeypairNewCommandNaClBox(t *testing.T) {
 	}
 	assertNoWorkspaceSideEffects(t, factory)
 
-	pub, priv := parseKeypairNewOutput(t, stdout)
+	pub, priv := parseKeypairNewOutput(t, stdout, "nacl-box")
 	if strings.HasPrefix(pub, "nacl-box-public-key:") {
 		t.Fatalf("public key = %q, want native key without prefix", pub)
 	}
@@ -151,28 +158,30 @@ func assertNoWorkspaceSideEffects(t *testing.T, factory *fakeFactory) {
 	}
 }
 
-func parseKeypairNewOutput(t *testing.T, stdout string) (pub, priv string) {
+func parseKeypairNewOutput(
+	t *testing.T, stdout, algorithm string,
+) (pub, priv string) {
 	t.Helper()
 	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
-	if len(lines) != 5 {
-		t.Fatalf("output lines = %d (%q), want 5", len(lines), stdout)
+	if len(lines) != 8 {
+		t.Fatalf("output lines = %d (%q), want 8", len(lines), stdout)
 	}
-	if lines[0] != "public key:" {
-		t.Fatalf("line 1 = %q, want %q", lines[0], "public key:")
+	for i, want := range map[int]string{
+		0: "cipher:",
+		1: algorithm,
+		2: "",
+		3: "public key:",
+		5: "",
+		6: "private key:",
+	} {
+		if lines[i] != want {
+			t.Fatalf("line %d = %q, want %q", i+1, lines[i], want)
+		}
 	}
-	if lines[1] == "" {
-		t.Fatal("line 2 is empty, want public key")
+	if lines[4] == "" || lines[7] == "" {
+		t.Fatalf("keys missing from output %q", stdout)
 	}
-	if lines[2] != "" {
-		t.Fatalf("line 3 = %q, want blank separator line", lines[2])
-	}
-	if lines[3] != "private key:" {
-		t.Fatalf("line 4 = %q, want %q", lines[3], "private key:")
-	}
-	if lines[4] == "" {
-		t.Fatal("line 5 is empty, want private key")
-	}
-	return lines[1], lines[4]
+	return lines[4], lines[7]
 }
 
 // TestOutputKeypairNewStyling verifies labels are colored when styling is
@@ -195,11 +204,12 @@ func TestOutputKeypairNewStyling(t *testing.T) {
 			Err:   &errBuf,
 			Color: &enabled,
 		})
-		if err := outputKeypairNew(console, pair); err != nil {
-			t.Fatalf("outputKeypairNew() error = %v", err)
+		if err := outputKeypairNewText(console, "age-pq1", pair); err != nil {
+			t.Fatalf("outputKeypairNewText() error = %v", err)
 		}
 
-		want := "\033[36mpublic key:\033[0m\npub-value\n\n" +
+		want := "\033[33mcipher:\033[0m\nage-pq1\n\n" +
+			"\033[33mpublic key:\033[0m\npub-value\n\n" +
 			"\033[33mprivate key:\033[0m\npriv-value\n"
 		if got := out.String(); got != want {
 			t.Errorf("out = %q, want %q", got, want)
@@ -214,11 +224,12 @@ func TestOutputKeypairNewStyling(t *testing.T) {
 
 		var out, errBuf bytes.Buffer
 		console := printer.NewPlain(&out, &errBuf)
-		if err := outputKeypairNew(console, pair); err != nil {
-			t.Fatalf("outputKeypairNew() error = %v", err)
+		if err := outputKeypairNewText(console, "age-pq1", pair); err != nil {
+			t.Fatalf("outputKeypairNewText() error = %v", err)
 		}
 
-		want := "public key:\npub-value\n\nprivate key:\npriv-value\n"
+		want := "cipher:\nage-pq1\n\npublic key:\npub-value\n\n" +
+			"private key:\npriv-value\n"
 		if got := out.String(); got != want {
 			t.Errorf("out = %q, want %q", got, want)
 		}
@@ -229,4 +240,77 @@ func TestOutputKeypairNewStyling(t *testing.T) {
 			t.Errorf("err = %q, want empty", errBuf.String())
 		}
 	})
+}
+
+// TestKeypairNewCommandJSON verifies --output json emits the cipher and a
+// usable native keypair with no styling.
+func TestKeypairNewCommandJSON(t *testing.T) {
+	t.Parallel()
+
+	factory := newFakeFactory()
+	stdout, _, err := execute(
+		t, factory, "", "keypair", "new", "--cipher", "age-pq1", "-o", "json",
+	)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	assertNoWorkspaceSideEffects(t, factory)
+
+	var got keypairNewJSON
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("Unmarshal(%q) error = %v", stdout, err)
+	}
+	if got.Cipher != "age-pq1" {
+		t.Errorf("cipher = %q, want age-pq1", got.Cipher)
+	}
+	if _, err := agepkg.ParseHybridRecipient(got.PublicKey); err != nil {
+		t.Errorf("ParseHybridRecipient() error = %v", err)
+	}
+	if _, err := agepkg.ParseHybridIdentity(got.PrivateKey); err != nil {
+		t.Errorf("ParseHybridIdentity() error = %v", err)
+	}
+}
+
+// TestKeypairNewCommandEnv verifies --output env emits quoted assignments that
+// a dotenv parser reads back as the native keys.
+func TestKeypairNewCommandEnv(t *testing.T) {
+	t.Parallel()
+
+	factory := newFakeFactory()
+	stdout, _, err := execute(
+		t, factory, "", "keypair", "new", "--cipher", "nacl-box", "-o", "env",
+	)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	assertNoWorkspaceSideEffects(t, factory)
+
+	if lines := strings.Count(stdout, "\n"); lines != 2 {
+		t.Fatalf("output lines = %d (%q), want 2", lines, stdout)
+	}
+	vars, err := hostenv.Parse(stdout)
+	if err != nil {
+		t.Fatalf("hostenv.Parse(%q) error = %v", stdout, err)
+	}
+	for _, name := range []string{"PUBLIC_KEY", "PRIVATE_KEY"} {
+		raw, err := base64.StdEncoding.DecodeString(vars[name])
+		if err != nil || len(raw) != 32 {
+			t.Errorf("%s = %q, want 32-byte base64 key (%v)", name, vars[name], err)
+		}
+	}
+}
+
+// TestShellQuote verifies embedded single quotes survive shell quoting.
+func TestShellQuote(t *testing.T) {
+	t.Parallel()
+
+	for in, want := range map[string]string{
+		"abc+/=": `'abc+/='`,
+		"it's":   `'it'\''s'`,
+		"":       `''`,
+	} {
+		if got := shellQuote(in); got != want {
+			t.Errorf("shellQuote(%q) = %s, want %s", in, got, want)
+		}
+	}
 }
