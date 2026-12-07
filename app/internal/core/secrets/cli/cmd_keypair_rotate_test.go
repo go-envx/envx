@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 )
 
 // TestKeypairRotateCommand verifies the group is re-keyed and the summary
@@ -361,13 +363,182 @@ func TestKeypairRotateCommandAllFailedMultipleGroups(t *testing.T) {
 	}
 }
 
-// TestKeypairRotateCommandRequiresGroup verifies rotate rejects zero args.
-func TestKeypairRotateCommandRequiresGroup(t *testing.T) {
+// TestKeypairRotateCommandArgValidation verifies rotate rejects missing
+// targets and rejects combining --all with positional group arguments.
+func TestKeypairRotateCommandArgValidation(t *testing.T) {
 	t.Parallel()
 
-	factory := seededFactory(t)
-	_, _, err := execute(t, factory, "", "keypair", "rotate")
-	if err == nil || !strings.Contains(err.Error(), "requires at least 1 arg") {
-		t.Errorf("err = %v, want at-least-1-arg error", err)
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{
+			name:    "neither groups nor --all",
+			args:    []string{"keypair", "rotate"},
+			wantErr: "specify at least one group or pass --all",
+		},
+		{
+			name:    "--all combined with group",
+			args:    []string{"keypair", "rotate", "--all", "production"},
+			wantErr: "cannot combine --all with group arguments",
+		},
 	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			factory := seededFactory(t)
+			before := factory.store.groups["production"].PublicKey
+
+			stdout, _, err := execute(t, factory, "", tt.args...)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err = %v, want substring %q", err, tt.wantErr)
+			}
+			if stdout != "" {
+				t.Errorf("stdout = %q, want empty", stdout)
+			}
+			if got := factory.store.groups["production"].PublicKey; got != before {
+				t.Errorf("public key changed from %q to %q", before, got)
+			}
+		})
+	}
+}
+
+// TestKeypairRotateCommandAll verifies --all rotates every keyed group in
+// alphabetical order, skips keyless groups, and respects --cipher.
+func TestKeypairRotateCommandAll(t *testing.T) {
+	t.Parallel()
+
+	t.Run("default cipher migrates mixed groups and skips keyless", func(t *testing.T) {
+		t.Parallel()
+		factory := newFakeFactory()
+		svc := factory.service(t)
+		if _, err := svc.GenerateKeypair("legacy", "nacl-box"); err != nil {
+			t.Fatalf("GenerateKeypair(legacy): %v", err)
+		}
+		if _, err := svc.SetSecret("legacy", "k", func() (string, error) {
+			return "v-legacy", nil
+		}); err != nil {
+			t.Fatalf("SetSecret(legacy): %v", err)
+		}
+		if _, err := svc.GenerateKeypair("alpha", "age-pq1"); err != nil {
+			t.Fatalf("GenerateKeypair(alpha): %v", err)
+		}
+		if _, err := svc.SetSecret("alpha", "k", func() (string, error) {
+			return "v-alpha", nil
+		}); err != nil {
+			t.Fatalf("SetSecret(alpha): %v", err)
+		}
+		factory.store.groups["plain"] = secrets.Group{
+			Name:   "plain",
+			Values: map[string]string{"RAW": "value"},
+		}
+
+		stdout, stderr, err := execute(t, factory, "", "keypair", "rotate", "--all")
+		if err != nil {
+			t.Fatalf("Execute(): %v", err)
+		}
+		if stderr != "" {
+			t.Errorf("stderr = %q, want empty", stderr)
+		}
+		if strings.Contains(stdout, `"plain"`) {
+			t.Errorf("keyless group appeared in stdout:\n%s", stdout)
+		}
+
+		alphaIdx := strings.Index(stdout, `Rotated keypair for group "alpha"`)
+		legacyIdx := strings.Index(stdout, `Rotated keypair for group "legacy"`)
+		if alphaIdx == -1 || legacyIdx == -1 || alphaIdx >= legacyIdx {
+			t.Fatalf("unexpected group order in stdout:\n%s", stdout)
+		}
+		if strings.Count(stdout, "cipher:") != 1 ||
+			!strings.Contains(stdout, "  cipher: nacl-box -> age-pq1\n") {
+			t.Errorf("expected single cipher transition line in stdout:\n%s", stdout)
+		}
+	})
+
+	t.Run("explicit --cipher applies to all rotated groups", func(t *testing.T) {
+		t.Parallel()
+		factory := newFakeFactory()
+		svc := factory.service(t)
+		for _, g := range []string{"alpha", "beta"} {
+			if _, err := svc.GenerateKeypair(g, "age-pq1"); err != nil {
+				t.Fatalf("GenerateKeypair(%s): %v", g, err)
+			}
+			if _, err := svc.SetSecret(g, "k", func() (string, error) {
+				return "v-" + g, nil
+			}); err != nil {
+				t.Fatalf("SetSecret(%s): %v", g, err)
+			}
+		}
+
+		stdout, stderr, err := execute(
+			t, factory, "", "keypair", "rotate", "--all", "--cipher", "nacl-box",
+		)
+		if err != nil {
+			t.Fatalf("Execute(): %v", err)
+		}
+		if stderr != "" {
+			t.Errorf("stderr = %q, want empty", stderr)
+		}
+		for _, g := range []string{"alpha", "beta"} {
+			if !strings.HasPrefix(
+				factory.store.groups[g].PublicKey, "nacl-box-public-key:",
+			) {
+				t.Errorf("%s public key = %q, want nacl-box", g, factory.store.groups[g].PublicKey)
+			}
+		}
+		if strings.Count(stdout, "  cipher: age-pq1 -> nacl-box\n") != 2 {
+			t.Errorf("expected 2 cipher transition lines in stdout:\n%s", stdout)
+		}
+	})
+
+	t.Run("partial failure with --all", func(t *testing.T) {
+		t.Parallel()
+		factory := newFakeFactory()
+		svc := factory.service(t)
+		for _, g := range []string{"alpha", "prod", "staging"} {
+			if _, err := svc.GenerateKeypair(g, ""); err != nil {
+				t.Fatalf("GenerateKeypair(%s): %v", g, err)
+			}
+		}
+		delete(factory.keys.byPublic, "prod")
+		beforeProd := factory.store.groups["prod"].PublicKey
+
+		stdout, stderr, err := execute(t, factory, "", "keypair", "rotate", "--all")
+		if err == nil {
+			t.Fatal("Execute() succeeded, want error")
+		}
+		if factory.store.groups["prod"].PublicKey != beforeProd {
+			t.Error("prod public key changed despite missing private key")
+		}
+		if !strings.Contains(stdout, `Rotated keypair for group "alpha"`) ||
+			!strings.Contains(stdout, `Rotated keypair for group "staging"`) {
+			t.Errorf("stdout missing healthy blocks:\n%s", stdout)
+		}
+		wantSummary := "\nERROR: rotated 2 of 3 groups; failed: prod\n"
+		if !strings.HasPrefix(stderr, wantSummary) {
+			t.Errorf("stderr = %q, want prefix %q", stderr, wantSummary)
+		}
+	})
+
+	t.Run("empty or keyless store prints plain notice", func(t *testing.T) {
+		t.Parallel()
+		factory := newFakeFactory()
+		factory.store.groups["plain"] = secrets.Group{
+			Name:   "plain",
+			Values: map[string]string{"RAW": "value"},
+		}
+
+		stdout, stderr, err := execute(t, factory, "", "keypair", "rotate", "--all")
+		if err != nil {
+			t.Fatalf("Execute(): %v", err)
+		}
+		if stdout != "No keypairs to rotate.\n" {
+			t.Errorf("stdout = %q, want %q", stdout, "No keypairs to rotate.\n")
+		}
+		if stderr != "" {
+			t.Errorf("stderr = %q, want empty", stderr)
+		}
+	})
 }

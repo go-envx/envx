@@ -241,6 +241,7 @@ func commandCases() []commandCase {
 		{name: "keypair generate", args: []string{"keypair", "generate", "staging"}},
 		{name: "keypair inspect", args: []string{"keypair", "inspect", "production"}},
 		{name: "keypair rotate", args: []string{"keypair", "rotate", "production"}},
+		{name: "keypair rotate --all", args: []string{"keypair", "rotate", "--all"}},
 	}
 }
 

@@ -42,6 +42,12 @@ var (
 		Usage: "cipher algorithm: age-pq1|nacl-box",
 	}
 
+	// allFlag selects every group with a public key in the secrets store.
+	allFlag = cliflags.Spec[bool]{
+		Name:  "all",
+		Usage: "rotate every group with a public key in the store",
+	}
+
 	// newOutputFlag selects the rendering format for "keypair new".
 	newOutputFlag = cliflags.Spec[string]{
 		Name:  "output",

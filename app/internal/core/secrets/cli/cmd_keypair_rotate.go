@@ -13,25 +13,31 @@ import (
 )
 
 const (
-	rotateUsage = "rotate <group>..."
+	rotateUsage = "rotate (<group>... | --all)"
 	rotateShort = "Rotate secret-group keypairs"
 	rotateLong  = `
 		Replace each GROUP's keypair and re-encrypt its values under a new public
 		key using the workspace's configured secrets.cipher by default, or the
-		algorithm selected with --cipher. Groups are rotated one at a time in order
-		with duplicates ignored; if one group fails, it is restored to its previous
-		key when possible and rotation continues for the rest, exiting non-zero at
-		the end. Each group's current private key must be available so existing
-		values can be decrypted and re-encrypted. New public keys are written to
-		secrets.yaml and new private keys to the configured local env file; when a
-		group's current key comes from a higher-priority process environment
-		variable, rotation into the local env file is refused. Private-key material
-		is never printed.
+		algorithm selected with --cipher. Pass --all instead of group names to
+		rotate every group with a public key in secrets.yaml in alphabetical
+		order (groups without a public key are skipped); --all cannot be combined
+		with group arguments. Groups are rotated one at a time in order with
+		duplicates ignored; if one group fails (for example, its private key is
+		not available locally), it is restored to its previous key when possible
+		and rotation continues for the rest, exiting non-zero at the end. Each
+		group's current private key must be available so existing values can be
+		decrypted and re-encrypted. New public keys are written to secrets.yaml
+		and new private keys to the configured local env file; when a group's
+		current key comes from a higher-priority process environment variable,
+		rotation into the local env file is refused. Private-key material is never
+		printed.
 	`
 	rotateExample = `
 		envx keypair rotate production
 		envx keypair rotate production staging
 		envx keypair rotate production staging --cipher nacl-box
+		envx keypair rotate --all
+		envx keypair rotate --all --cipher nacl-box
 	`
 )
 
@@ -42,10 +48,11 @@ func newKeypairRotateCommand(f Factory) *cobra.Command {
 		Short:   rotateShort,
 		Long:    str.Dedent(rotateLong),
 		Example: str.Dedent(rotateExample, 2),
-		Args:    cobra.MinimumNArgs(1),
+		Args:    validateRotateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Extract command-line flags and configuration path.
 			algorithm := cipherFlag.Value(cmd)
+			rotateAll := allFlag.Value(cmd)
 			configPath := workspacecli.ConfigPath(cmd)
 
 			// Obtain the secrets service using the configuration path.
@@ -54,8 +61,16 @@ func newKeypairRotateCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			// Rotate the requested groups using the secrets service.
-			result, rotateErr := secretsService.RotateKeypairs(args, algorithm)
+			// Rotate either every keyed group or the requested groups.
+			var (
+				result    secrets.RotateKeypairsResult
+				rotateErr error
+			)
+			if rotateAll {
+				result, rotateErr = secretsService.RotateAllKeypairs(algorithm)
+			} else {
+				result, rotateErr = secretsService.RotateKeypairs(args, algorithm)
+			}
 
 			// Initialize the console printer so any rotated groups always render.
 			console := printer.New(printer.Options{
@@ -63,14 +78,30 @@ func newKeypairRotateCommand(f Factory) *cobra.Command {
 				Err: cmd.ErrOrStderr(),
 			})
 
-			if err := outputKeypairRotations(console, result); err != nil {
+			if err := outputKeypairRotations(console, result, rotateErr); err != nil {
 				return errors.Join(rotateErr, err)
 			}
 			return rotateErr
 		},
 	}
 	cipherFlag.Bind(cmd)
+	allFlag.Bind(cmd)
 	return cmd
+}
+
+// validateRotateArgs requires either --all or at least one positional group,
+// and rejects combining both.
+func validateRotateArgs(cmd *cobra.Command, args []string) error {
+	if allFlag.Value(cmd) {
+		if len(args) > 0 {
+			return errors.New("cannot combine --all with group arguments")
+		}
+		return nil
+	}
+	if len(args) == 0 {
+		return errors.New("specify at least one group or pass --all")
+	}
+	return nil
 }
 
 // outputKeypairRotations prints one block per rotated group and, when multiple
@@ -78,7 +109,11 @@ func newKeypairRotateCommand(f Factory) *cobra.Command {
 func outputKeypairRotations(
 	console *printer.Printer,
 	result secrets.RotateKeypairsResult,
+	rotateErr error,
 ) error {
+	if rotateErr == nil && len(result.Rotated) == 0 && len(result.Failed) == 0 {
+		return console.LogMessage("No keypairs to rotate.")
+	}
 	for i := range result.Rotated {
 		if i > 0 {
 			// Separate rotated group blocks on stdout (LogBlank writes to stderr).

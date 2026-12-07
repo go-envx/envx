@@ -336,3 +336,60 @@ func TestKeypairRotateMultipleGroups(t *testing.T) {
 	mustEnvx(t, nil, "keypair", "generate", "missing", "--config", cfg)
 	mustEnvx(t, nil, "keypair", "rotate", "missing", "--config", cfg)
 }
+
+// TestKeypairRotateAll verifies --all rotates every keyed group in
+// alphabetical order, migrates mixed ciphers to secrets.cipher, keeps values
+// decryptable, and rejects combining --all with positional group arguments.
+func TestKeypairRotateAll(t *testing.T) {
+	t.Parallel()
+
+	work := t.TempDir()
+	cfg := filepath.Join(work, "envx.yaml")
+	writeFile(t, cfg,
+		"environments: [production]\n"+
+			"secrets:\n"+
+			"  cipher: age-pq1\n"+
+			"projects:\n"+
+			"  app:\n"+
+			"    includes: [env/app]\n",
+	)
+	writeFile(t, filepath.Join(work, "env", "app.yaml"),
+		"ALPHA: secret://alpha/val\n"+
+			"ZETA: secret://zeta/val\n",
+	)
+	mustEnvx(t, nil, "keypair", "generate", "zeta", "--cipher", "nacl-box", "--config", cfg)
+	mustEnvx(t, nil, "secrets", "set", "zeta", "val", "v-zeta", "--config", cfg)
+	mustEnvx(t, nil, "keypair", "generate", "alpha", "--config", cfg)
+	mustEnvx(t, nil, "secrets", "set", "alpha", "val", "v-alpha", "--config", cfg)
+
+	bad := envx(t, nil, "keypair", "rotate", "--all", "alpha", "--config", cfg)
+	if bad.code == 0 || !strings.Contains(bad.stderr, "cannot combine --all with group arguments") {
+		t.Fatalf("rotate --all alpha: exit %d, stderr %q", bad.code, bad.stderr)
+	}
+
+	res := mustEnvx(t, nil, "keypair", "rotate", "--all", "--config", cfg)
+	alphaIdx := strings.Index(res.stdout, `Rotated keypair for group "alpha"`)
+	zetaIdx := strings.Index(res.stdout, `Rotated keypair for group "zeta"`)
+	if alphaIdx == -1 || zetaIdx == -1 || alphaIdx >= zetaIdx {
+		t.Fatalf("unexpected group order in stdout:\n%s", res.stdout)
+	}
+	if !strings.Contains(res.stdout, "  cipher: nacl-box -> age-pq1\n") {
+		t.Errorf("stdout missing cipher migration line:\n%s", res.stdout)
+	}
+
+	for _, tc := range []struct {
+		key  string
+		want string
+	}{
+		{key: "ALPHA", want: "v-alpha"},
+		{key: "ZETA", want: "v-zeta"},
+	} {
+		got := mustEnvx(
+			t, nil, "get", "--config", cfg, "--env", "production",
+			"app", tc.key, "--reveal",
+		)
+		if strings.TrimSpace(got.stdout) != tc.want {
+			t.Errorf("get %s = %q, want %q", tc.key, got.stdout, tc.want)
+		}
+	}
+}

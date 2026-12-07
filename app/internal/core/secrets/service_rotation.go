@@ -3,6 +3,8 @@ package secrets
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 )
@@ -72,6 +74,28 @@ func (s *Service) RotateKeypairs(
 		rotated = append(rotated, result)
 	}
 	return RotateKeypairsResult{Rotated: rotated, Failed: failed}, errors.Join(errs...)
+}
+
+// RotateAllKeypairs rotates every group in the store that has a public key,
+// in ascending normalized name order, continuing past failures. Groups without
+// a public key are skipped. It returns the rotated groups, the names of any
+// groups that failed, and an error joining every failure.
+func (s *Service) RotateAllKeypairs(
+	algorithm string,
+) (RotateKeypairsResult, error) {
+	snaps, err := s.store.List()
+	if err != nil {
+		return RotateKeypairsResult{}, err
+	}
+	groups := make([]string, 0, len(snaps))
+	for i := range snaps {
+		if snaps[i].Group.PublicKey == "" {
+			continue
+		}
+		groups = append(groups, strings.ToLower(snaps[i].Group.Name))
+	}
+	slices.Sort(groups)
+	return s.RotateKeypairs(groups, algorithm)
 }
 
 // RotateKeypair replaces a group's identity and re-encrypts all of its values.

@@ -28,6 +28,10 @@ type memStore struct {
 	afterCommit func() error
 	// readErr, when set, fails every Read.
 	readErr error
+	// listOrder, when non-empty, overrides the group order returned by List.
+	listOrder []string
+	// listErr, when set, fails every List.
+	listErr error
 }
 
 // memKeys indexes retained private keys by group and public key. Overrides
@@ -88,12 +92,24 @@ func (s *memStore) Read(group string) (secrets.Snapshot, error) {
 	}, nil
 }
 
-// List implements secrets.Store in group-name order.
+// List implements secrets.Store in group-name order unless listOrder overrides it.
 func (s *memStore) List() ([]secrets.Snapshot, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	names := s.listOrder
+	if len(names) == 0 {
+		names = slices.Sorted(maps.Keys(s.groups))
+	}
 	var out []secrets.Snapshot
-	for _, name := range slices.Sorted(maps.Keys(s.groups)) {
-		snap, _ := s.Read(name)
-		out = append(out, snap)
+	for _, name := range names {
+		snap, err := s.Read(name)
+		if err != nil {
+			return nil, err
+		}
+		if snap.Exists {
+			out = append(out, snap)
+		}
 	}
 	return out, nil
 }

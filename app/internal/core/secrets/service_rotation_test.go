@@ -1182,3 +1182,247 @@ func TestRotateKeypairsRejectsInvalidInputWithoutWrites(t *testing.T) {
 		}
 	})
 }
+
+// TestRotateAllKeypairsSortedAndSkipsKeyless verifies RotateAllKeypairs
+// rotates every group with a public key in ascending normalized name order and
+// silently skips groups without a public key.
+func TestRotateAllKeypairsSortedAndSkipsKeyless(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	oldPubs := make(map[string]string, 3)
+	for _, g := range []string{"zebra", "alpha", "beta"} {
+		oldPubs[g] = f.generate(t, g)
+		f.set(t, g, "SECRET", "val-"+g)
+	}
+	// Preserve mixed-case name and return groups unsorted from List to verify
+	// RotateAllKeypairs sorts by normalized lowercase name.
+	zebra := f.store.groups["zebra"]
+	zebra.Name = "Zebra"
+	f.store.groups["zebra"] = zebra
+	f.store.put(secrets.Group{
+		Name:   "no_key",
+		Values: map[string]string{"PLAIN": "raw"},
+	})
+	f.store.listOrder = []string{"zebra", "no_key", "beta", "alpha"}
+
+	res, err := f.service.RotateAllKeypairs("")
+	if err != nil {
+		t.Fatalf("RotateAllKeypairs: %v", err)
+	}
+	if len(res.Failed) != 0 {
+		t.Errorf("Failed = %v, want empty", res.Failed)
+	}
+	wantOrder := []string{"alpha", "beta", "zebra"}
+	if len(res.Rotated) != len(wantOrder) {
+		t.Fatalf("len(Rotated) = %d, want %d", len(res.Rotated), len(wantOrder))
+	}
+	for i, g := range wantOrder {
+		if res.Rotated[i].Keypair.Group != g {
+			t.Errorf(
+				"Rotated[%d].Group = %q, want %q", i, res.Rotated[i].Keypair.Group, g,
+			)
+		}
+		if res.Rotated[i].Keypair.PublicKey == oldPubs[g] {
+			t.Errorf("group %q public key was not replaced", g)
+		}
+		got, getErr := f.service.GetSecret(g, "SECRET")
+		if getErr != nil || got.Value != "val-"+g {
+			t.Errorf("GetSecret(%s/SECRET) = %q, %v", g, got.Value, getErr)
+		}
+	}
+	noKey := f.store.groups["no_key"]
+	if noKey.PublicKey != "" || noKey.Values["PLAIN"] != "raw" {
+		t.Errorf("keyless group changed: %+v", noKey)
+	}
+}
+
+// TestRotateAllKeypairsMigratesMixedCiphers verifies RotateAllKeypairs moves
+// every group to secrets.cipher when algorithm is empty, and honors an explicit
+// algorithm override across all groups.
+func TestRotateAllKeypairsMigratesMixedCiphers(t *testing.T) {
+	t.Parallel()
+
+	t.Run("empty algorithm moves mixed ciphers to secrets.cipher", func(t *testing.T) {
+		t.Parallel()
+		f := newMultiCipherFixture(t, age.Algorithm)
+		f.seedGroup(t, "legacy", naclbox.Cipher{})
+		f.set(t, "legacy", "A", "1")
+		f.seedGroup(t, "modern", age.Cipher{})
+		f.set(t, "modern", "A", "2")
+
+		res, err := f.service.RotateAllKeypairs("")
+		if err != nil {
+			t.Fatalf("RotateAllKeypairs: %v", err)
+		}
+		if len(res.Failed) != 0 || len(res.Rotated) != 2 {
+			t.Fatalf("res = %+v, want 2 rotated and 0 failed", res)
+		}
+		if res.Rotated[0].Keypair.Group != "legacy" ||
+			res.Rotated[0].PreviousAlgorithm != naclbox.Algorithm ||
+			res.Rotated[0].Algorithm != age.Algorithm {
+			t.Errorf("legacy result = %+v", res.Rotated[0])
+		}
+		if res.Rotated[1].Keypair.Group != "modern" ||
+			res.Rotated[1].PreviousAlgorithm != age.Algorithm ||
+			res.Rotated[1].Algorithm != age.Algorithm {
+			t.Errorf("modern result = %+v", res.Rotated[1])
+		}
+		for _, g := range []string{"legacy", "modern"} {
+			if !strings.HasPrefix(
+				f.store.groups[g].PublicKey, "age-pq1-public-key:",
+			) {
+				t.Errorf("%s public key = %q, want age-pq1", g, f.store.groups[g].PublicKey)
+			}
+			if !strings.HasPrefix(f.stored(g, "A"), "encrypted-age-pq1:") {
+				t.Errorf("%s stored A = %q, want age-pq1 envelope", g, f.stored(g, "A"))
+			}
+		}
+		if got, err := f.service.GetSecret("legacy", "A"); err != nil || got.Value != "1" {
+			t.Errorf("GetSecret(legacy/A) = %q, %v", got.Value, err)
+		}
+		if got, err := f.service.GetSecret("modern", "A"); err != nil || got.Value != "2" {
+			t.Errorf("GetSecret(modern/A) = %q, %v", got.Value, err)
+		}
+	})
+
+	t.Run("explicit cipher moves all groups to target algorithm", func(t *testing.T) {
+		t.Parallel()
+		f := newMultiCipherFixture(t, age.Algorithm)
+		f.seedGroup(t, "alpha", age.Cipher{})
+		f.set(t, "alpha", "A", "1")
+		f.seedGroup(t, "beta", naclbox.Cipher{})
+		f.set(t, "beta", "A", "2")
+
+		res, err := f.service.RotateAllKeypairs(naclbox.Algorithm)
+		if err != nil {
+			t.Fatalf("RotateAllKeypairs(%s): %v", naclbox.Algorithm, err)
+		}
+		if len(res.Failed) != 0 || len(res.Rotated) != 2 {
+			t.Fatalf("res = %+v, want 2 rotated and 0 failed", res)
+		}
+		for _, g := range []string{"alpha", "beta"} {
+			if !strings.HasPrefix(
+				f.store.groups[g].PublicKey, "nacl-box-public-key:",
+			) {
+				t.Errorf("%s public key = %q, want nacl-box", g, f.store.groups[g].PublicKey)
+			}
+			if !strings.HasPrefix(f.stored(g, "A"), "encrypted-nacl-box:") {
+				t.Errorf("%s stored A = %q, want nacl-box envelope", g, f.stored(g, "A"))
+			}
+		}
+	})
+}
+
+// TestRotateAllKeypairsUnavailableKeyFailsOnlyThatGroup verifies a group whose
+// private key is unavailable fails while the rest of the store still rotates.
+func TestRotateAllKeypairsUnavailableKeyFailsOnlyThatGroup(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	oldPubs := make(map[string]string, 3)
+	for _, g := range []string{"alpha", "prod", "staging"} {
+		oldPubs[g] = f.generate(t, g)
+		f.set(t, g, "K", "v-"+g)
+	}
+	delete(f.keys.byPublic, "prod")
+
+	res, err := f.service.RotateAllKeypairs("")
+	if err == nil {
+		t.Fatal("RotateAllKeypairs succeeded, want error")
+	}
+	if len(res.Rotated) != 2 ||
+		res.Rotated[0].Keypair.Group != "alpha" ||
+		res.Rotated[1].Keypair.Group != "staging" {
+		t.Fatalf("Rotated = %+v, want [alpha, staging]", res.Rotated)
+	}
+	if !slices.Equal(res.Failed, []string{"prod"}) {
+		t.Errorf("Failed = %v, want [prod]", res.Failed)
+	}
+	if f.store.groups["prod"].PublicKey != oldPubs["prod"] {
+		t.Errorf("prod public key changed despite unavailable private key")
+	}
+	for _, want := range []string{"prod:", "not available"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want %q", err.Error(), want)
+		}
+	}
+	for _, g := range []string{"alpha", "staging"} {
+		if f.store.groups[g].PublicKey == oldPubs[g] {
+			t.Errorf("group %q public key was not rotated", g)
+		}
+		got, getErr := f.service.GetSecret(g, "K")
+		if getErr != nil || got.Value != "v-"+g {
+			t.Errorf("GetSecret(%s/K) = %q, %v", g, got.Value, getErr)
+		}
+	}
+}
+
+// TestRotateAllKeypairsEmptyAndErrors verifies empty/keyless stores succeed
+// with zero rotations, and invalid algorithms or store List failures fail early.
+func TestRotateAllKeypairsEmptyAndErrors(t *testing.T) {
+	t.Parallel()
+
+	t.Run("empty store", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		res, err := f.service.RotateAllKeypairs("")
+		if err != nil {
+			t.Fatalf("RotateAllKeypairs: %v", err)
+		}
+		if len(res.Rotated) != 0 || len(res.Failed) != 0 {
+			t.Errorf("res = %+v, want empty", res)
+		}
+	})
+
+	t.Run("only keyless groups", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.store.put(secrets.Group{
+			Name:   "plain",
+			Values: map[string]string{"A": "1"},
+		})
+		res, err := f.service.RotateAllKeypairs("")
+		if err != nil {
+			t.Fatalf("RotateAllKeypairs: %v", err)
+		}
+		if len(res.Rotated) != 0 || len(res.Failed) != 0 {
+			t.Errorf("res = %+v, want empty", res)
+		}
+		if f.store.commits != 0 {
+			t.Errorf("commits = %d, want 0", f.store.commits)
+		}
+	})
+
+	t.Run("unknown cipher on empty store", func(t *testing.T) {
+		t.Parallel()
+		f := newMultiCipherFixture(t, age.Algorithm)
+		res, err := f.service.RotateAllKeypairs("rot13")
+		if err == nil || !strings.Contains(
+			err.Error(), `unsupported cipher algorithm: "rot13"`,
+		) {
+			t.Fatalf("err = %v, want unsupported cipher error", err)
+		}
+		if len(res.Rotated) != 0 || len(res.Failed) != 0 {
+			t.Errorf("res = %+v, want empty", res)
+		}
+	})
+
+	t.Run("store list error", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.generate(t, "alpha")
+		listErr := errors.New("store unreadable")
+		f.store.listErr = listErr
+		commitsBefore := f.store.commits
+
+		res, err := f.service.RotateAllKeypairs("")
+		if !errors.Is(err, listErr) {
+			t.Fatalf("err = %v, want %v", err, listErr)
+		}
+		if len(res.Rotated) != 0 || len(res.Failed) != 0 {
+			t.Errorf("res = %+v, want empty", res)
+		}
+		if f.store.commits != commitsBefore {
+			t.Errorf("commits changed: %d -> %d", commitsBefore, f.store.commits)
+		}
+	})
+}

@@ -51,13 +51,16 @@ envx keypair inspect production
 
 ```sh
 envx keypair rotate <group>... [--cipher <algorithm>]
+envx keypair rotate --all [--cipher <algorithm>]
 ```
 
 Replaces each group's keypair and re-encrypts every value in that group under a new public key using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`. When a group's algorithm changes, its summary prints a `cipher: <old> -> <new>` line. Each group's current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. Each new public key is written to `secrets.yaml` and each new `ENVX_PRIVATE_KEY_<GROUP>` entry is appended to the local env file (where the last definition wins).
 
+Pass `--all` instead of group names to rotate every group with a public key in `secrets.yaml` in alphabetical order (groups without a public key are skipped); `--all` cannot be combined with group names. Groups whose private key is not available locally fail like any other group while the remaining groups still rotate, with the failed groups listed at the end.
+
 Groups are rotated one at a time in the order given, ignoring duplicate names. If one group fails, it is restored to its previous key when possible and rotation continues for the remaining groups; at the end, `rotate` prints a summary of which groups failed and exits non-zero. Because succeeded groups are already committed, rerunning `envx keypair rotate` with just the failed groups is safe unless the error asks you to fix the local env file by hand first.
 
-Rotate is typically used for routine key replacement. It can also be used to change the cipher algorithm used for a group. Changing `secrets.cipher` affects only new and rotated keypairs, so existing groups keep their algorithm until rotated. Rotating a group whose algorithm differs from `secrets.cipher` migrates it and clears its opt-in [`algorithmMismatch`](../../configuration/schema/#validate) findings. To keep a group on a different algorithm, pass `--cipher` every time you rotate it.
+Rotate is typically used for routine key replacement. It can also be used to change the cipher algorithm used for a group. Changing `secrets.cipher` affects only new and rotated keypairs, so existing groups keep their algorithm until rotated. Rotating a group whose algorithm differs from `secrets.cipher` migrates it and clears its opt-in [`algorithmMismatch`](../../configuration/schema/#validate) findings. Without `--cipher`, `--all` migrates every group to `secrets.cipher`, including groups deliberately kept on another algorithm; in a workspace with mixed ciphers, pass `--cipher` or rotate those groups by name. To keep a group on a different algorithm, pass `--cipher` every time you rotate it.
 
 When a group's current key comes from a higher-priority process environment variable, rotating into the local env file is refused. The error names the variable.
 
@@ -65,6 +68,8 @@ When a group's current key comes from a higher-priority process environment vari
 envx keypair rotate production
 envx keypair rotate production staging
 envx keypair rotate production staging --cipher nacl-box
+envx keypair rotate --all
+envx keypair rotate --all --cipher nacl-box
 ```
 
 :::tip[Rotate in a clean working tree]
@@ -138,6 +143,7 @@ echo "$PUBLIC_KEY"
 
 | Flag | Applies to | Description |
 | --- | --- | --- |
+| `--all` | `rotate` | Rotate every group with a public key in `secrets.yaml`. Cannot be combined with group arguments. |
 | `--cipher` | `generate`, `rotate`, `new` | Cipher algorithm (`age-pq1` or `nacl-box`). Defaults to `secrets.cipher` on `generate` and `rotate`; required on `new`. |
 | `-o`, `--output` | `new` | Output format: `text` (default), `json`, or `env`. |
 
