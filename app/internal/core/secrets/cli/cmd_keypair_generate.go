@@ -17,8 +17,11 @@ const (
 		Generate a keypair for GROUP using the workspace's configured
 		secrets.cipher by default, or the algorithm selected with --cipher.
 		Writes the public key to secrets.yaml and the private key to the
-		configured local keys file. Existing groups are rejected; use
-		'envx keypair rotate' to replace an existing keypair.
+		configured local keys file; if ENVX_PRIVATE_KEY is set, the new key is
+		still written there and a warning reminds you to add it wherever
+		ENVX_PRIVATE_KEY comes from. Existing groups are rejected; use
+		'envx keypair rotate' to replace an existing keypair. Private-key
+		material is never printed.
 	`
 	generateExample = `
 		envx keypair generate production
@@ -78,7 +81,7 @@ func outputKeypairGenerate(
 	console *printer.Printer,
 	result secrets.GenerateKeypairResult,
 ) error {
-	return console.LogMessage(fmt.Sprintf(
+	if err := console.LogMessage(fmt.Sprintf(
 		"Generated keypair for group %q:\n"+
 			"  public key: %s\n"+
 			"  secrets store: %s\n"+
@@ -87,5 +90,13 @@ func outputKeypairGenerate(
 		result.Keypair.PublicKey,
 		str.QuotePath(result.PublicKeyLocation),
 		str.QuotePath(result.PrivateKeyLocation),
-	))
+	)); err != nil {
+		return err
+	}
+	for _, warning := range result.Warnings {
+		if err := console.LogWarning(warning); err != nil {
+			return err
+		}
+	}
+	return nil
 }

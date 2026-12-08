@@ -35,13 +35,12 @@ type memStore struct {
 	listErr error
 }
 
-// memKeys indexes retained private keys by group and public key. Overrides
-// model higher-priority environment keys.
+// memKeys indexes retained private keys by group and public key.
 type memKeys struct {
 	// byPublic maps group, then public key, to the retained private key.
 	byPublic map[string]map[string]string
-	// overrides model environment keys that win over retained keys.
-	overrides map[string]secrets.PrivateKey
+	// override is returned by Override.
+	override string
 	// resolves counts Resolve calls.
 	resolves int
 	// retainErr, when set, fails every Retain.
@@ -64,10 +63,7 @@ func newMemStore(groups ...secrets.Group) *memStore {
 
 // newMemKeys returns an empty keyring.
 func newMemKeys() *memKeys {
-	return &memKeys{
-		byPublic:  make(map[string]map[string]string),
-		overrides: make(map[string]secrets.PrivateKey),
-	}
+	return &memKeys{byPublic: make(map[string]map[string]string)}
 }
 
 // Location implements secrets.Store.
@@ -147,14 +143,14 @@ func (s *memStore) put(group secrets.Group) {
 // Location implements secrets.Keys.
 func (k *memKeys) Location() string { return "mem://keys" }
 
-// Resolve implements secrets.KeySource, preferring overrides.
+// Override implements secrets.Keys.
+func (k *memKeys) Override() (string, error) { return k.override, nil }
+
+// Resolve implements secrets.KeySource.
 func (k *memKeys) Resolve(group, id string) (secrets.PrivateKey, error) {
 	k.resolves++
 	if k.resolveErr != nil {
 		return secrets.PrivateKey{}, k.resolveErr
-	}
-	if key, ok := k.overrides[group]; ok {
-		return key, nil
 	}
 	for publicKey, key := range k.byPublic[group] {
 		if keypairID(publicKey) == id {

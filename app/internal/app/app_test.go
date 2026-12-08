@@ -171,6 +171,37 @@ func TestRotateKeypairAppendsToLocalKeys(t *testing.T) {
 	}
 }
 
+// TestRotateKeypairWithProcessKeyWritesFileAndWarns verifies rotating while
+// ENVX_PRIVATE_KEY holds the current key commits, appends the new key to
+// envx.local.keys, warns, and decrypts from the file once the variable is gone.
+func TestRotateKeypairWithProcessKeyWritesFileAndWarns(t *testing.T) {
+	t.Parallel()
+
+	workspaceDir, key := localKeysWorkspace(t)
+	f, _ := countingFactory("ENVX_PRIVATE_KEY=" + key)
+	manager, err := f.NewSecretsService(workspaceDir)
+	if err != nil {
+		t.Fatalf("NewSecretsService: %v", err)
+	}
+	rot, err := manager.RotateKeypair("app", "")
+	if err != nil {
+		t.Fatalf("RotateKeypair: %v", err)
+	}
+	if len(rot.Warnings) != 1 || !strings.Contains(rot.Warnings[0], "ENVX_PRIVATE_KEY") {
+		t.Errorf("Warnings = %q, want one naming ENVX_PRIVATE_KEY", rot.Warnings)
+	}
+
+	f, _ = countingFactory()
+	manager, err = f.NewSecretsService(workspaceDir)
+	if err != nil {
+		t.Fatalf("NewSecretsService: %v", err)
+	}
+	got, err := manager.GetSecret("app", "token")
+	if err != nil || got.Value != "s3cr3t" {
+		t.Errorf("GetSecret from envx.local.keys = %q, %v; want s3cr3t", got.Value, err)
+	}
+}
+
 // localKeysWorkspace returns a workspace with a secret and a {{REGION}}
 // reference to resolve, and its private key removed from envx.local.keys.
 func localKeysWorkspace(t *testing.T) (dir, key string) {

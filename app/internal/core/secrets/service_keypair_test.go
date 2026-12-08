@@ -31,9 +31,36 @@ func TestGenerateKeypair(t *testing.T) {
 	if _, ok := f.keys.byPublic["api"][res.Keypair.PublicKey]; !ok {
 		t.Error("private key was not retained under its public key")
 	}
+	if len(res.Warnings) != 0 {
+		t.Errorf("Warnings = %q, want none", res.Warnings)
+	}
 
 	_, err = f.service.GenerateKeypair("api", "")
 	mustErrorIs(t, err, secrets.ErrKeypairExists)
+}
+
+// TestGenerateKeypairWarnsWhenKeysOverridden verifies generation still retains
+// and commits when a key source replaces the keys file, and warns about it.
+func TestGenerateKeypairWarnsWhenKeysOverridden(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys.override = "ENVX_PRIVATE_KEY in the process environment"
+
+	res, err := f.service.GenerateKeypair("api", "")
+	if err != nil {
+		t.Fatalf("GenerateKeypair: %v", err)
+	}
+	if f.store.groups["api"].PublicKey != res.Keypair.PublicKey {
+		t.Error("public key was not committed")
+	}
+	if _, ok := f.keys.byPublic["api"][res.Keypair.PublicKey]; !ok {
+		t.Error("private key was not retained")
+	}
+	if len(res.Warnings) != 1 ||
+		!strings.Contains(res.Warnings[0], `group "api"`) ||
+		!strings.Contains(res.Warnings[0], f.keys.override) {
+		t.Errorf("Warnings = %q, want one naming the group and override", res.Warnings)
+	}
 }
 
 // TestGenerateKeypairRetainFailureCommitsNothing verifies no public key is

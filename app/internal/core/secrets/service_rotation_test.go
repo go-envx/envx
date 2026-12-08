@@ -76,17 +76,6 @@ func TestRotateFailuresLeaveStoreUnchanged(t *testing.T) {
 			wantErr: "not encrypted",
 		},
 		{
-			name: "shadowing override",
-			setup: func(f *fixture) {
-				group := f.store.groups["api"]
-				f.keys.overrides["api"] = secrets.PrivateKey{
-					Value:  f.keys.byPublic["api"][group.PublicKey],
-					Origin: "ENVX_PRIVATE_KEY",
-				}
-			},
-			wantErr: "ENVX_PRIVATE_KEY",
-		},
-		{
 			name: "retention failure",
 			setup: func(f *fixture) {
 				f.keys.retainErr = errors.New("disk full")
@@ -126,8 +115,43 @@ func TestRotateFailuresLeaveStoreUnchanged(t *testing.T) {
 			if after.PublicKey != oldPublic || after.Values["A"] != before.Values["A"] {
 				t.Error("store changed after failed rotation")
 			}
-			if tt.name == "shadowing override" && len(f.keys.byPublic["api"]) != 1 {
-				t.Error("retained a new key despite a shadowing override")
+		})
+	}
+}
+
+// TestRotateWarnsWhenKeysOverridden verifies rotation commits and retains the
+// new key whether or not a key source replaces the keys file, warning only
+// when one does.
+func TestRotateWarnsWhenKeysOverridden(t *testing.T) {
+	t.Parallel()
+	for _, override := range []string{"", "ENVX_PRIVATE_KEY in envx.local.env"} {
+		t.Run(override, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.generate(t, "api")
+			f.set(t, "api", "A", "1")
+			f.keys.override = override
+
+			res, err := f.service.RotateKeypair("api", "")
+			if err != nil {
+				t.Fatalf("RotateKeypair: %v", err)
+			}
+			if f.store.groups["api"].PublicKey != res.Keypair.PublicKey {
+				t.Error("rotated public key was not committed")
+			}
+			if _, ok := f.keys.byPublic["api"][res.Keypair.PublicKey]; !ok {
+				t.Error("new private key was not retained")
+			}
+			if override == "" {
+				if len(res.Warnings) != 0 {
+					t.Errorf("Warnings = %q, want none", res.Warnings)
+				}
+				return
+			}
+			if len(res.Warnings) != 1 ||
+				!strings.Contains(res.Warnings[0], `group "api"`) ||
+				!strings.Contains(res.Warnings[0], override) {
+				t.Errorf("Warnings = %q, want one naming the group and override", res.Warnings)
 			}
 		})
 	}
@@ -308,24 +332,19 @@ func mapsEqual(a, b map[string]string) bool {
 }
 
 // recordingKeys wraps a secrets.Keys to record retained pairs and inject
-// Retain or Resolve failures in rotation tests.
+// Retain failures in rotation tests.
 type recordingKeys struct {
 	inner          secrets.Keys
 	retained       []crypt.Keypair
 	retainedAt     []time.Time
 	afterRetainErr error
-	onVerify       func() (secrets.PrivateKey, error)
-	resolveCalls   int
-	verifyOnCallN  int
 }
 
 func (k *recordingKeys) Location() string { return k.inner.Location() }
 
+func (k *recordingKeys) Override() (string, error) { return k.inner.Override() }
+
 func (k *recordingKeys) Resolve(group, id string) (secrets.PrivateKey, error) {
-	k.resolveCalls++
-	if k.onVerify != nil && k.resolveCalls == k.verifyOnCallN {
-		return k.onVerify()
-	}
 	return k.inner.Resolve(group, id)
 }
 
@@ -352,7 +371,7 @@ func newKeyringRotationFixture(t *testing.T) (
 ) {
 	t.Helper()
 	keysPath = filepath.Join(t.TempDir(), "envx.local.keys")
-	repo, err := keyring.New(keysPath, nil)
+	repo, err := keyring.New(keysPath, filepath.Dir(keysPath), nil)
 	if err != nil {
 		t.Fatalf("keyring.New: %v", err)
 	}
@@ -397,30 +416,6 @@ func TestRotateFailureKeepsOldKeyUsable(t *testing.T) {
 			name:    "retain fails after writing",
 			setup:   func(_ *memStore, keys *recordingKeys) { keys.afterRetainErr = failure },
 			wantErr: failure.Error(),
-		},
-		{
-			name: "verification fails",
-			setup: func(_ *memStore, keys *recordingKeys) {
-				// The verify call is the next Resolve after rotation's own lookup.
-				keys.verifyOnCallN = keys.resolveCalls + 2
-				keys.onVerify = func() (secrets.PrivateKey, error) {
-					return secrets.PrivateKey{}, failure
-				}
-			},
-			wantErr: failure.Error(),
-		},
-		{
-			name: "verification finds a shadowing key",
-			setup: func(_ *memStore, keys *recordingKeys) {
-				keys.verifyOnCallN = keys.resolveCalls + 2
-				keys.onVerify = func() (secrets.PrivateKey, error) {
-					return secrets.PrivateKey{
-						Value:  "age-pq1-private-key:shadow",
-						Origin: "ENVX_PRIVATE_KEY",
-					}, nil
-				}
-			},
-			wantErr: "ENVX_PRIVATE_KEY",
 		},
 	}
 
@@ -473,9 +468,12 @@ func TestRotateWarnsWhenCommitLandsThenFails(t *testing.T) {
 	if res.Keypair.PublicKey == oldPublic {
 		t.Error("public key was not updated")
 	}
+	if len(res.Warnings) != 1 {
+		t.Fatalf("Warnings = %q, want one", res.Warnings)
+	}
 	for _, want := range []string{"may not be durable", syncErr.Error()} {
-		if !strings.Contains(res.Warning, want) {
-			t.Errorf("Warning = %q, want %q", res.Warning, want)
+		if !strings.Contains(res.Warnings[0], want) {
+			t.Errorf("Warnings[0] = %q, want %q", res.Warnings[0], want)
 		}
 	}
 	got, err := svc.GetSecret("api", "A")
@@ -701,7 +699,7 @@ func TestRotateRejectsUnknownAlgorithm(t *testing.T) {
 func TestRotateCrossCipherCommitFailureKeepsOldKey(t *testing.T) {
 	t.Parallel()
 	keysPath := filepath.Join(t.TempDir(), "envx.local.keys")
-	repo, err := keyring.New(keysPath, nil)
+	repo, err := keyring.New(keysPath, filepath.Dir(keysPath), nil)
 	if err != nil {
 		t.Fatalf("keyring.New: %v", err)
 	}
@@ -779,27 +777,23 @@ func TestRotateKeypairsAllSucceed(t *testing.T) {
 	}
 }
 
-// TestRotateKeypairsContinuesPastFailures verifies missing keys, shadowed keys,
-// and plaintext values fail only their own groups while healthy groups rotate.
+// TestRotateKeypairsContinuesPastFailures verifies missing keys and plaintext
+// values fail only their own groups while healthy groups rotate.
 func TestRotateKeypairsContinuesPastFailures(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	healthy := []string{"first", "last"}
 	oldPubs := make(map[string]string)
-	for _, g := range append(slices.Clone(healthy), "missing", "shadowed", "plain") {
+	for _, g := range append(slices.Clone(healthy), "missing", "plain") {
 		oldPubs[g] = f.generate(t, g)
 		f.set(t, g, "K", "v-"+g)
 	}
 	delete(f.keys.byPublic, "missing")
-	f.keys.overrides["shadowed"] = secrets.PrivateKey{
-		Value:  f.keys.byPublic["shadowed"][oldPubs["shadowed"]],
-		Origin: "ENVX_PRIVATE_KEY",
-	}
 	plainGroup := f.store.groups["plain"]
 	plainGroup.Values["RAW"] = "plaintext"
 	f.store.put(plainGroup)
 
-	input := []string{"first", "missing", "shadowed", "plain", "last"}
+	input := []string{"first", "missing", "plain", "last"}
 	res, err := f.service.RotateKeypairs(input, "")
 	if err == nil {
 		t.Fatal("RotateKeypairs succeeded, want error")
@@ -809,7 +803,7 @@ func TestRotateKeypairsContinuesPastFailures(t *testing.T) {
 		res.Rotated[1].Keypair.Group != "last" {
 		t.Fatalf("rotated groups = %+v, want [first, last]", res.Rotated)
 	}
-	wantFailed := []string{"missing", "shadowed", "plain"}
+	wantFailed := []string{"missing", "plain"}
 	if !slices.Equal(res.Failed, wantFailed) {
 		t.Errorf("Failed = %v, want %v", res.Failed, wantFailed)
 	}
@@ -827,7 +821,7 @@ func TestRotateKeypairsContinuesPastFailures(t *testing.T) {
 			t.Errorf("failed group %q public key changed", g)
 		}
 	}
-	for _, want := range []string{"missing:", "shadowed:", "plain:"} {
+	for _, want := range []string{"missing:", "plain:"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want %q", err.Error(), want)
 		}
@@ -839,7 +833,7 @@ func TestRotateKeypairsContinuesPastFailures(t *testing.T) {
 func TestRotateKeypairsCommitFailureFailsOnlyThatGroup(t *testing.T) {
 	t.Parallel()
 	keysPath := filepath.Join(t.TempDir(), "envx.local.keys")
-	repo, err := keyring.New(keysPath, nil)
+	repo, err := keyring.New(keysPath, filepath.Dir(keysPath), nil)
 	if err != nil {
 		t.Fatalf("keyring.New: %v", err)
 	}

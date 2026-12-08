@@ -44,6 +44,8 @@ type Repository struct {
 	mu sync.Mutex
 	// path is the local keys file path when ENVX_LOCAL_KEYS is unset.
 	path string
+	// root is the workspace root; key files under it are always Git-ignored.
+	root string
 	// hostEnv serves ENVX_PRIVATE_KEY and ENVX_LOCAL_KEYS.
 	hostEnv *hostenv.Lookup
 }
@@ -54,14 +56,14 @@ type entry struct {
 	value string
 }
 
-// New constructs a keyring repository. An empty path uses "envx.local.keys"; a
-// nil hostEnv means no environment overrides.
-func New(path string, hostEnv *hostenv.Lookup) (*Repository, error) {
+// New constructs a keyring repository for the workspace at root. An empty path
+// uses "envx.local.keys"; a nil hostEnv means no environment overrides.
+func New(path, root string, hostEnv *hostenv.Lookup) (*Repository, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		path = defaultFilename
 	}
-	return &Repository{path: path, hostEnv: hostEnv}, nil
+	return &Repository{path: path, root: root, hostEnv: hostEnv}, nil
 }
 
 // Location returns the local keys file path.
@@ -92,8 +94,12 @@ func (r *Repository) Resolve(group, id string) (secrets.PrivateKey, error) {
 }
 
 // Retain durably appends a group's private key, under a comment stamped with
-// at, to the local keys file without rewriting existing lines. The file is
-// Git-ignored before any key material is written and is kept owner-only.
+// at, to the local keys file without rewriting existing lines, then reads the
+// file back to confirm the key is there. It writes even when ENVX_PRIVATE_KEY
+// is set; see Override. A file under the workspace root or in a Git repository
+// is Git-ignored before any key material is written; one elsewhere, such as a
+// temporary file for scripted rotation, has nothing to protect it from. The
+// file is kept owner-only.
 func (r *Repository) Retain(group string, pair crypt.Keypair, at time.Time) error {
 	name, err := secrets.NormalizeGroup(group)
 	if err != nil {
@@ -108,11 +114,6 @@ func (r *Repository) Retain(group string, pair crypt.Keypair, at time.Time) erro
 	if _, err := secrets.PrivateKeyID(pair.PrivateKey); err != nil {
 		return err
 	}
-	if v, set, err := r.hostEnv.Get(KeysVar); err != nil {
-		return err
-	} else if set {
-		return r.shadowed(v.File)
-	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -121,8 +122,12 @@ func (r *Repository) Retain(group string, pair crypt.Keypair, at time.Time) erro
 	if err != nil {
 		return err
 	}
-	if err := git.EnsureIgnoredRule(path, ignoreRule(path)); err != nil {
-		return err
+	if r.needsIgnoreRule(path) {
+		if err := git.EnsureIgnoredRule(path, ignoreRule(path)); err != nil {
+			return err
+		}
+	} else if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return fmt.Errorf("creating directory for %s: %w", path, err)
 	}
 
 	data, err := filex.Read(path)
@@ -148,7 +153,31 @@ func (r *Repository) Retain(group string, pair crypt.Keypair, at time.Time) erro
 	if err := appendPrivate(path, text, created); err != nil {
 		return fmt.Errorf("writing private keys %s: %w", path, err)
 	}
+	data, err = filex.Read(path)
+	if err != nil {
+		return fmt.Errorf("reading private keys %s: %w", path, err)
+	}
+	if keys, err = parse(string(data), path); err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(keys, retained) {
+		return fmt.Errorf("private key was not found in %s after writing", path)
+	}
 	return nil
+}
+
+// Override describes ENVX_PRIVATE_KEY and where it is set when the host
+// environment sets it, and returns "" otherwise.
+func (r *Repository) Override() (string, error) {
+	v, set, err := r.hostEnv.Get(KeysVar)
+	switch {
+	case err != nil || !set:
+		return "", err
+	case v.File == "":
+		return KeysVar + " in the process environment", nil
+	default:
+		return KeysVar + " in " + v.File, nil
+	}
 }
 
 // load returns the candidate keys, their origin, and the source they were read
@@ -197,19 +226,6 @@ func parse(content, source string) ([]entry, error) {
 	return keys, nil
 }
 
-// shadowed reports that ENVX_PRIVATE_KEY, set in the process or in file, would
-// hide a key written to the local keys file.
-func (r *Repository) shadowed(file string) error {
-	fix := "unset it"
-	if file != "" {
-		fix = "remove it from " + file
-	}
-	return fmt.Errorf(
-		"%s is set and replaces %s, so a key written there would not be used; %s first",
-		KeysVar, r.Location(), fix,
-	)
-}
-
 // effectivePath returns ENVX_LOCAL_KEYS, resolved against the working
 // directory, when the host environment sets it non-empty, and r.path otherwise.
 func (r *Repository) effectivePath() (string, error) {
@@ -223,6 +239,26 @@ func (r *Repository) effectivePath() (string, error) {
 		return "", fmt.Errorf("resolving %s: %w", FileVar, err)
 	}
 	return abs, nil
+}
+
+// needsIgnoreRule reports whether path is under the workspace root, which may
+// become a repository later, or already inside a Git repository.
+func (r *Repository) needsIgnoreRule(path string) bool {
+	if r.root != "" {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return true
+		}
+		// shortcut: paths are compared without resolving symlinks, so a keys file
+		// reached through a link into a repository-less workspace is not matched;
+		// resolve both sides if that layout turns up.
+		rel, err := filepath.Rel(r.root, abs)
+		if err == nil && rel != ".." &&
+			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return git.InRepository(path)
 }
 
 // ignoreRule returns the pattern covering all local files when the file matches

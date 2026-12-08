@@ -62,7 +62,17 @@ Groups are rotated one at a time in the order given, ignoring duplicate names. I
 
 Rotate is typically used for routine key replacement. It can also be used to change the cipher algorithm used for a group. Changing `secrets.cipher` affects only new and rotated keypairs, so existing groups keep their algorithm until rotated. Rotating a group whose algorithm differs from `secrets.cipher` migrates it and clears its opt-in [`algorithmMismatch`](../../configuration/schema/#validate) findings. Without `--cipher`, `--all` migrates every group to `secrets.cipher`, including groups deliberately kept on another algorithm; in a workspace with mixed ciphers, pass `--cipher` or rotate those groups by name. To keep a group on a different algorithm, pass `--cipher` every time you rotate it.
 
-While `ENVX_PRIVATE_KEY` is set, `generate` and `rotate` are refused: the variable replaces the local keys file, so a key written there would not be used. If the old key came from an external store or a CI secret, add the new key there too before teammates or pipelines need it.
+While `ENVX_PRIVATE_KEY` is set, `generate` and `rotate` still write the new private key to the local keys file, then warn that the variable replaces that file, so envx will not use the new key until you add it wherever `ENVX_PRIVATE_KEY` comes from (a CI secret, a secret manager, or `envx.local.env`). Add it there before teammates or pipelines need it.
+
+:::tip[Automate rotation]
+A script can pass the old key in through `ENVX_PRIVATE_KEY` and point `ENVX_LOCAL_KEYS` at a temporary file to capture the new one, then upload that file:
+
+```sh
+keys=$(mktemp)
+ENVX_PRIVATE_KEY="$OLD" ENVX_LOCAL_KEYS="$keys" envx keypair rotate prod
+upload-to-secret-manager < "$keys" && rm "$keys"
+```
+:::
 
 ```sh
 envx keypair rotate production

@@ -59,7 +59,7 @@ func newRepository(
 			t.Fatal(err)
 		}
 	}
-	repo, err := keyring.New(path, hostEnv(vars))
+	repo, err := keyring.New(path, filepath.Dir(path), hostEnv(vars))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -107,6 +107,25 @@ func TestResolveProcessVarReplacesFile(t *testing.T) {
 	}
 }
 
+// TestOverrideProcessVar verifies Override describes a process ENVX_PRIVATE_KEY
+// and is empty when it is unset.
+func TestOverrideProcessVar(t *testing.T) {
+	t.Parallel()
+	for vars, want := range map[string]string{
+		"":                     "",
+		privateKey("aaaaaaaa"): keyring.KeysVar + " in the process environment",
+	} {
+		env := map[string]string{}
+		if vars != "" {
+			env[keyring.KeysVar] = vars
+		}
+		repo, _ := newRepository(t, "", env)
+		if got, err := repo.Override(); err != nil || got != want {
+			t.Errorf("Override = %q, %v; want %q", got, err, want)
+		}
+	}
+}
+
 // localEnvRepository returns a repository over dir whose host environment is
 // the given local env file content layered under environ.
 func localEnvRepository(
@@ -120,7 +139,7 @@ func localEnvRepository(
 	lookup := hostenv.NewLookup(hostenv.Options{
 		File: localEnv, Environ: func() []string { return environ },
 	})
-	repo, err := keyring.New(filepath.Join(dir, "envx.local.keys"), lookup)
+	repo, err := keyring.New(filepath.Join(dir, "envx.local.keys"), dir, lookup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +148,8 @@ func localEnvRepository(
 
 // TestLocalEnvFileKeyReplacesKeysFile verifies ENVX_PRIVATE_KEY in the local
 // env file replaces the local keys file, that the process value wins over it,
-// and that Retain names the file to remove it from.
+// and that Retain still writes to the keys file while Override names the env
+// file.
 func TestLocalEnvFileKeyReplacesKeysFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -149,10 +169,21 @@ func TestLocalEnvFileKeyReplacesKeysFile(t *testing.T) {
 	if !errors.Is(err, secrets.ErrKeyNotAvailable) {
 		t.Errorf("Resolve(file key) error = %v, want %v", err, secrets.ErrKeyNotAvailable)
 	}
-	err = repo.Retain("api", pair("cccccccc"), time.Now())
-	want := "remove it from " + filepath.Join(dir, "envx.local.env")
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("Retain error = %v, want shadowing error naming the local env file", err)
+	if err := repo.Retain("api", pair("cccccccc"), time.Now()); err != nil {
+		t.Fatalf("Retain: %v", err)
+	}
+	data, err := filex.Read(keysFile)
+	if err != nil || !strings.Contains(string(data), privateKey("cccccccc")) {
+		t.Errorf("keys file = %q, %v; want the retained key", data, err)
+	}
+	_, err = repo.Resolve("api", "cccccccc")
+	if !errors.Is(err, secrets.ErrKeyNotAvailable) {
+		t.Errorf("Resolve(retained key) error = %v, want the override to win", err)
+	}
+	override, err := repo.Override()
+	want := keyring.KeysVar + " in " + filepath.Join(dir, "envx.local.env")
+	if err != nil || override != want {
+		t.Errorf("Override = %q, %v; want %q", override, err, want)
 	}
 
 	process := localEnvRepository(
@@ -307,12 +338,43 @@ func TestRetainIgnoresLocalKeysFile(t *testing.T) {
 	}
 }
 
+// TestRetainIgnoresOnlyWorkspaceOrRepositoryFiles verifies ENVX_LOCAL_KEYS
+// outside the workspace gets a .gitignore only when it is in a repository, and
+// that the key is written either way.
+func TestRetainIgnoresOnlyWorkspaceOrRepositoryFiles(t *testing.T) {
+	t.Parallel()
+	for name, inRepo := range map[string]bool{"temp dir": false, "repository": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if inRepo {
+				if err := os.Mkdir(filepath.Join(dir, ".git"), 0o750); err != nil {
+					t.Fatal(err)
+				}
+			}
+			outside := filepath.Join(dir, "nested", "keys")
+			repo, _ := newRepository(t, "", map[string]string{keyring.FileVar: outside})
+
+			if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
+				t.Fatalf("Retain: %v", err)
+			}
+			if _, err := repo.Resolve("api", "aaaaaaaa"); err != nil {
+				t.Errorf("Resolve: %v", err)
+			}
+			_, err := os.Stat(filepath.Join(dir, "nested", ".gitignore"))
+			if got := err == nil; got != inRepo {
+				t.Errorf(".gitignore written = %v, want %v", got, inRepo)
+			}
+		})
+	}
+}
+
 // TestRetainIgnoresCustomFileByName verifies a file outside the envx.local.*
 // pattern is ignored by its exact name.
 func TestRetainIgnoresCustomFileByName(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "custom.keys")
-	repo, err := keyring.New(path, nil)
+	repo, err := keyring.New(path, filepath.Dir(path), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +478,7 @@ func TestRetainTightensPermissions(t *testing.T) {
 }
 
 // TestRetainRejectsWithoutWriting verifies invalid input, a malformed existing
-// file, and a shadowing ENVX_PRIVATE_KEY are rejected before any key is written.
+// file are rejected before any key is written.
 func TestRetainRejectsWithoutWriting(t *testing.T) {
 	t.Parallel()
 
@@ -425,7 +487,6 @@ func TestRetainRejectsWithoutWriting(t *testing.T) {
 		group   string
 		pair    crypt.Keypair
 		content string
-		vars    map[string]string
 	}{
 		"invalid group": {group: "a b", pair: valid},
 		"hyphen group":  {group: "my-app", pair: valid},
@@ -443,15 +504,11 @@ func TestRetainRejectsWithoutWriting(t *testing.T) {
 			group: "api", pair: crypt.Keypair{PublicKey: "p", PrivateKey: "raw"},
 		},
 		"malformed file": {group: "api", pair: valid, content: "raw\n"},
-		"process var set": {
-			group: "api", pair: valid,
-			vars: map[string]string{keyring.KeysVar: privateKey("bbbbbbbb")},
-		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			repo, path := newRepository(t, tt.content, tt.vars)
+			repo, path := newRepository(t, tt.content, nil)
 			if err := repo.Retain(tt.group, tt.pair, time.Now()); err == nil {
 				t.Fatal("Retain succeeded, want error")
 			}

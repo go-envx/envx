@@ -48,6 +48,8 @@ type memStore struct {
 type memKeys struct {
 	// byPublic maps group, then public key, to the retained private key.
 	byPublic map[string]map[string]string
+	// override is returned by Override.
+	override string
 }
 
 // commandCase is one secrets command with arguments that succeed against
@@ -165,6 +167,9 @@ func (s *memStore) Commit(expected secrets.Snapshot, replacement secrets.Group) 
 func (k *memKeys) Location() string {
 	return "mem://keys"
 }
+
+// Override implements secrets.Keys.
+func (k *memKeys) Override() (string, error) { return k.override, nil }
 
 // Resolve implements secrets.KeySource.
 func (k *memKeys) Resolve(group, id string) (secrets.PrivateKey, error) {

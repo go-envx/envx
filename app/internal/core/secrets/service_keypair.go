@@ -34,6 +34,9 @@ type GenerateKeypairResult struct {
 	PublicKeyLocation string
 	// PrivateKeyLocation identifies where the private key was retained.
 	PrivateKeyLocation string
+	// Warnings report non-fatal conditions, such as a key source hiding the new
+	// private key.
+	Warnings []string
 }
 
 // GenerateKeypair creates a group identity using algorithm (or the workspace
@@ -44,6 +47,10 @@ func (s *Service) GenerateKeypair(
 ) (GenerateKeypairResult, error) {
 	at := time.Now()
 	group, err := NormalizeGroup(group)
+	if err != nil {
+		return GenerateKeypairResult{}, err
+	}
+	override, err := s.keys.Override()
 	if err != nil {
 		return GenerateKeypairResult{}, err
 	}
@@ -78,11 +85,17 @@ func (s *Service) GenerateKeypair(
 			group, err,
 		)
 	}
-	return GenerateKeypairResult{
+	result := GenerateKeypairResult{
 		Keypair:            s.committedKeypair(group, pair.PublicKey),
 		PublicKeyLocation:  s.store.Location(),
 		PrivateKeyLocation: s.keys.Location(),
-	}, nil
+	}
+	if override != "" {
+		result.Warnings = []string{
+			keysOverrideWarning(group, override, result.PrivateKeyLocation),
+		}
+	}
+	return result, nil
 }
 
 // InspectKeypair reports a group's key status without exposing key material.
