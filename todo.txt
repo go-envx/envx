@@ -1,3 +1,4 @@
 validate: consider optional lightweight value schema definition/validation in envx.yaml (e.g., required, enum, basic type/pattern)
 run: consider optional --redact flag (default false) to redact secret-derived values from child stdout/stderr
 sdk: evaluate exposing a public Go package (and optionally thin CLI-backed wrappers for other languages) for application-level decryption
+keys: consider reading (and possibly writing) private keys from an external store (e.g., 1Password, Vault) via the existing provider mechanism instead of envx.local.keys; reading already works via ENVX_PRIVATE_KEY="$(...)"

@@ -27,7 +27,7 @@ const (
 	// keys file.
 	KeysVar = "ENVX_PRIVATE_KEY"
 	// FileVar overrides the local keys file path.
-	FileVar = "ENVX_LOCAL_KEYS"
+	FileVar = "ENVX_LOCAL_KEYS_PATH"
 
 	defaultFilename = "envx.local.keys"
 	timestampLayout = "2006-01-02 15:04:05"
@@ -42,11 +42,11 @@ type Repository struct {
 	// mu serializes Retain calls so concurrent writes and .gitignore updates do
 	// not race on the same files.
 	mu sync.Mutex
-	// path is the local keys file path when ENVX_LOCAL_KEYS is unset.
+	// path is the local keys file path when ENVX_LOCAL_KEYS_PATH is unset.
 	path string
 	// root is the workspace root; key files under it are always Git-ignored.
 	root string
-	// hostEnv serves ENVX_PRIVATE_KEY and ENVX_LOCAL_KEYS.
+	// hostEnv serves ENVX_PRIVATE_KEY and ENVX_LOCAL_KEYS_PATH.
 	hostEnv *hostenv.Lookup
 }
 
@@ -226,7 +226,7 @@ func parse(content, source string) ([]entry, error) {
 	return keys, nil
 }
 
-// effectivePath returns ENVX_LOCAL_KEYS, resolved against the working
+// effectivePath returns ENVX_LOCAL_KEYS_PATH, resolved against the working
 // directory, when the host environment sets it non-empty, and r.path otherwise.
 func (r *Repository) effectivePath() (string, error) {
 	v, _, err := r.hostEnv.Get(FileVar)

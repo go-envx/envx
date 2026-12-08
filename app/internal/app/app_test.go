@@ -273,7 +273,7 @@ func TestLocalFilesFeedGet(t *testing.T) {
 	}
 }
 
-// TestLocalFileVarsSelectFiles verifies ENVX_LOCAL_ENV and ENVX_LOCAL_KEYS
+// TestLocalFileVarsSelectFiles verifies ENVX_LOCAL_ENV_PATH and ENVX_LOCAL_KEYS_PATH
 // select files outside the workspace.
 func TestLocalFileVarsSelectFiles(t *testing.T) {
 	t.Parallel()
@@ -285,7 +285,10 @@ func TestLocalFileVarsSelectFiles(t *testing.T) {
 	writeFile(t, localEnv, "REGION=ap\n")
 	writeFile(t, localKeys, key+"\n")
 
-	f, _ := countingFactory("ENVX_LOCAL_ENV="+localEnv, "ENVX_LOCAL_KEYS="+localKeys)
+	f, _ := countingFactory(
+		"ENVX_LOCAL_ENV_PATH="+localEnv,
+		"ENVX_LOCAL_KEYS_PATH="+localKeys,
+	)
 	service, err := f.NewEnvService(dir)
 	if err != nil {
 		t.Fatalf("NewEnvService: %v", err)

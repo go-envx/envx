@@ -19,7 +19,7 @@ The `envx.local.env` file holds variables that are intended for local usage rath
 - **Local development.** A single file applies to the local machine. A missing file is treated as empty. It is not recommended for CI jobs or production containers to have a `envx.local.env` file.
 - **Process precedence.** If a value is also defined in the process environment, the process environment takes precedence over the local env file.
 - **Fail fast on syntax errors.** A malformed file fails every command that reads host variables, and the error names the file.
-- **Private keys belong in their own file.** Keep private keys in the [local keys file](../secrets-store/#private-key-lookup), `envx.local.keys`. `ENVX_PRIVATE_KEY` and `ENVX_LOCAL_KEYS` set here are honored like any host variable, and an `ENVX_PRIVATE_KEY` here replaces `envx.local.keys`.
+- **Private keys belong in their own file.** Keep private keys in the [local keys file](../secrets-store/#private-key-lookup), `envx.local.keys`. `ENVX_PRIVATE_KEY` and `ENVX_LOCAL_KEYS_PATH` set here are honored like any host variable, and an `ENVX_PRIVATE_KEY` here replaces `envx.local.keys`.
 
 ```dotenv title="envx.local.env"
 BWS_ACCESS_TOKEN=0.abc...
@@ -30,13 +30,13 @@ DEV_EMAIL=dev@example.com
 
 envx looks for the file in this order:
 
-1. The `ENVX_LOCAL_ENV` environment variable. A relative path resolves against the working directory, and an empty value counts as unset. The variable is read from the process environment only and has no flag.
+1. The `ENVX_LOCAL_ENV_PATH` environment variable. A relative path resolves against the working directory, and an empty value counts as unset. The variable is read from the process environment only and has no flag.
 2. The [`localEnvPath`](../../configuration/schema/#localenvpath) key in `envx.yaml`.
 3. `envx.local.env` beside `envx.yaml`.
 
 ## Examples
 
-Every command that reads host variables reads the file: `get`, `explain`, `diff`, `run`, `emit`, `validate`, `secrets`, and `keypair`. (`ENVX_*` settings, `ENVX_CONFIG`, and `ENVX_LOCAL_ENV` are read from the process environment only.)
+Every command that reads host variables reads the file: `get`, `explain`, `diff`, `run`, `emit`, `validate`, `secrets`, and `keypair`. (`ENVX_*` settings, `ENVX_CONFIG`, and `ENVX_LOCAL_ENV_PATH` are read from the process environment only.)
 
 The examples below use this `api` workspace:
 

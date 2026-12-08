@@ -93,7 +93,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   The path to the [local env file](../../concepts/local-env/), a dotenv file of machine-local variables that envx reads alongside the process environment. A relative path resolves against the manifest. Keep the file out of version control.
 
-  - **Environment Variable:** `ENVX_LOCAL_ENV`
+  - **Environment Variable:** `ENVX_LOCAL_ENV_PATH`
   - **Default Value:** `envx.local.env`, beside the manifest
 
   <ExampleAccordion>
@@ -150,7 +150,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   The path to the [local keys file](../../concepts/secrets-store/#private-key-lookup), which holds the private keys that decrypt the secrets store. A relative path resolves against the manifest. Keep the file out of version control. When `ENVX_PRIVATE_KEY` is set, in the process environment or the local env file, the file is not read.
 
-  - **Environment Variable:** `ENVX_LOCAL_KEYS`
+  - **Environment Variable:** `ENVX_LOCAL_KEYS_PATH`
   - **Default Value:** `envx.local.keys`, beside the manifest
 
 ## Project

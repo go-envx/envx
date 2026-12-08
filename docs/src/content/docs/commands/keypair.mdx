@@ -65,11 +65,11 @@ Rotate is typically used for routine key replacement. It can also be used to cha
 While `ENVX_PRIVATE_KEY` is set, `generate` and `rotate` still write the new private key to the local keys file, then warn that the variable replaces that file, so envx will not use the new key until you add it wherever `ENVX_PRIVATE_KEY` comes from (a CI secret, a secret manager, or `envx.local.env`). Add it there before teammates or pipelines need it.
 
 :::tip[Automate rotation]
-A script can pass the old key in through `ENVX_PRIVATE_KEY` and point `ENVX_LOCAL_KEYS` at a temporary file to capture the new one, then upload that file:
+A script can pass the old key in through `ENVX_PRIVATE_KEY` and point `ENVX_LOCAL_KEYS_PATH` at a temporary file to capture the new one, then upload that file:
 
 ```sh
 keys=$(mktemp)
-ENVX_PRIVATE_KEY="$OLD" ENVX_LOCAL_KEYS="$keys" envx keypair rotate prod
+ENVX_PRIVATE_KEY="$OLD" ENVX_LOCAL_KEYS_PATH="$keys" envx keypair rotate prod
 upload-to-secret-manager < "$keys" && rm "$keys"
 ```
 :::

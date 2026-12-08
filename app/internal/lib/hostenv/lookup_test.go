@@ -208,11 +208,11 @@ func TestFileVarOverridesFile(t *testing.T) {
 		wantSrc string
 	}{
 		{"no override", nil, "default", defaultFile},
-		{"empty is unset", []string{"ENVX_LOCAL_ENV="}, "default", defaultFile},
-		{"override", []string{"ENVX_LOCAL_ENV=" + override}, "override", override},
+		{"empty is unset", []string{"LOCAL_ENV_PATH="}, "default", defaultFile},
+		{"override", []string{"LOCAL_ENV_PATH=" + override}, "override", override},
 		{
 			"missing override is empty",
-			[]string{"ENVX_LOCAL_ENV=" + filepath.Join(t.TempDir(), "none.env")},
+			[]string{"LOCAL_ENV_PATH=" + filepath.Join(t.TempDir(), "none.env")},
 			"", "",
 		},
 	}
@@ -222,6 +222,7 @@ func TestFileVarOverridesFile(t *testing.T) {
 
 			l := hostenv.NewLookup(hostenv.Options{
 				File:    defaultFile,
+				FileVar: "LOCAL_ENV_PATH",
 				Environ: func() []string { return tt.environ },
 			})
 			v, ok, err := l.Get("FROM")

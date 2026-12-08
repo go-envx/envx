@@ -194,7 +194,7 @@ func TestLocalEnvFileKeyReplacesKeysFile(t *testing.T) {
 	}
 }
 
-// TestLocalEnvFileSelectsKeysFile verifies ENVX_LOCAL_KEYS in the local env
+// TestLocalEnvFileSelectsKeysFile verifies ENVX_LOCAL_KEYS_PATH in the local env
 // file redirects the local keys file.
 func TestLocalEnvFileSelectsKeysFile(t *testing.T) {
 	t.Parallel()
@@ -209,7 +209,7 @@ func TestLocalEnvFileSelectsKeysFile(t *testing.T) {
 	}
 }
 
-// TestLocalKeysVarSelectsFile verifies ENVX_LOCAL_KEYS redirects both Resolve
+// TestLocalKeysVarSelectsFile verifies ENVX_LOCAL_KEYS_PATH redirects both Resolve
 // and Retain.
 func TestLocalKeysVarSelectsFile(t *testing.T) {
 	t.Parallel()
@@ -338,7 +338,7 @@ func TestRetainIgnoresLocalKeysFile(t *testing.T) {
 	}
 }
 
-// TestRetainIgnoresOnlyWorkspaceOrRepositoryFiles verifies ENVX_LOCAL_KEYS
+// TestRetainIgnoresOnlyWorkspaceOrRepositoryFiles verifies ENVX_LOCAL_KEYS_PATH
 // outside the workspace gets a .gitignore only when it is in a repository, and
 // that the key is written either way.
 func TestRetainIgnoresOnlyWorkspaceOrRepositoryFiles(t *testing.T) {

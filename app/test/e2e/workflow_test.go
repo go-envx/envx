@@ -165,7 +165,7 @@ func TestEmitK8sBundleDecrypts(t *testing.T) {
 // overrides declared keys for the child, and never reaches the child as a
 // file-only variable, while the local keys file supplies decryption. It runs
 // with both files at their default paths and with files selected by
-// ENVX_LOCAL_ENV and ENVX_LOCAL_KEYS.
+// ENVX_LOCAL_ENV_PATH and ENVX_LOCAL_KEYS_PATH.
 func TestLocalFiles(t *testing.T) {
 	t.Parallel()
 
@@ -181,13 +181,13 @@ func TestLocalFiles(t *testing.T) {
 			writeFile(t, filepath.Join(work, "envx.local.keys"), key+"\n")
 			return nil
 		}},
-		{"ENVX_LOCAL_ENV and ENVX_LOCAL_KEYS", func(t *testing.T, _, key string) []string {
+		{"ENVX_LOCAL_ENV_PATH and ENVX_LOCAL_KEYS_PATH", func(t *testing.T, _, key string) []string {
 			dir := t.TempDir()
 			envPath := filepath.Join(dir, "machine.env")
 			keysPath := filepath.Join(dir, "machine.keys")
 			writeFile(t, envPath, "REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n")
 			writeFile(t, keysPath, key+"\n")
-			return []string{"ENVX_LOCAL_ENV=" + envPath, "ENVX_LOCAL_KEYS=" + keysPath}
+			return []string{"ENVX_LOCAL_ENV_PATH=" + envPath, "ENVX_LOCAL_KEYS_PATH=" + keysPath}
 		}},
 	}
 	for _, tt := range tests {
