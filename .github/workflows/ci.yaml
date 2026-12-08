@@ -206,6 +206,9 @@ jobs:
         with:
           install_args: node pnpm task
 
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Run CI checks
         run: task ci
 
