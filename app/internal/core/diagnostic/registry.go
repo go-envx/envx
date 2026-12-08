@@ -17,6 +17,10 @@ const (
 	// policy enforcement, so it is off by default.
 	AlgorithmMismatch Code = "ALGORITHM_MISMATCH"
 
+	// SecretKeypairMismatch marks a stored value encrypted for a different keypair
+	// than its group's public key, so the group's private key cannot decrypt it.
+	SecretKeypairMismatch Code = "SECRET_KEYPAIR_MISMATCH"
+
 	// SecretIsNotReferenced marks a stored value no environment references.
 	SecretIsNotReferenced Code = "SECRET_IS_NOT_REFERENCED"
 

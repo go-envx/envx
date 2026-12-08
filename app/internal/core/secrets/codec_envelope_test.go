@@ -51,19 +51,19 @@ func TestOpenEnvelope(t *testing.T) {
 	}{
 		{
 			name:      "age envelope with matching public key",
-			stored:    "encrypted-age-pq1:AAEC",
+			stored:    "encrypted-age-pq1:00000000:AAEC",
 			publicKey: agePub,
 			wantAlg:   age.Algorithm,
 		},
 		{
 			name:      "nacl-box envelope with matching public key",
-			stored:    "encrypted-nacl-box:AAEC",
+			stored:    "encrypted-nacl-box:00000000:AAEC",
 			publicKey: naclPub,
 			wantAlg:   naclbox.Algorithm,
 		},
 		{
 			name:    "nacl-box envelope without public key",
-			stored:  "encrypted-nacl-box:AAEC",
+			stored:  "encrypted-nacl-box:00000000:AAEC",
 			wantAlg: naclbox.Algorithm,
 		},
 		{
@@ -80,19 +80,25 @@ func TestOpenEnvelope(t *testing.T) {
 		},
 		{
 			name:      "unsupported algorithm",
-			stored:    "encrypted-rot13:AAEC",
+			stored:    "encrypted-rot13:00000000:AAEC",
 			publicKey: agePub,
 			wantErr:   `unsupported algorithm "rot13"`,
 		},
 		{
 			name:      "envelope disagrees with group public key",
-			stored:    "encrypted-nacl-box:AAEC",
+			stored:    "encrypted-nacl-box:00000000:AAEC",
 			publicKey: agePub,
 			wantErr:   "group's public key uses",
 		},
 		{
+			name:      "envelope for another keypair",
+			stored:    "encrypted-age-pq1:11111111:AAEC",
+			publicKey: agePub,
+			wantErr:   "not the group's public key",
+		},
+		{
 			name:      "unsupported group public key",
-			stored:    "encrypted-age-pq1:AAEC",
+			stored:    "encrypted-age-pq1:00000000:AAEC",
 			publicKey: "rot13-public-key:abc",
 			wantErr:   "unsupported public key",
 		},
@@ -126,8 +132,9 @@ func TestOpenEnvelope(t *testing.T) {
 	}
 }
 
-// TestValidateEnvelope verifies legacy plaintext is accepted and malformed
-// envelopes are rejected.
+// TestValidateEnvelope verifies values without the envelope prefix pass, since
+// plaintext is reported by validate and fixed by `secrets encrypt`, while
+// malformed envelopes are rejected.
 func TestValidateEnvelope(t *testing.T) {
 	t.Parallel()
 
@@ -135,13 +142,16 @@ func TestValidateEnvelope(t *testing.T) {
 		stored  string
 		wantErr bool
 	}{
-		{stored: "legacy plaintext"},
-		{stored: "encrypted-age-pq1:AAEC"},
+		{stored: "plaintext"},
+		{stored: "encrypted-age-pq1:00000000:AAEC"},
 		{stored: "encrypted-age-pq1:", wantErr: true},
 		{stored: "encrypted-age-pq1", wantErr: true},
-		{stored: "encrypted-:AA", wantErr: true},
-		{stored: "encrypted-age-pq1:AA==", wantErr: true},
+		{stored: "encrypted-:00000000:AA", wantErr: true},
+		{stored: "encrypted-age-pq1:00000000:AA==", wantErr: true},
 		{stored: "encrypted-age-pq1:a:b", wantErr: true},
+		{stored: "encrypted-age-pq1:AAEC", wantErr: true},
+		{stored: "encrypted-age-pq1:0000:AAEC", wantErr: true},
+		{stored: "encrypted-age-pq1:00000000:AAEC:x", wantErr: true},
 	}
 	for _, tt := range tests {
 		if err := ValidateEnvelope(tt.stored); (err != nil) != tt.wantErr {

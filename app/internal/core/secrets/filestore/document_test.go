@@ -35,10 +35,10 @@ func TestCommitEditsInPlace(t *testing.T) {
 		secrets:
 		  API:
 		    # database token
-		    TOKEN: encrypted-age-pq1:AwQF
+		    TOKEN: encrypted-age-pq1:00000000:AwQF
 		    NEW: plain
 		  web:
-		    KEY: encrypted-age-pq1:AwQF
+		    KEY: encrypted-age-pq1:00000000:AwQF
 	`) + "\n"
 	if got := read(t, path); got != want {
 		t.Errorf("document =\n%s\nwant\n%s", got, want)

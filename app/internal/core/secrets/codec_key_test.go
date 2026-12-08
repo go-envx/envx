@@ -10,11 +10,11 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
 
-// TestKeyID pins the identifier format: the first 8 hex characters of SHA-256.
-func TestKeyID(t *testing.T) {
+// TestKeypairID pins the identifier format: the first 8 hex characters of SHA-256.
+func TestKeypairID(t *testing.T) {
 	t.Parallel()
-	if got := keyID("abc"); got != "ba7816bf" {
-		t.Fatalf("keyID(abc) = %q, want ba7816bf", got)
+	if got := keypairID("abc"); got != "ba7816bf" {
+		t.Fatalf("keypairID(abc) = %q, want ba7816bf", got)
 	}
 }
 
@@ -38,7 +38,7 @@ func TestKeyCodec(t *testing.T) {
 			}
 			pair := encodeKeypair(alg, native)
 			otherPair := encodeKeypair(alg, other)
-			id := keyID(native.PublicKey)
+			id := keypairID(native.PublicKey)
 
 			want := crypt.Keypair{
 				PublicKey:  alg + "-public-key:" + id + ":" + native.PublicKey,
@@ -88,7 +88,7 @@ func TestKeyCodec(t *testing.T) {
 				},
 				{
 					"private key carrying another keypair's id",
-					otherPair.PublicKey, retag(pair.PrivateKey, id, keyID(other.PublicKey)),
+					otherPair.PublicKey, retag(pair.PrivateKey, id, keypairID(other.PublicKey)),
 				},
 				{"mismatched keys", pair.PublicKey, otherPair.PrivateKey},
 				{"foreign algorithm", foreign.PublicKey, foreign.PrivateKey},

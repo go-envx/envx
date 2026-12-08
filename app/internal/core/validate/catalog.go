@@ -25,6 +25,7 @@ var storeCodes = []diagnostic.Code{
 	diagnostic.SecretIsNotEncrypted,
 	diagnostic.AlgorithmUnsupported,
 	diagnostic.AlgorithmMismatch,
+	diagnostic.SecretKeypairMismatch,
 	diagnostic.SecretIsNotReferenced,
 	diagnostic.PublicKeyIsMissing,
 	diagnostic.PrivateKeyIsInvalid,

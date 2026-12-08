@@ -249,7 +249,7 @@ func TestBulkFailsWithoutCommitsOnUnsupportedOrMismatchedCipher(t *testing.T) {
 		f.store.put(secrets.Group{
 			Name:      "legacy",
 			PublicKey: naclPub,
-			Values:    map[string]string{"B": "encrypted-age-pq1:AAEC"},
+			Values:    map[string]string{"B": "encrypted-age-pq1:00000000:AAEC"},
 		})
 		commits := f.store.commits
 

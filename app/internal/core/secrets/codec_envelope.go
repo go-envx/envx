@@ -15,13 +15,15 @@ const envelopePrefix = "encrypted-"
 
 // errInvalidEnvelope marks a value with the envelope prefix but a broken shape.
 var errInvalidEnvelope = errors.New(
-	"invalid ciphertext envelope (want " + envelopePrefix + "{algorithm}:{payload})",
+	"invalid ciphertext envelope (want " + envelopePrefix + "{algorithm}:{id}:{payload})",
 )
 
 // envelope is a decoded algorithm-tagged ciphertext.
 type envelope struct {
 	// algorithm names the cipher that sealed payload.
 	algorithm string
+	// keypairID identifies the keypair whose public key sealed payload.
+	keypairID string
 	// payload is the native ciphertext.
 	payload []byte
 }
@@ -31,16 +33,26 @@ func (e envelope) encode() (string, error) {
 	if err := validateAlgorithm(e.algorithm); err != nil {
 		return "", err
 	}
+	if len(e.keypairID) != keypairIDLength {
+		return "", fmt.Errorf("invalid ciphertext keypair identifier %q", e.keypairID)
+	}
 	if len(e.payload) == 0 {
 		return "", errors.New("ciphertext payload is empty")
 	}
 	encoded := base64.RawURLEncoding.EncodeToString(e.payload)
-	return envelopePrefix + e.algorithm + ":" + encoded, nil
+	return envelopePrefix + e.algorithm + ":" + e.keypairID + ":" + encoded, nil
 }
 
 // sealedBy reports whether the envelope was produced by the named cipher.
 func (e envelope) sealedBy(algorithm string) bool {
 	return e.algorithm == algorithm
+}
+
+// sealedFor reports whether the envelope names the keypair of an envx
+// publicKey.
+func (e envelope) sealedFor(publicKey string) bool {
+	_, id, _, err := decodeKey(publicKey, publicKind)
+	return err == nil && e.keypairID == id
 }
 
 // ValidateEnvelope rejects a value that carries the envelope prefix but is not
@@ -59,10 +71,10 @@ func isEnvelope(stored string) bool {
 }
 
 // decodeEnvelope parses a stored value. It accepts only the canonical
-// two-part, unpadded base64url format.
+// three-part, unpadded base64url format.
 func decodeEnvelope(stored string) (envelope, error) {
 	parts := strings.Split(stored, ":")
-	if len(parts) != 2 {
+	if len(parts) != 3 || len(parts[1]) != keypairIDLength {
 		return envelope{}, errInvalidEnvelope
 	}
 	algorithm, found := strings.CutPrefix(parts[0], envelopePrefix)
@@ -72,17 +84,17 @@ func decodeEnvelope(stored string) (envelope, error) {
 	if err := validateAlgorithm(algorithm); err != nil {
 		return envelope{}, err
 	}
-	if parts[1] == "" {
+	if parts[2] == "" {
 		return envelope{}, errors.New("ciphertext payload is empty")
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	payload, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
 		return envelope{}, fmt.Errorf("decode ciphertext payload: %w", err)
 	}
 	if len(payload) == 0 {
 		return envelope{}, errors.New("ciphertext payload is empty")
 	}
-	return envelope{algorithm: algorithm, payload: payload}, nil
+	return envelope{algorithm: algorithm, keypairID: parts[1], payload: payload}, nil
 }
 
 // openedEnvelope pairs a validated ciphertext payload with its resolved
@@ -184,6 +196,15 @@ func (c *Ciphers) openEnvelope(
 				message: fmt.Sprintf(
 					"stored with %q, but the group's public key uses %q",
 					env.algorithm, groupCipher.Algorithm(),
+				),
+			}
+		}
+		if !env.sealedFor(publicKey) {
+			return openedEnvelope{}, &envelopeError{
+				ref:  ref,
+				code: diagnostic.SecretKeypairMismatch,
+				message: fmt.Sprintf(
+					"encrypted for key %q, not the group's public key", env.keypairID,
 				),
 			}
 		}

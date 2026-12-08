@@ -246,7 +246,7 @@ func TestRotateRejectsUnsupportedOrMismatchedCipher(t *testing.T) {
 				f.store.put(secrets.Group{
 					Name:      "legacy",
 					PublicKey: "rot13-public-key:abc",
-					Values:    map[string]string{"A": "encrypted-age-pq1:AAEC"},
+					Values:    map[string]string{"A": "encrypted-age-pq1:00000000:AAEC"},
 				})
 			},
 			wantErr: "unsupported public key",
@@ -259,7 +259,7 @@ func TestRotateRejectsUnsupportedOrMismatchedCipher(t *testing.T) {
 				f.store.put(secrets.Group{
 					Name:      "legacy",
 					PublicKey: pub,
-					Values:    map[string]string{"A": "encrypted-age-pq1:AAEC"},
+					Values:    map[string]string{"A": "encrypted-age-pq1:00000000:AAEC"},
 				})
 			},
 			wantErr: "group's public key uses",
@@ -272,7 +272,7 @@ func TestRotateRejectsUnsupportedOrMismatchedCipher(t *testing.T) {
 				f.store.put(secrets.Group{
 					Name:      "legacy",
 					PublicKey: pub,
-					Values:    map[string]string{"A": "encrypted-rot13:AAEC"},
+					Values:    map[string]string{"A": "encrypted-rot13:00000000:AAEC"},
 				})
 			},
 			wantErr: `unsupported algorithm "rot13"`,

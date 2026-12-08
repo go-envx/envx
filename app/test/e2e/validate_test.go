@@ -198,6 +198,7 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 				"PLAIN: secret://app/plain\n"+
 				"WRONG_ALG: secret://app/wrong_alg\n"+
 				"WRONG_GROUP_ALG: secret://app/wrong_group_alg\n"+
+				"STALE_KEY: secret://app/stale_key\n"+
 				"NO_PUB: secret://nopub/token\n",
 		)
 
@@ -215,10 +216,11 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 			"public-keys:\n  badpub: rot13-public-key:abc",
 		)
 		patched = replaceYAMLKey(t, patched, "plain:", "    plain: raw-plaintext") +
-			"    wrong_alg: encrypted-naclbox:AAEC\n" +
-			"    wrong_group_alg: encrypted-nacl-box:AAEC\n" +
+			"    wrong_alg: encrypted-naclbox:00000000:AAEC\n" +
+			"    wrong_group_alg: encrypted-nacl-box:00000000:AAEC\n" +
+			"    stale_key: encrypted-age-pq1:00000000:AAEC\n" +
 			"  nopub:\n" +
-			"    token: encrypted-age-pq1:AAEC\n"
+			"    token: encrypted-age-pq1:00000000:AAEC\n"
 		writeFile(t, secretsPath, patched)
 
 		// Remove the local env file so private keys come only from process env:
@@ -239,6 +241,7 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 			{"ALGORITHM_UNSUPPORTED", "badpub"},
 			{"ALGORITHM_UNSUPPORTED", "app/wrong_alg"},
 			{"ALGORITHM_UNSUPPORTED", "app/wrong_group_alg"},
+			{"SECRET_KEYPAIR_MISMATCH", "app/stale_key"},
 			{"SECRET_IS_NOT_REFERENCED", "app/orphan"},
 			{"PUBLIC_KEY_IS_MISSING", "nopub"},
 			{"PRIVATE_KEY_IS_INVALID", "app"},

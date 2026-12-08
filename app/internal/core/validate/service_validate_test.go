@@ -145,6 +145,11 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 			stored("shared", "leaked", false, false, false),
 			stored("shared", "unsupported", true, true, false),
 			stored("legacy", "foreign", true, false, true),
+			{
+				Reference:       secrets.Reference{Group: "shared", Key: "stale"},
+				Encrypted:       true,
+				KeypairMismatch: true,
+			},
 		},
 		PublicKeys: []secrets.StoredPublicKey{
 			{Group: "shared"},
@@ -190,7 +195,9 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 			{diagnostic.SecretIsNotReferenced, "legacy/foreign"},
 			{diagnostic.SecretIsNotReferenced, "shared/escaped"},
 			{diagnostic.SecretIsNotReferenced, "shared/leaked"},
+			{diagnostic.SecretIsNotReferenced, "shared/stale"},
 			{diagnostic.SecretIsNotReferenced, "shared/unsupported"},
+			{diagnostic.SecretKeypairMismatch, "shared/stale"},
 		}
 		if got := collect(report); !slices.Equal(got, want) {
 			t.Errorf("findings = %v, want %v", got, want)
@@ -220,7 +227,9 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 			{diagnostic.SecretIsNotEncrypted, "shared/leaked"},
 			{diagnostic.SecretIsNotReferenced, "shared/escaped"},
 			{diagnostic.SecretIsNotReferenced, "shared/leaked"},
+			{diagnostic.SecretIsNotReferenced, "shared/stale"},
 			{diagnostic.SecretIsNotReferenced, "shared/unsupported"},
+			{diagnostic.SecretKeypairMismatch, "shared/stale"},
 		}
 		if got := collect(report); !slices.Equal(got, want) {
 			t.Errorf("findings = %v, want %v", got, want)
@@ -257,6 +266,17 @@ func TestValidateReportsStoreProblemsOnce(t *testing.T) {
 			diagnostic.AlgorithmMismatch,
 			secrets.Audit{Secrets: []secrets.StoredSecret{
 				stored("shared", "pw", true, false, true),
+			}},
+		},
+		{
+			"key id mismatch",
+			diagnostic.SecretKeypairMismatch,
+			secrets.Audit{Secrets: []secrets.StoredSecret{
+				{
+					Reference:       secrets.Reference{Group: "shared", Key: "pw"},
+					Encrypted:       true,
+					KeypairMismatch: true,
+				},
 			}},
 		},
 		{

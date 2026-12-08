@@ -70,7 +70,11 @@ func (s *Service) seal(
 			"encrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
 		)
 	}
-	sealed, err := envelope{algorithm: cipher.Algorithm(), payload: native}.encode()
+	sealed, err := envelope{
+		algorithm: cipher.Algorithm(),
+		keypairID: keypairID(nativeKey),
+		payload:   native,
+	}.encode()
 	if err != nil {
 		return "", fmt.Errorf(
 			"encoding secret %q in group %q: %w", ref.Key, ref.Group, err,

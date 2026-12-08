@@ -126,7 +126,7 @@ func TestResolverEvaluate(t *testing.T) {
 		Name: "legacy",
 		Values: map[string]string{
 			"PLAIN": "value",
-			"OTHER": "encrypted-naclbox:AA",
+			"OTHER": "encrypted-naclbox:00000000:AA",
 		},
 	})
 	f.generate(t, "api")
@@ -262,14 +262,14 @@ func TestResolverDispatchesByEnvelopeAndGroupCipher(t *testing.T) {
 		PublicKey: naclPub,
 		Values: map[string]string{
 			"MALFORMED":   "encrypted-nacl-box:",
-			"UNSUPPORTED": "encrypted-rot13:AAEC",
-			"MISMATCH":    "encrypted-age-pq1:AAEC",
+			"UNSUPPORTED": "encrypted-rot13:00000000:AAEC",
+			"MISMATCH":    "encrypted-age-pq1:00000000:AAEC",
 		},
 	})
 	f.store.put(secrets.Group{
 		Name:      "badpub",
 		PublicKey: "rot13-public-key:abc",
-		Values:    map[string]string{"TOKEN": "encrypted-age-pq1:AAEC"},
+		Values:    map[string]string{"TOKEN": "encrypted-age-pq1:00000000:AAEC"},
 	})
 
 	cases := []struct {

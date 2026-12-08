@@ -2,6 +2,7 @@ package secrets_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ func TestAudit(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, secrets.Group{
 		Name:   "orphan",
-		Values: map[string]string{"PLAIN": "value", "OTHER": "encrypted-naclbox:AA"},
+		Values: map[string]string{"PLAIN": "value", "OTHER": "encrypted-naclbox:00000000:AA"},
 	})
 	f.generate(t, "api")
 	f.set(t, "api", "TOKEN", "v")
@@ -129,38 +130,40 @@ func TestAuditClassifiesAlgorithms(t *testing.T) {
 	f := newMultiCipherFixture(t, age.Algorithm)
 	agePub := f.seedGroup(t, "api", age.Cipher{})
 	naclPub := f.seedGroup(t, "legacy", naclbox.Cipher{})
+	ageID, naclID := strings.Split(agePub, ":")[1], strings.Split(naclPub, ":")[1]
 	f.store.put(secrets.Group{
 		Name:      "api",
 		PublicKey: agePub,
 		Values: map[string]string{
-			"AGE":     "encrypted-age-pq1:AAEC",
-			"NACL":    "encrypted-nacl-box:AAEC",
-			"UNKNOWN": "encrypted-rot13:AAEC",
+			"AGE":     "encrypted-age-pq1:" + ageID + ":AAEC",
+			"STALE":   "encrypted-age-pq1:00000000:AAEC",
+			"NACL":    "encrypted-nacl-box:00000000:AAEC",
+			"UNKNOWN": "encrypted-rot13:00000000:AAEC",
 		},
 	})
 	f.store.put(secrets.Group{
 		Name:      "legacy",
 		PublicKey: naclPub,
 		Values: map[string]string{
-			"AGE":     "encrypted-age-pq1:AAEC",
-			"NACL":    "encrypted-nacl-box:AAEC",
-			"UNKNOWN": "encrypted-rot13:AAEC",
+			"AGE":     "encrypted-age-pq1:00000000:AAEC",
+			"NACL":    "encrypted-nacl-box:" + naclID + ":AAEC",
+			"UNKNOWN": "encrypted-rot13:00000000:AAEC",
 		},
 	})
 	f.store.put(secrets.Group{
 		Name:      "badpub",
 		PublicKey: "rot13-public-key:abc",
 		Values: map[string]string{
-			"AGE":     "encrypted-age-pq1:AAEC",
-			"NACL":    "encrypted-nacl-box:AAEC",
-			"UNKNOWN": "encrypted-rot13:AAEC",
+			"AGE":     "encrypted-age-pq1:00000000:AAEC",
+			"NACL":    "encrypted-nacl-box:00000000:AAEC",
+			"UNKNOWN": "encrypted-rot13:00000000:AAEC",
 		},
 	})
 	f.store.put(secrets.Group{
 		Name: "orphan",
 		Values: map[string]string{
-			"NACL":    "encrypted-nacl-box:AAEC",
-			"UNKNOWN": "encrypted-rot13:AAEC",
+			"NACL":    "encrypted-nacl-box:00000000:AAEC",
+			"UNKNOWN": "encrypted-rot13:00000000:AAEC",
 		},
 	})
 
@@ -184,6 +187,11 @@ func TestAuditClassifiesAlgorithms(t *testing.T) {
 			Reference:            secrets.Reference{Group: "api", Key: "NACL"},
 			Encrypted:            true,
 			AlgorithmUnsupported: true,
+		},
+		{
+			Reference:       secrets.Reference{Group: "api", Key: "STALE"},
+			Encrypted:       true,
+			KeypairMismatch: true,
 		},
 		{
 			Reference:            secrets.Reference{Group: "api", Key: "UNKNOWN"},

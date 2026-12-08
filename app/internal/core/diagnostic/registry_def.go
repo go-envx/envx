@@ -21,6 +21,11 @@ var definitions = []Definition{
 		Summary: "a public key or stored value using a non-configured algorithm",
 	},
 	{
+		Code:    SecretKeypairMismatch,
+		Level:   severity.Error,
+		Summary: "a stored value encrypted for a different keypair than its group's",
+	},
+	{
 		Code:    SecretIsNotReferenced,
 		Level:   severity.Error,
 		Summary: "a stored value no environment references",

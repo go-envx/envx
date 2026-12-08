@@ -9,8 +9,8 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 )
 
-// keyIDLen is the number of hex characters in a key identifier.
-const keyIDLen = 8
+// keypairIDLength is the number of hex characters in a keypair identifier.
+const keypairIDLength = 8
 
 // Key kinds marking each half of an envx key.
 const (
@@ -18,17 +18,17 @@ const (
 	privateKind = "private"
 )
 
-// keyID returns the identifier shared by both halves of a keypair: the first 8
-// hex characters of the SHA-256 of the native public key.
-func keyID(nativePublicKey string) string {
+// keypairID returns the identifier shared by both halves of a keypair: the
+// first 8 hex characters of the SHA-256 of the native public key.
+func keypairID(nativePublicKey string) string {
 	sum := sha256.Sum256([]byte(nativePublicKey))
-	return hex.EncodeToString(sum[:keyIDLen/2])
+	return hex.EncodeToString(sum[:keypairIDLength/2])
 }
 
 // encodeKeypair renders native keys as
 // "{algorithm}-{public|private}-key:{id}:{native}".
 func encodeKeypair(algorithm string, native crypt.Keypair) crypt.Keypair {
-	id := keyID(native.PublicKey)
+	id := keypairID(native.PublicKey)
 	return crypt.Keypair{
 		PublicKey:  algorithm + "-" + publicKind + "-key:" + id + ":" + native.PublicKey,
 		PrivateKey: algorithm + "-" + privateKind + "-key:" + id + ":" + native.PrivateKey,
@@ -41,7 +41,7 @@ func decodePublicKey(key string) (algorithm, id, native string, err error) {
 	if err != nil {
 		return "", "", "", err
 	}
-	if err := checkKeyID(id, native); err != nil {
+	if err := checkKeypairID(id, native); err != nil {
 		return "", "", "", err
 	}
 	return algorithm, id, native, nil
@@ -65,17 +65,17 @@ func decodeKey(key, kind string) (algorithm, id, native string, err error) {
 		return "", "", "", invalid
 	}
 	id, native, found = strings.Cut(rest, ":")
-	if !found || len(id) != keyIDLen || native == "" {
+	if !found || len(id) != keypairIDLength || native == "" {
 		return "", "", "", invalid
 	}
 	return algorithm, id, native, nil
 }
 
-// checkKeyID returns ErrInvalidKey unless id identifies nativePublicKey.
-func checkKeyID(id, nativePublicKey string) error {
-	if want := keyID(nativePublicKey); id != want {
+// checkKeypairID returns ErrInvalidKey unless id identifies nativePublicKey.
+func checkKeypairID(id, nativePublicKey string) error {
+	if want := keypairID(nativePublicKey); id != want {
 		return fmt.Errorf(
-			"%w: key identifier %q does not match its key material (want %q)",
+			"%w: keypair identifier %q does not match its key material (want %q)",
 			crypt.ErrInvalidKey, id, want,
 		)
 	}
@@ -119,7 +119,7 @@ func nativePrivateKey(cipher Cipher, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := checkKeyID(id, public); err != nil {
+	if err := checkKeypairID(id, public); err != nil {
 		return "", err
 	}
 	return native, nil
