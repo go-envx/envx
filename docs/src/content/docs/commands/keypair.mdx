@@ -1,32 +1,34 @@
 ---
 title: keypair
-description: Generate, inspect, and rotate a secret group's keypair.
+description: Generate, inspect, and rotate a secret group's keypair, or create standalone native keys.
 sidebar:
   order: 12
 ---
 
 ```sh
-envx keypair <command> <group>
+envx keypair <command> [flags]
 ```
 
-`keypair` manages the asymmetric keypair of one secret group. Public keys are stored in `secrets.yaml`, and private keys in the git-ignored [local env file](../../concepts/local-env/) (`envx.local.env` by default). Private-key material is never printed. See [Secrets store](../../concepts/secrets-store/) for how groups and keys are used.
+`keypair` manages asymmetric keypairs. `generate` and `inspect` manage one secret group's keypair, and `rotate` rotates one or more groups: public keys are stored in `secrets.yaml`, private keys are stored in the git-ignored [local env file](../../concepts/local-env/) (`envx.local.env` by default), and private-key material is never printed. `new` creates a standalone native keypair for use outside `envx` and prints both keys to stdout. See [Secrets store](../../concepts/secrets-store/) for how groups and keys are used.
 
 | Command | Purpose |
 | --- | --- |
 | [`generate`](#generate) | Generate a keypair for a new group. |
 | [`inspect`](#inspect) | Report a group's public key and private-key status. |
-| [`rotate`](#rotate) | Replace a group's keypair and re-encrypt its values. |
+| [`rotate`](#rotate) | Replace one or more groups' keypairs and re-encrypt their values. |
+| [`new`](#new) | Create a standalone native keypair for use outside envx. |
 
 ## `generate`
 
 ```sh
-envx keypair generate <group>
+envx keypair generate <group> [--cipher <algorithm>]
 ```
 
-Generates a keypair for the group, writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp and public-key comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
+Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`, writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp and public-key comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
 
 ```sh
 envx keypair generate production
+envx keypair generate production --cipher nacl-box
 envx keypair generate shared
 ```
 
@@ -41,28 +43,108 @@ Inspects the group without writing files or prompting. The private-key status is
 ```sh
 envx keypair inspect production
 # Keypair for group "production":
-#   public key: age-public-key:age1pq1...
+#   public key: age-pq1-public-key:age1pq1...
 #   private key: valid
 ```
 
 ## `rotate`
 
 ```sh
-envx keypair rotate <group>
+envx keypair rotate <group>... [--cipher <algorithm>]
+envx keypair rotate --all [--cipher <algorithm>]
 ```
 
-Replaces the group's keypair and re-encrypts every value in the group under the new public key. The current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. The new public key is written to `secrets.yaml` and the new `ENVX_PRIVATE_KEY_<GROUP>` entry is appended to the local env file (where the last definition wins).
+Replaces each group's keypair and re-encrypts every value in that group under a new public key using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`. When a group's algorithm changes, its summary prints a `cipher: <old> -> <new>` line. Each group's current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. Each new public key is written to `secrets.yaml` and each new `ENVX_PRIVATE_KEY_<GROUP>` entry is appended to the local env file (where the last definition wins).
 
-When the current key comes from a higher-priority process environment variable, rotating into the local env file is refused. The error names the variable.
+Pass `--all` instead of group names to rotate every group with a public key in `secrets.yaml` in alphabetical order (groups without a public key are skipped); `--all` cannot be combined with group names. Groups whose private key is not available locally fail like any other group while the remaining groups still rotate, with the failed groups listed at the end.
+
+Groups are rotated one at a time in the order given, ignoring duplicate names. If one group fails, it is restored to its previous key when possible and rotation continues for the remaining groups; at the end, `rotate` prints a summary of which groups failed and exits non-zero. Because succeeded groups are already committed, rerunning `envx keypair rotate` with just the failed groups is safe unless the error asks you to fix the local env file by hand first.
+
+Rotate is typically used for routine key replacement. It can also be used to change the cipher algorithm used for a group. Changing `secrets.cipher` affects only new and rotated keypairs, so existing groups keep their algorithm until rotated. Rotating a group whose algorithm differs from `secrets.cipher` migrates it and clears its opt-in [`algorithmMismatch`](../../configuration/schema/#validate) findings. Without `--cipher`, `--all` migrates every group to `secrets.cipher`, including groups deliberately kept on another algorithm; in a workspace with mixed ciphers, pass `--cipher` or rotate those groups by name. To keep a group on a different algorithm, pass `--cipher` every time you rotate it.
+
+When a group's current key comes from a higher-priority process environment variable, rotating into the local env file is refused. The error names the variable.
 
 ```sh
 envx keypair rotate production
+envx keypair rotate production staging
+envx keypair rotate production staging --cipher nacl-box
+envx keypair rotate --all
+envx keypair rotate --all --cipher nacl-box
 ```
 
 :::tip[Rotate in a clean working tree]
 Run `envx keypair rotate` from a clean Git working tree and commit the updated `secrets.yaml` as its own commit. Because rotation re-encrypts every value in the group, isolating it keeps diffs reviewable, makes rollback straightforward, and gives teammates and CI a clear cutover point for the new private key.
 :::
 
+## `new`
+
+```sh
+envx keypair new --cipher <algorithm> [--output text|json|env]
+```
+
+Creates a standalone asymmetric keypair in the cipher's native format (without envx prefixes) and prints both keys to stdout. Nothing is written to disk, `envx.yaml` is never read, and the command works outside a workspace.
+
+| Cipher | Native format | Compatible tools |
+| --- | --- | --- |
+| `age-pq1` | `age1pq1...` public key and `AGE-SECRET-KEY-PQ-1...` identity | `age` / `filippo.io/age` v1.3+ |
+| `nacl-box` | 32-byte Curve25519 public and private keys in standard padded base64 | NaCl and libsodium tooling |
+
+:::danger[Prints private-key material]
+`keypair new` writes the unencrypted private key directly to stdout. Do not run it in CI or any environment where terminal output is logged.
+:::
+
+Use `--output json` or `--output env` for scripting. Each run creates a different keypair, so capture the output once and read both keys from it. `--output env` prints single-quoted `PUBLIC_KEY` and `PRIVATE_KEY` assignments that a POSIX shell can `eval` and dotenv parsers can read, with no `jq` required.
+
+```sh
+# Print an age-pq1 keypair
+envx keypair new --cipher age-pq1
+  # cipher:
+  # age-pq1
+  #
+  # public key:
+  # age1pq1...
+  #
+  # private key:
+  # AGE-SECRET-KEY-PQ-1...
+
+# Print a nacl-box keypair
+envx keypair new --cipher nacl-box
+  # cipher:
+  # nacl-box
+  #
+  # public key:
+  # <base64>
+  #
+  # private key:
+  # <base64>
+
+# Save the keypair to a file
+envx keypair new --cipher age-pq1 > output.txt
+
+# Print the keypair as JSON
+envx keypair new --cipher age-pq1 --output json
+  # {
+  #   "cipher": "age-pq1",
+  #   "public_key": "age1pq1...",
+  #   "private_key": "AGE-SECRET-KEY-PQ-1..."
+  # }
+
+# Capture one keypair and read both keys with jq
+pair=$(envx keypair new --cipher age-pq1 --output json)
+public_key=$(jq -r .public_key <<<"$pair")
+private_key=$(jq -r .private_key <<<"$pair")
+
+# Load the keypair into shell variables without jq
+eval "$(envx keypair new --cipher nacl-box --output env)"
+echo "$PUBLIC_KEY"
+```
+
 ## Flags
 
-`keypair` and its subcommands have no command-specific flags. Only the [global flags](../overview/#global-flags) apply.
+| Flag | Applies to | Description |
+| --- | --- | --- |
+| `--all` | `rotate` | Rotate every group with a public key in `secrets.yaml`. Cannot be combined with group arguments. |
+| `--cipher` | `generate`, `rotate`, `new` | Cipher algorithm (`age-pq1` or `nacl-box`). Defaults to `secrets.cipher` on `generate` and `rotate`; required on `new`. |
+| `-o`, `--output` | `new` | Output format: `text` (default), `json`, or `env`. |
+
+Plus the [global flags](../overview/#global-flags).

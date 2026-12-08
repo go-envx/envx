@@ -603,37 +603,36 @@ Examples on this page are collapsed by default to keep it scannable.
 
 ## Secrets
 
-  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
+  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. An undeclared provider is disabled, and a value using its scheme passes through unchanged. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
 
   ```yaml
   # envx.yaml
   secrets:
     path: secrets.yaml
-    cipher: age
-    providers:
-      op:
-        timeout: 30s
+    cipher: age-pq1
+    op:
+      timeout: 30s
   ```
 
 ### `path`
 
   <SchemaMeta type="string" />
 
-  The secrets store file, relative to the manifest. **Default Value:** `secrets.yaml`
+  The secrets store file, relative to the manifest.
+
+  - **Default Value:** `secrets.yaml`
 
 ### `cipher`
 
-  <SchemaMeta type={'"age" | "nacl-box"'} />
+  <SchemaMeta type={'"age-pq1" | "nacl-box"'} />
 
-  The encryption algorithm for the store: `age` (hybrid post-quantum ML-KEM-768 + X25519) or `nacl-box` (NaCl sealed box over Curve25519). It applies to key generation and to every value in the store. A stored value sealed under a different algorithm is not decrypted; [`validate`](../../commands/validate/) reports it as `secret_algorithm_mismatch`. **Default Value:** `age`
+  The encryption algorithm for new and rotated keypairs and optional policy checks: `age-pq1` (age hybrid post-quantum ML-KEM-768 + X25519) or `nacl-box` (NaCl sealed box over Curve25519). Existing groups continue encrypting and decrypting with the algorithm of their own stored public key, even if `secrets.cipher` changes later; rotating a group migrates it to `secrets.cipher` unless `--cipher` is passed. To enforce a single cipher across the store, enable the [`algorithmMismatch`](#validate) check in [`validate`](../../commands/validate/) (off by default).
 
-### `providers`
+  - **Default Value:** `age-pq1`
 
-  <SchemaMeta type="Providers" />
+### `op`
 
-  Declares which external providers are enabled. A provider that is not declared is disabled, and a value using its scheme passes through unchanged. Each provider takes the keys documented below.
-
-#### `op`
+  <SchemaMeta type="object" />
 
   The 1Password CLI provider.
 
@@ -647,15 +646,16 @@ Examples on this page are collapsed by default to keep it scannable.
       ```yaml
       # envx.yaml
       secrets:
-        providers:
-          op:
-            timeout: 20s
+        op:
+          timeout: 20s
       ```
     </Fragment>
   </ExampleBox>
   </ExampleAccordion>
 
-#### `bws`
+### `bws`
+
+  <SchemaMeta type="object" />
 
   The Bitwarden Secrets Manager CLI provider.
 
@@ -674,18 +674,19 @@ Examples on this page are collapsed by default to keep it scannable.
         - production
 
       secrets:
-        providers:
-          bws:
-            timeout: 20s
-            project:
-              development: web-app-dev
-              production: web-app-prod
+        bws:
+          timeout: 20s
+          project:
+            development: web-app-dev
+            production: web-app-prod
       ```
     </Fragment>
   </ExampleBox>
   </ExampleAccordion>
 
-#### `passwordstate`
+### `passwordstate`
+
+  <SchemaMeta type="object" />
 
   The Passwordstate provider.
 
@@ -706,14 +707,13 @@ Examples on this page are collapsed by default to keep it scannable.
         - production
 
       secrets:
-        providers:
-          passwordstate:
-            url: https://passwords.example.com
-            listId:
-              development: 1988
-              production: 1989
-            field: Password
-            timeout: 20s
+        passwordstate:
+          url: https://passwords.example.com
+          listId:
+            development: 1988
+            production: 1989
+          field: Password
+          timeout: 20s
       ```
     </Fragment>
   </ExampleBox>
@@ -773,19 +773,19 @@ Examples on this page are collapsed by default to keep it scannable.
       ```yaml
       # secrets.yaml
       public-keys:
-        development: age1pq1...
-        production: age1pq1...
+        development: <development-public-key>
+        production: <production-public-key>
       secrets:
         development:
-          db_password: encrypted-age:AwQF...
-          old_token: encrypted-age:BxRG... # unused, suppressed by off
+          db_password: <encrypted-value>
+          old_token: <encrypted-value> # unused, suppressed by off
         production:
-          db_password: encrypted-age:CySH...
+          db_password: <encrypted-value>
       ```
 
       ```dotenv title="envx.local.env"
-      # created at 2026-12-03 21:03:31 with public key age-public-key:age1pq1...
-      ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-PQ-1..."
+      # created at 2026-12-03 21:03:31 with public key <development-public-key>
+      ENVX_PRIVATE_KEY_DEVELOPMENT="<development-private-key>"
       ```
     </Fragment>
     <Fragment slot="commands">

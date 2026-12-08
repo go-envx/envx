@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -268,4 +269,127 @@ func TestDiff(t *testing.T) {
 		}
 	}
 	t.Fatalf("expected HOST among changed keys, got %v", result.Changed)
+}
+
+// TestKeypairRotateMultipleGroups verifies multi-group rotation continues past a
+// missing key, reports the failure summary above the cause, keeps rotated
+// groups decryptable, and succeeds when rerun on the failed group after fix.
+func TestKeypairRotateMultipleGroups(t *testing.T) {
+	t.Parallel()
+
+	work := t.TempDir()
+	cfg := filepath.Join(work, "envx.yaml")
+	writeFile(t, cfg,
+		"environments: [production]\n"+
+			"secrets:\n"+
+			"  cipher: age-pq1\n"+
+			"projects:\n"+
+			"  app:\n"+
+			"    includes: [env/app]\n",
+	)
+	writeFile(t, filepath.Join(work, "env", "app.yaml"),
+		"ALPHA: secret://alpha/val\n"+
+			"BETA: secret://beta/val\n",
+	)
+	for _, g := range []string{"alpha", "beta"} {
+		mustEnvx(t, nil, "keypair", "generate", g, "--config", cfg)
+		mustEnvx(t, nil, "secrets", "set", g, "val", "v-"+g, "--config", cfg)
+	}
+
+	res := envx(
+		t, nil, "keypair", "rotate", "alpha", "missing", "beta", "--config", cfg,
+	)
+	if res.code != 1 {
+		t.Fatalf("exit %d, want 1\nstdout:\n%s\nstderr:\n%s",
+			res.code, res.stdout, res.stderr)
+	}
+	for _, g := range []string{"alpha", "beta"} {
+		want := `Rotated keypair for group "` + g + `"`
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("stdout missing %q:\n%s", want, res.stdout)
+		}
+	}
+	summary := "ERROR: rotated 2 of 3 groups; failed: missing"
+	summaryIdx := strings.Index(res.stderr, summary)
+	causeIdx := strings.Index(res.stderr, "missing:")
+	if summaryIdx == -1 || causeIdx == -1 || summaryIdx >= causeIdx {
+		t.Errorf("stderr missing summary before cause:\n%s", res.stderr)
+	}
+
+	for _, tc := range []struct {
+		key  string
+		want string
+	}{
+		{key: "ALPHA", want: "v-alpha"},
+		{key: "BETA", want: "v-beta"},
+	} {
+		got := mustEnvx(
+			t, nil, "get", "--config", cfg, "--env", "production",
+			"app", tc.key, "--reveal",
+		)
+		if strings.TrimSpace(got.stdout) != tc.want {
+			t.Errorf("get %s = %q, want %q", tc.key, got.stdout, tc.want)
+		}
+	}
+
+	// Fix the missing group and verify rerunning rotate with just it succeeds.
+	mustEnvx(t, nil, "keypair", "generate", "missing", "--config", cfg)
+	mustEnvx(t, nil, "keypair", "rotate", "missing", "--config", cfg)
+}
+
+// TestKeypairRotateAll verifies --all rotates every keyed group in
+// alphabetical order, migrates mixed ciphers to secrets.cipher, keeps values
+// decryptable, and rejects combining --all with positional group arguments.
+func TestKeypairRotateAll(t *testing.T) {
+	t.Parallel()
+
+	work := t.TempDir()
+	cfg := filepath.Join(work, "envx.yaml")
+	writeFile(t, cfg,
+		"environments: [production]\n"+
+			"secrets:\n"+
+			"  cipher: age-pq1\n"+
+			"projects:\n"+
+			"  app:\n"+
+			"    includes: [env/app]\n",
+	)
+	writeFile(t, filepath.Join(work, "env", "app.yaml"),
+		"ALPHA: secret://alpha/val\n"+
+			"ZETA: secret://zeta/val\n",
+	)
+	mustEnvx(t, nil, "keypair", "generate", "zeta", "--cipher", "nacl-box", "--config", cfg)
+	mustEnvx(t, nil, "secrets", "set", "zeta", "val", "v-zeta", "--config", cfg)
+	mustEnvx(t, nil, "keypair", "generate", "alpha", "--config", cfg)
+	mustEnvx(t, nil, "secrets", "set", "alpha", "val", "v-alpha", "--config", cfg)
+
+	bad := envx(t, nil, "keypair", "rotate", "--all", "alpha", "--config", cfg)
+	if bad.code == 0 || !strings.Contains(bad.stderr, "cannot combine --all with group arguments") {
+		t.Fatalf("rotate --all alpha: exit %d, stderr %q", bad.code, bad.stderr)
+	}
+
+	res := mustEnvx(t, nil, "keypair", "rotate", "--all", "--config", cfg)
+	alphaIdx := strings.Index(res.stdout, `Rotated keypair for group "alpha"`)
+	zetaIdx := strings.Index(res.stdout, `Rotated keypair for group "zeta"`)
+	if alphaIdx == -1 || zetaIdx == -1 || alphaIdx >= zetaIdx {
+		t.Fatalf("unexpected group order in stdout:\n%s", res.stdout)
+	}
+	if !strings.Contains(res.stdout, "  cipher: nacl-box -> age-pq1\n") {
+		t.Errorf("stdout missing cipher migration line:\n%s", res.stdout)
+	}
+
+	for _, tc := range []struct {
+		key  string
+		want string
+	}{
+		{key: "ALPHA", want: "v-alpha"},
+		{key: "ZETA", want: "v-zeta"},
+	} {
+		got := mustEnvx(
+			t, nil, "get", "--config", cfg, "--env", "production",
+			"app", tc.key, "--reveal",
+		)
+		if strings.TrimSpace(got.stdout) != tc.want {
+			t.Errorf("get %s = %q, want %q", tc.key, got.stdout, tc.want)
+		}
+	}
 }

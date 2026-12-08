@@ -17,8 +17,8 @@ type Resolver struct {
 	reader Reader
 	// keys resolves private keys on first use per group.
 	keys KeySource
-	// cipher decrypts revealed values.
-	cipher Decrypter
+	// ciphers provides the target cipher and supported cryptographic engines.
+	ciphers *Ciphers
 	// reveal decrypts references instead of masking them.
 	reveal bool
 	// groups caches snapshots read during this operation.
@@ -37,7 +37,7 @@ type keyLookup struct {
 
 // NewResolver constructs an operation-scoped resolver.
 func NewResolver(
-	reader Reader, keys KeySource, cipher Decrypter, reveal bool,
+	reader Reader, keys KeySource, ciphers *Ciphers, reveal bool,
 ) (*Resolver, error) {
 	if reader == nil {
 		return nil, errors.New("secrets reader is required")
@@ -45,13 +45,13 @@ func NewResolver(
 	if keys == nil {
 		return nil, errors.New("private keys are required")
 	}
-	if cipher == nil {
-		return nil, errors.New("cipher is required")
+	if ciphers == nil || ciphers.Target() == nil {
+		return nil, errors.New("ciphers are required")
 	}
 	return &Resolver{
 		reader:      reader,
 		keys:        keys,
-		cipher:      cipher,
+		ciphers:     ciphers,
 		reveal:      reveal,
 		groups:      make(map[string]Snapshot),
 		privateKeys: make(map[string]keyLookup),
@@ -84,7 +84,7 @@ func (r *Resolver) Resolve(raw, environment string) (string, error) {
 	if !ok {
 		return "", notFound(ref)
 	}
-	payload, err := openEnvelope(ref, stored, r.cipher.Algorithm())
+	opened, err := r.ciphers.openEnvelope(ref, stored, snap.Group.PublicKey)
 	if err != nil {
 		return "", err
 	}
@@ -92,13 +92,7 @@ func (r *Resolver) Resolve(raw, environment string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolving private key for group %q: %w", ref.Group, err)
 	}
-	plaintext, err := r.cipher.Decrypt(payload, key)
-	if err != nil {
-		return "", fmt.Errorf(
-			"decrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
-		)
-	}
-	return plaintext, nil
+	return opened.decrypt(key)
 }
 
 // Evaluate classifies a value and diagnoses secret references without
@@ -121,12 +115,12 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	}
 
 	eval := value.Evaluation{Kind: value.Secret, Value: ref.String()}
-	payload, publicKey, found := r.inspect(ref)
+	secret, found := r.inspect(ref)
 	if !found.IsZero() {
 		eval.Diagnostic = found
 		return eval
 	}
-	key, err := r.privateKey(ref.Group, publicKey)
+	key, err := r.privateKey(ref.Group, secret.publicKey)
 	if err != nil {
 		eval.Diagnostic = r.keyFinding(err)
 		return eval
@@ -134,7 +128,7 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	if !r.reveal {
 		return eval
 	}
-	plaintext, err := r.cipher.Decrypt(payload, key)
+	plaintext, err := secret.opened.decrypt(key)
 	if err != nil {
 		eval.Diagnostic = r.finding(
 			diagnostic.PrivateKeyIsInvalid,
@@ -147,35 +141,43 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	return eval
 }
 
-// inspect locates a reference's envelope, reporting a finding for a record
-// that cannot be decrypted with the configured cipher.
+// inspectedSecret holds the decoded envelope details needed to resolve and
+// decrypt one secret reference.
+type inspectedSecret struct {
+	opened    openedEnvelope
+	publicKey string
+}
+
+// inspect locates a reference's envelope and resolves its decrypter, reporting
+// a finding for any record that cannot be decrypted with a supported cipher.
 func (r *Resolver) inspect(
 	ref Reference,
-) (payload []byte, publicKey string, found diagnostic.Finding) {
+) (inspectedSecret, diagnostic.Finding) {
 	snap, err := r.group(ref.Group)
 	if err != nil {
-		return nil, "", r.finding(
+		return inspectedSecret{}, r.finding(
 			diagnostic.SecretReferenceIsUnresolved, "the secrets store could not be read",
 		)
 	}
 	stored, ok := snap.Group.Values[ref.Key]
 	if !ok {
-		return nil, "", r.finding(
+		return inspectedSecret{}, r.finding(
 			diagnostic.SecretReferenceNotFound, "no stored value for this reference",
 		)
 	}
-	env, err := decodeEnvelope(stored)
+	opened, err := r.ciphers.openEnvelope(ref, stored, snap.Group.PublicKey)
 	if err != nil {
-		return nil, "", r.finding(
-			diagnostic.SecretIsNotEncrypted, "the stored value is not encrypted",
+		if envErr, ok := errors.AsType[*envelopeError](err); ok {
+			return inspectedSecret{}, r.finding(envErr.code, envErr.message)
+		}
+		return inspectedSecret{}, r.finding(
+			diagnostic.SecretReferenceIsUnresolved, err.Error(),
 		)
 	}
-	if configured := r.cipher.Algorithm(); !env.sealedBy(configured) {
-		return nil, "", r.finding(diagnostic.SecretAlgorithmMismatch, fmt.Sprintf(
-			"stored with %q, but the configured cipher is %q", env.algorithm, configured,
-		))
-	}
-	return env.payload, snap.Group.PublicKey, diagnostic.Finding{}
+	return inspectedSecret{
+		opened:    opened,
+		publicKey: snap.Group.PublicKey,
+	}, diagnostic.Finding{}
 }
 
 // group reads and caches one group snapshot.

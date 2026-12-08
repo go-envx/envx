@@ -34,9 +34,30 @@ var (
 		Short: "v",
 		Usage: "print detailed output",
 	}
+
+	// cipherFlag selects the cryptographic algorithm.
+	// Keep the usage list in sync with the ciphers registered in app.newCiphers.
+	cipherFlag = cliflags.Spec[string]{
+		Name:  "cipher",
+		Usage: "cipher algorithm: age-pq1|nacl-box",
+	}
+
+	// allFlag selects every group with a public key in the secrets store.
+	allFlag = cliflags.Spec[bool]{
+		Name:  "all",
+		Usage: "rotate every group with a public key in the store",
+	}
+
+	// newOutputFlag selects the rendering format for "keypair new".
+	newOutputFlag = cliflags.Spec[string]{
+		Name:  "output",
+		Short: "o",
+		Usage: "output format: text|json|env",
+	}
 )
 
 // Factory defines the capabilities required for the secrets/keypair commands.
 type Factory interface {
 	NewSecretsService(configPath string) (*secrets.Service, error)
+	NewCiphers(algorithm string) (*secrets.Ciphers, error)
 }

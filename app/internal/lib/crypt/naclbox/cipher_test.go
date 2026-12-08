@@ -2,8 +2,14 @@ package naclbox_test
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"io"
+	"strings"
 	"testing"
+
+	boxpkg "golang.org/x/crypto/nacl/box"
 
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
@@ -15,6 +21,38 @@ func TestNaClBoxAlgorithm(t *testing.T) {
 	var c naclbox.Cipher
 	if got := c.Algorithm(); got != naclbox.Algorithm {
 		t.Fatalf("Algorithm() = %q, want %q", got, naclbox.Algorithm)
+	}
+}
+
+func TestNaClBoxOwnsPublicKey(t *testing.T) {
+	t.Parallel()
+
+	var c naclbox.Cipher
+	pair, err := c.Keypair()
+	if err != nil {
+		t.Fatalf("Keypair() error = %v", err)
+	}
+
+	tests := []struct {
+		name      string
+		publicKey string
+		want      bool
+	}{
+		{name: "generated", publicKey: pair.PublicKey, want: true},
+		{name: "prefixed", publicKey: "nacl-box-public-key:example", want: true},
+		{name: "empty", publicKey: "", want: false},
+		{name: "age-pq1", publicKey: "age-pq1-public-key:age1pq1example", want: false},
+		{name: "private key", publicKey: pair.PrivateKey, want: false},
+		{name: "invalid", publicKey: "invalid", want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.OwnsPublicKey(tc.publicKey); got != tc.want {
+				t.Errorf("OwnsPublicKey(%q) = %v, want %v", tc.publicKey, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -49,6 +87,72 @@ func TestNaClBoxEncryptDecryptRoundTrip(t *testing.T) {
 
 	if decrypted != plaintext {
 		t.Fatalf("Decrypt() = %q, want %q", decrypted, plaintext)
+	}
+}
+
+func TestNaClBoxNativeKeypairRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	var c naclbox.Cipher
+
+	pair, err := c.NativeKeypair()
+	if err != nil {
+		t.Fatalf("NativeKeypair() error = %v", err)
+	}
+	if strings.HasPrefix(pair.PublicKey, "nacl-box-public-key:") {
+		t.Fatalf("PublicKey = %q, want native key without prefix", pair.PublicKey)
+	}
+	if strings.HasPrefix(pair.PrivateKey, "nacl-box-private-key:") {
+		t.Fatalf("PrivateKey = %q, want native key without prefix", pair.PrivateKey)
+	}
+	if !strings.HasSuffix(pair.PublicKey, "=") ||
+		!strings.HasSuffix(pair.PrivateKey, "=") {
+		t.Fatalf(
+			"keys (%q, %q) want standard padded base64",
+			pair.PublicKey, pair.PrivateKey,
+		)
+	}
+
+	pubBytes, err := base64.StdEncoding.DecodeString(pair.PublicKey)
+	if err != nil {
+		t.Fatalf("DecodeString(PublicKey) error = %v", err)
+	}
+	if len(pubBytes) != 32 {
+		t.Fatalf("len(pubBytes) = %d, want 32", len(pubBytes))
+	}
+
+	privBytes, err := base64.StdEncoding.DecodeString(pair.PrivateKey)
+	if err != nil {
+		t.Fatalf("DecodeString(PrivateKey) error = %v", err)
+	}
+	if len(privBytes) != 32 {
+		t.Fatalf("len(privBytes) = %d, want 32", len(privBytes))
+	}
+
+	var recipientPub, recipientPriv [32]byte
+	copy(recipientPub[:], pubBytes)
+	copy(recipientPriv[:], privBytes)
+
+	senderPub, senderPriv, err := boxpkg.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("box.GenerateKey() error = %v", err)
+	}
+
+	var nonce [24]byte
+	if _, err := io.ReadFull(rand.Reader, nonce[:]); err != nil {
+		t.Fatalf("io.ReadFull(nonce) error = %v", err)
+	}
+
+	plaintext := "hello native box"
+	sealed := boxpkg.Seal(
+		nil, []byte(plaintext), &nonce, &recipientPub, senderPriv,
+	)
+	opened, ok := boxpkg.Open(nil, sealed, &nonce, senderPub, &recipientPriv)
+	if !ok {
+		t.Fatal("box.Open() returned false")
+	}
+	if string(opened) != plaintext {
+		t.Fatalf("box.Open() = %q, want %q", string(opened), plaintext)
 	}
 }
 

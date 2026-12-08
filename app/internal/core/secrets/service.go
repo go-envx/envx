@@ -13,33 +13,58 @@ type Service struct {
 	store Store
 	// keys resolves and retains private keys.
 	keys Keys
-	// cipher generates keypairs and seals and opens values.
-	cipher Cipher
+	// ciphers provides the target cipher and supported cryptographic engines.
+	ciphers *Ciphers
 }
 
 // New constructs a secrets service. All dependencies are required.
-func New(store Store, keys Keys, cipher Cipher) (*Service, error) {
+func New(store Store, keys Keys, ciphers *Ciphers) (*Service, error) {
 	if store == nil {
 		return nil, errors.New("secrets store is required")
 	}
 	if keys == nil {
 		return nil, errors.New("private keys are required")
 	}
-	if cipher == nil {
-		return nil, errors.New("cipher is required")
+	if ciphers == nil || ciphers.Target() == nil {
+		return nil, errors.New("ciphers are required")
 	}
-	return &Service{store: store, keys: keys, cipher: cipher}, nil
+	return &Service{store: store, keys: keys, ciphers: ciphers}, nil
 }
 
-// seal encrypts plaintext under publicKey and wraps it in an envelope.
-func (s *Service) seal(ref Reference, plaintext, publicKey string) (string, error) {
-	native, err := s.cipher.Encrypt(plaintext, publicKey)
+// cipherForPublicKey returns the registered cipher that owns publicKey.
+func (s *Service) cipherForPublicKey(group, publicKey string) (Cipher, error) {
+	cipher, ok := s.ciphers.ForPublicKey(publicKey)
+	if !ok {
+		return nil, fmt.Errorf("group %q has an unsupported public key", group)
+	}
+	return cipher, nil
+}
+
+// cipherForAlgorithm returns the registered cipher for algorithm, or the
+// target cipher when algorithm is empty.
+func (s *Service) cipherForAlgorithm(algorithm string) (Cipher, error) {
+	if algorithm == "" {
+		return s.ciphers.Target(), nil
+	}
+	cipher, ok := s.ciphers.ForAlgorithm(algorithm)
+	if !ok {
+		return nil, unsupportedAlgorithmError(algorithm, s.ciphers.Algorithms())
+	}
+	return cipher, nil
+}
+
+// seal encrypts plaintext under publicKey using cipher and wraps it in an
+// envelope.
+func (s *Service) seal(
+	cipher Cipher, ref Reference, plaintext, publicKey string,
+) (string, error) {
+	native, err := cipher.Encrypt(plaintext, publicKey)
 	if err != nil {
 		return "", fmt.Errorf(
 			"encrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
 		)
 	}
-	sealed, err := envelope{algorithm: s.cipher.Algorithm(), payload: native}.encode()
+	sealed, err := envelope{algorithm: cipher.Algorithm(), payload: native}.encode()
 	if err != nil {
 		return "", fmt.Errorf(
 			"encoding secret %q in group %q: %w", ref.Key, ref.Group, err,
@@ -49,18 +74,14 @@ func (s *Service) seal(ref Reference, plaintext, publicKey string) (string, erro
 }
 
 // open decodes and decrypts one stored envelope.
-func (s *Service) open(ref Reference, stored, privateKey string) (string, error) {
-	payload, err := openEnvelope(ref, stored, s.cipher.Algorithm())
+func (s *Service) open(
+	ref Reference, stored, publicKey, privateKey string,
+) (string, error) {
+	opened, err := s.ciphers.openEnvelope(ref, stored, publicKey)
 	if err != nil {
 		return "", err
 	}
-	plaintext, err := s.cipher.Decrypt(payload, privateKey)
-	if err != nil {
-		return "", fmt.Errorf(
-			"decrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
-		)
-	}
-	return plaintext, nil
+	return opened.decrypt(privateKey)
 }
 
 // cloneGroup copies a snapshot's group so it can be edited as a replacement,

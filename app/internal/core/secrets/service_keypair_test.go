@@ -3,9 +3,13 @@ package secrets_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
 
 // TestGenerateKeypair verifies generation retains the private key, reports
@@ -14,7 +18,7 @@ func TestGenerateKeypair(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
-	res, err := f.service.GenerateKeypair("API")
+	res, err := f.service.GenerateKeypair("API", "")
 	if err != nil {
 		t.Fatalf("GenerateKeypair: %v", err)
 	}
@@ -29,7 +33,7 @@ func TestGenerateKeypair(t *testing.T) {
 		t.Error("private key was not retained under its public key")
 	}
 
-	_, err = f.service.GenerateKeypair("api")
+	_, err = f.service.GenerateKeypair("api", "")
 	mustErrorIs(t, err, secrets.ErrKeypairExists)
 }
 
@@ -40,7 +44,7 @@ func TestGenerateKeypairRetainFailureCommitsNothing(t *testing.T) {
 	f := newFixture(t)
 	f.keys.retainErr = errors.New("disk full")
 
-	if _, err := f.service.GenerateKeypair("api"); err == nil {
+	if _, err := f.service.GenerateKeypair("api", ""); err == nil {
 		t.Fatal("GenerateKeypair succeeded, want error")
 	}
 	if f.store.commits != 0 {
@@ -87,4 +91,149 @@ func TestInspectKeypair(t *testing.T) {
 
 	_, err = f.service.InspectKeypair("missing")
 	mustErrorIs(t, err, secrets.ErrGroupNotFound)
+}
+
+// TestGenerateKeypairUsesTarget verifies GenerateKeypair uses the configured
+// target cipher.
+func TestGenerateKeypairUsesTarget(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		target     string
+		wantPrefix string
+	}{
+		{age.Algorithm, "age-pq1-public-key:"},
+		{naclbox.Algorithm, "nacl-box-public-key:"},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			t.Parallel()
+			f := newMultiCipherFixture(t, tc.target)
+			res, err := f.service.GenerateKeypair("api", "")
+			if err != nil {
+				t.Fatalf("GenerateKeypair: %v", err)
+			}
+			if !strings.HasPrefix(res.Keypair.PublicKey, tc.wantPrefix) {
+				t.Errorf(
+					"PublicKey = %q, want prefix %q",
+					res.Keypair.PublicKey, tc.wantPrefix,
+				)
+			}
+		})
+	}
+}
+
+// TestInspectKeypairUsesGroupCipher verifies InspectKeypair validates groups
+// using their public key's cipher regardless of target, and treats an
+// unsupported public key as invalid when a private key is present.
+func TestInspectKeypairUsesGroupCipher(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm)
+	naclPub := f.seedGroup(t, "legacy", naclbox.Cipher{})
+	otherPub := f.seedGroup(t, "other", naclbox.Cipher{})
+
+	meta, err := f.service.InspectKeypair("legacy")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyValid {
+		t.Errorf("valid nacl-box key: %+v, %v", meta, err)
+	}
+
+	f.keys.byPublic["legacy"][naclPub] = f.keys.byPublic["other"][otherPub]
+	meta, err = f.service.InspectKeypair("legacy")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyInvalid {
+		t.Errorf("mismatched nacl-box key: %+v, %v", meta, err)
+	}
+
+	delete(f.keys.byPublic, "legacy")
+	meta, err = f.service.InspectKeypair("legacy")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyNotAvailable {
+		t.Errorf("missing nacl-box key: %+v, %v", meta, err)
+	}
+
+	unsupportedPub := "rot13-public-key:abc"
+	f.store.put(secrets.Group{Name: "unsupported", PublicKey: unsupportedPub})
+	meta, err = f.service.InspectKeypair("unsupported")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyNotAvailable {
+		t.Errorf("unsupported missing key: %+v, %v", meta, err)
+	}
+
+	if err := f.keys.Retain("unsupported", crypt.Keypair{
+		PublicKey:  unsupportedPub,
+		PrivateKey: "rot13-private-key:xyz",
+	}); err != nil {
+		t.Fatalf("Retain: %v", err)
+	}
+	meta, err = f.service.InspectKeypair("unsupported")
+	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyInvalid {
+		t.Errorf("unsupported present key: %+v, %v", meta, err)
+	}
+}
+
+// TestGenerateKeypairAlgorithmOverride verifies GenerateKeypair honors an
+// explicit algorithm override and rejects unsupported algorithms without writing
+// to the store or keyring.
+func TestGenerateKeypairAlgorithmOverride(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		target     string
+		algorithm  string
+		wantPrefix string
+	}{
+		{
+			name:       "target age overridden to nacl-box",
+			target:     age.Algorithm,
+			algorithm:  naclbox.Algorithm,
+			wantPrefix: "nacl-box-public-key:",
+		},
+		{
+			name:       "target nacl-box overridden to age-pq1",
+			target:     naclbox.Algorithm,
+			algorithm:  age.Algorithm,
+			wantPrefix: "age-pq1-public-key:",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newMultiCipherFixture(t, tc.target)
+			res, err := f.service.GenerateKeypair("api", tc.algorithm)
+			if err != nil {
+				t.Fatalf("GenerateKeypair(%q): %v", tc.algorithm, err)
+			}
+			if !strings.HasPrefix(res.Keypair.PublicKey, tc.wantPrefix) {
+				t.Errorf(
+					"PublicKey = %q, want prefix %q",
+					res.Keypair.PublicKey, tc.wantPrefix,
+				)
+			}
+			meta, err := f.service.InspectKeypair("api")
+			if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyValid {
+				t.Errorf("InspectKeypair = %+v, %v", meta, err)
+			}
+		})
+	}
+
+	t.Run("unsupported algorithm", func(t *testing.T) {
+		t.Parallel()
+
+		f := newMultiCipherFixture(t, age.Algorithm)
+		_, err := f.service.GenerateKeypair("api", "rot13")
+		if err == nil {
+			t.Fatal("GenerateKeypair(rot13) succeeded, want error")
+		}
+		for _, want := range []string{
+			`unsupported cipher algorithm: "rot13"`,
+			"age-pq1, nacl-box",
+		} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %q, want substring %q", err.Error(), want)
+			}
+		}
+		if f.store.commits != 0 {
+			t.Errorf("store commits = %d, want 0", f.store.commits)
+		}
+		if len(f.keys.byPublic) != 0 {
+			t.Errorf("retained keys = %d, want 0", len(f.keys.byPublic))
+		}
+	})
 }

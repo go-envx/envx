@@ -35,10 +35,10 @@ func TestCommitEditsInPlace(t *testing.T) {
 		secrets:
 		  API:
 		    # database token
-		    TOKEN: encrypted-age:AwQF
+		    TOKEN: encrypted-age-pq1:AwQF
 		    NEW: plain
 		  web:
-		    KEY: encrypted-age:AwQF
+		    KEY: encrypted-age-pq1:AwQF
 	`) + "\n"
 	if got := read(t, path); got != want {
 		t.Errorf("document =\n%s\nwant\n%s", got, want)
@@ -106,7 +106,7 @@ func TestCommitRejectsInvalidValues(t *testing.T) {
 	}
 
 	err = repo.Commit(snap, secrets.Group{
-		Name: "api", Values: map[string]string{"K": "encrypted-age:"},
+		Name: "api", Values: map[string]string{"K": "encrypted-age-pq1:"},
 	})
 	if err == nil {
 		t.Fatal("Commit with malformed envelope succeeded")
@@ -124,7 +124,7 @@ func TestParseRejectsInvalidDocuments(t *testing.T) {
 	tests := map[string]string{
 		"unknown field":   "secret:\n  api: {}\n",
 		"duplicate group": "secrets:\n  api: {A: x}\n  API: {B: y}\n",
-		"bad envelope":    "secrets:\n  api:\n    A: encrypted-age:\n",
+		"bad envelope":    "secrets:\n  api:\n    A: encrypted-age-pq1:\n",
 		"empty public":    "public-keys:\n  api: \"\"\n",
 		"nested value":    "secrets:\n  api:\n    A: {x: y}\n",
 	}

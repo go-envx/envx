@@ -13,6 +13,7 @@ import (
 	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 	"github.com/spf13/cobra"
 )
 
@@ -38,6 +39,8 @@ type memStore struct {
 	groups map[string]secrets.Group
 	// revisions counts writes per group.
 	revisions map[string]int
+	// afterCommit, when set, runs after Commit writes the replacement.
+	afterCommit func() error
 }
 
 // memKeys indexes retained private keys by group and public key.
@@ -72,7 +75,7 @@ func seededFactory(t *testing.T) *fakeFactory {
 	t.Helper()
 	f := newFakeFactory()
 	service := f.service(t)
-	if _, err := service.GenerateKeypair("production"); err != nil {
+	if _, err := service.GenerateKeypair("production", ""); err != nil {
 		t.Fatalf("GenerateKeypair(): %v", err)
 	}
 	if _, err := service.SetSecret("production", "api_key", func() (string, error) {
@@ -89,7 +92,26 @@ func (f *fakeFactory) NewSecretsService(configPath string) (*secrets.Service, er
 	if f.err != nil {
 		return nil, f.err
 	}
-	return secrets.New(f.store, f.keys, age.Cipher{})
+	return f.newService()
+}
+
+// NewCiphers implements Factory.
+func (f *fakeFactory) NewCiphers(algorithm string) (*secrets.Ciphers, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return secrets.NewCiphers(algorithm, age.Cipher{}, naclbox.Cipher{})
+}
+
+// newService builds a secrets service wired with all supported ciphers.
+func (f *fakeFactory) newService() (*secrets.Service, error) {
+	ciphers, err := secrets.NewCiphers(
+		age.Algorithm, age.Cipher{}, naclbox.Cipher{},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return secrets.New(f.store, f.keys, ciphers)
 }
 
 // Location implements secrets.Store.
@@ -132,6 +154,9 @@ func (s *memStore) Commit(expected secrets.Snapshot, replacement secrets.Group) 
 	replacement.Values = maps.Clone(replacement.Values)
 	s.groups[name] = replacement
 	s.revisions[name]++
+	if s.afterCommit != nil {
+		return s.afterCommit()
+	}
 	return nil
 }
 
@@ -157,11 +182,16 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
 	return nil
 }
 
+// Restore implements secrets.Keys.
+func (k *memKeys) Restore(group string, pair crypt.Keypair) error {
+	return k.Retain(group, pair)
+}
+
 // service builds a service for seeding and inspection without recording a
 // request.
 func (f *fakeFactory) service(t *testing.T) *secrets.Service {
 	t.Helper()
-	service, err := secrets.New(f.store, f.keys, age.Cipher{})
+	service, err := f.newService()
 	if err != nil {
 		t.Fatalf("secrets.New(): %v", err)
 	}
@@ -211,6 +241,7 @@ func commandCases() []commandCase {
 		{name: "keypair generate", args: []string{"keypair", "generate", "staging"}},
 		{name: "keypair inspect", args: []string{"keypair", "inspect", "production"}},
 		{name: "keypair rotate", args: []string{"keypair", "rotate", "production"}},
+		{name: "keypair rotate --all", args: []string{"keypair", "rotate", "--all"}},
 	}
 }
 

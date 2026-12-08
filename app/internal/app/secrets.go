@@ -16,7 +16,7 @@ func (f Factory) NewSecretsService(configPath string) (*secrets.Service, error) 
 
 // secretsService wires the secrets service over the shared host lookup.
 func secretsService(o workspaceOptions) (*secrets.Service, error) {
-	cipher, err := newCipher(o.workspace.Secrets.Cipher)
+	ciphers, err := newCiphers(o.workspace.Secrets.Cipher)
 	if err != nil {
 		return nil, err
 	}
@@ -28,5 +28,5 @@ func secretsService(o workspaceOptions) (*secrets.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return secrets.New(store, keys, cipher)
+	return secrets.New(store, keys, ciphers)
 }

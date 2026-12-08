@@ -26,6 +26,8 @@ var errNoService = errors.New("no service")
 type fakeFactory struct {
 	// configPaths records the manifest path of every constructor call.
 	configPaths []string
+	// cipherAlgorithms records the algorithm passed to every NewCiphers call.
+	cipherAlgorithms []string
 	// scaffolds counts NewScaffoldService calls.
 	scaffolds int
 }
@@ -63,6 +65,12 @@ func (f *fakeFactory) NewScaffoldService() (*scaffold.Service, error) {
 // NewSecretsService implements appFactory.
 func (f *fakeFactory) NewSecretsService(configPath string) (*secrets.Service, error) {
 	f.configPaths = append(f.configPaths, configPath)
+	return nil, errNoService
+}
+
+// NewCiphers implements appFactory.
+func (f *fakeFactory) NewCiphers(algorithm string) (*secrets.Ciphers, error) {
+	f.cipherAlgorithms = append(f.cipherAlgorithms, algorithm)
 	return nil, errNoService
 }
 
@@ -173,6 +181,26 @@ func TestRootRoutesCreate(t *testing.T) {
 	}
 	if factory.scaffolds != 1 {
 		t.Errorf("scaffolds = %d, want 1", factory.scaffolds)
+	}
+}
+
+// TestRootRoutesKeypairNew verifies keypair new routes without loading a manifest.
+func TestRootRoutesKeypairNew(t *testing.T) {
+	t.Parallel()
+
+	factory := &fakeFactory{}
+	_, _, err := execCmd(factory, "keypair", "new", "--cipher", "age-pq1")
+	if !errors.Is(err, errNoService) {
+		t.Fatalf("err = %v, want errNoService", err)
+	}
+	if !slices.Equal(factory.cipherAlgorithms, []string{"age-pq1"}) {
+		t.Errorf(
+			"cipherAlgorithms = %q, want [age-pq1]",
+			factory.cipherAlgorithms,
+		)
+	}
+	if len(factory.configPaths) != 0 {
+		t.Errorf("configPaths = %q, want empty", factory.configPaths)
 	}
 }
 

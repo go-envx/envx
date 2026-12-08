@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
 
 // TestEncryptIsIdempotentAndStagesAllGroups verifies Encrypt seals every
@@ -158,4 +160,105 @@ func TestSelection(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestEncryptDecryptMixedCipherGroups verifies EncryptSecrets and
+// DecryptSecrets handle groups with different ciphers in the same store.
+func TestEncryptDecryptMixedCipherGroups(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm)
+	agePub := f.seedGroup(t, "api", age.Cipher{})
+	naclPub := f.seedGroup(t, "legacy", naclbox.Cipher{})
+	f.store.put(secrets.Group{
+		Name:      "api",
+		PublicKey: agePub,
+		Values:    map[string]string{"A": "one"},
+	})
+	f.store.put(secrets.Group{
+		Name:      "legacy",
+		PublicKey: naclPub,
+		Values:    map[string]string{"B": "two"},
+	})
+
+	encRes, err := f.service.EncryptSecrets("", "")
+	if err != nil {
+		t.Fatalf("EncryptSecrets: %v", err)
+	}
+	if len(encRes.Secrets) != 2 {
+		t.Fatalf("encrypted %d secrets, want 2", len(encRes.Secrets))
+	}
+	if !strings.HasPrefix(f.stored("api", "A"), "encrypted-age-pq1:") {
+		t.Errorf("api/A = %q, want age-pq1 envelope", f.stored("api", "A"))
+	}
+	if !strings.HasPrefix(f.stored("legacy", "B"), "encrypted-nacl-box:") {
+		t.Errorf("legacy/B = %q, want nacl-box envelope", f.stored("legacy", "B"))
+	}
+
+	decRes, err := f.service.DecryptSecrets("", "")
+	if err != nil {
+		t.Fatalf("DecryptSecrets: %v", err)
+	}
+	if len(decRes.Secrets) != 2 {
+		t.Fatalf("decrypted %d secrets, want 2", len(decRes.Secrets))
+	}
+	if got := f.stored("api", "A"); got != "one" {
+		t.Errorf("api/A = %q, want one", got)
+	}
+	if got := f.stored("legacy", "B"); got != "two" {
+		t.Errorf("legacy/B = %q, want two", got)
+	}
+}
+
+// TestBulkFailsWithoutCommitsOnUnsupportedOrMismatchedCipher verifies
+// EncryptSecrets and DecryptSecrets reject unsupported keys and mismatched
+// envelopes before committing any group.
+func TestBulkFailsWithoutCommitsOnUnsupportedOrMismatchedCipher(t *testing.T) {
+	t.Parallel()
+
+	t.Run("encrypt unsupported public key", func(t *testing.T) {
+		t.Parallel()
+		f := newMultiCipherFixture(t, age.Algorithm)
+		agePub := f.seedGroup(t, "api", age.Cipher{})
+		f.store.put(secrets.Group{
+			Name:      "api",
+			PublicKey: agePub,
+			Values:    map[string]string{"A": "one"},
+		})
+		f.store.put(secrets.Group{
+			Name:      "bad",
+			PublicKey: "rot13-public-key:abc",
+			Values:    map[string]string{"B": "two"},
+		})
+		commits := f.store.commits
+
+		_, err := f.service.EncryptSecrets("", "")
+		if err == nil || !strings.Contains(err.Error(), "unsupported public key") {
+			t.Errorf("EncryptSecrets error = %v, want unsupported public key", err)
+		}
+		if f.store.commits != commits {
+			t.Errorf("committed %d groups after failure", f.store.commits-commits)
+		}
+	})
+
+	t.Run("decrypt mismatched envelope", func(t *testing.T) {
+		t.Parallel()
+		f := newMultiCipherFixture(t, age.Algorithm)
+		f.seedGroup(t, "api", age.Cipher{})
+		f.set(t, "api", "A", "one")
+		naclPub := f.seedGroup(t, "legacy", naclbox.Cipher{})
+		f.store.put(secrets.Group{
+			Name:      "legacy",
+			PublicKey: naclPub,
+			Values:    map[string]string{"B": "encrypted-age-pq1:AAEC"},
+		})
+		commits := f.store.commits
+
+		_, err := f.service.DecryptSecrets("", "")
+		if err == nil || !strings.Contains(err.Error(), "group's public key uses") {
+			t.Errorf("DecryptSecrets error = %v, want key mismatch", err)
+		}
+		if f.store.commits != commits {
+			t.Errorf("committed %d groups after failure", f.store.commits-commits)
+		}
+	})
 }

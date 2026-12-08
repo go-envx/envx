@@ -6,10 +6,12 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
 
-// TestSetGetRoundTrip verifies Set stores an age envelope under the normalized
-// group and Get decrypts it back.
+// TestSetGetRoundTrip verifies Set stores an age-pq1 envelope under the
+// normalized group and Get decrypts it back.
 func TestSetGetRoundTrip(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -23,8 +25,9 @@ func TestSetGetRoundTrip(t *testing.T) {
 	if res.Secret != want || res.Location != "mem://secrets" {
 		t.Errorf("Set result = %+v", res)
 	}
-	if stored := f.stored("api", "TOKEN"); !strings.HasPrefix(stored, "encrypted-age:") {
-		t.Errorf("stored value = %q, want age envelope", stored)
+	stored := f.stored("api", "TOKEN")
+	if !strings.HasPrefix(stored, "encrypted-age-pq1:") {
+		t.Errorf("stored value = %q, want age-pq1 envelope", stored)
 	}
 
 	got, err := f.service.GetSecret("api", "TOKEN")
@@ -129,4 +132,122 @@ func TestDeleteKeepsPublicKey(t *testing.T) {
 
 	_, err := f.service.DeleteSecret("api", "TOKEN")
 	mustErrorIs(t, err, secrets.ErrSecretNotFound)
+}
+
+// TestSetGetDispatchesByGroupCipher verifies SetSecret encrypts using the
+// group's public key cipher and GetSecret decrypts using the envelope cipher,
+// even when neither matches the configured target cipher.
+func TestSetGetDispatchesByGroupCipher(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		target     string
+		group      secrets.Cipher
+		wantPrefix string
+	}{
+		{
+			name:       "nacl-box group under age-pq1 target",
+			target:     age.Algorithm,
+			group:      naclbox.Cipher{},
+			wantPrefix: "encrypted-nacl-box:",
+		},
+		{
+			name:       "age-pq1 group under nacl-box target",
+			target:     naclbox.Algorithm,
+			group:      age.Cipher{},
+			wantPrefix: "encrypted-age-pq1:",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMultiCipherFixture(t, tc.target)
+			f.seedGroup(t, "legacy", tc.group)
+
+			if _, err := f.service.SetSecret(
+				"legacy", "TOKEN", plaintextOf("s3cr3t"),
+			); err != nil {
+				t.Fatalf("SetSecret: %v", err)
+			}
+			stored := f.stored("legacy", "TOKEN")
+			if !strings.HasPrefix(stored, tc.wantPrefix) {
+				t.Errorf("stored = %q, want prefix %q", stored, tc.wantPrefix)
+			}
+			got, err := f.service.GetSecret("legacy", "TOKEN")
+			if err != nil {
+				t.Fatalf("GetSecret: %v", err)
+			}
+			if got.Value != "s3cr3t" {
+				t.Errorf("GetSecret = %q, want s3cr3t", got.Value)
+			}
+		})
+	}
+}
+
+// TestSetRejectsUnsupportedPublicKeyBeforePlaintext verifies SetSecret does
+// not invoke the plaintext callback when the group's public key is unsupported.
+func TestSetRejectsUnsupportedPublicKeyBeforePlaintext(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm, secrets.Group{
+		Name:      "unknown",
+		PublicKey: "rot13-public-key:abc",
+	})
+	called := false
+	_, err := f.service.SetSecret("unknown", "TOKEN", func() (string, error) {
+		called = true
+		return "secret", nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "unsupported public key") {
+		t.Errorf("SetSecret error = %v, want unsupported public key", err)
+	}
+	if called {
+		t.Error("plaintext source was called for unsupported public key")
+	}
+}
+
+// TestGetRejectsBadAlgorithmWithoutResolvingKeys verifies GetSecret rejects
+// malformed, unsupported, and mismatched envelopes before resolving keys.
+func TestGetRejectsBadAlgorithmWithoutResolvingKeys(t *testing.T) {
+	t.Parallel()
+	f := newMultiCipherFixture(t, age.Algorithm)
+	agePub := f.seedGroup(t, "agegrp", age.Cipher{})
+	f.store.put(secrets.Group{
+		Name:      "agegrp",
+		PublicKey: agePub,
+		Values: map[string]string{
+			"MALFORMED":   "encrypted-age-pq1:",
+			"UNSUPPORTED": "encrypted-rot13:AAEC",
+			"MISMATCH":    "encrypted-nacl-box:AAEC",
+		},
+	})
+	f.store.put(secrets.Group{
+		Name:      "badpub",
+		PublicKey: "rot13-public-key:abc",
+		Values:    map[string]string{"TOKEN": "encrypted-age-pq1:AAEC"},
+	})
+
+	tests := []struct {
+		group   string
+		key     string
+		wantErr string
+	}{
+		{"agegrp", "MALFORMED", "malformed ciphertext envelope"},
+		{"agegrp", "UNSUPPORTED", `unsupported algorithm "rot13"`},
+		{"agegrp", "MISMATCH", "group's public key uses"},
+		{"badpub", "TOKEN", "unsupported public key"},
+	}
+	for _, tt := range tests {
+		_, err := f.service.GetSecret(tt.group, tt.key)
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Errorf(
+				"GetSecret(%s, %s) error = %v, want %q",
+				tt.group, tt.key, err, tt.wantErr,
+			)
+		}
+	}
+	if f.keys.resolves != 0 {
+		t.Errorf("resolved private keys %d times, want 0", f.keys.resolves)
+	}
 }

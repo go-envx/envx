@@ -147,7 +147,7 @@ jobs:
           install_args: go task
 
       - name: Run tests
-        run: task test:all
+        run: task test
 
       - name: Upload coverage
         if: matrix.os == 'ubuntu-latest'

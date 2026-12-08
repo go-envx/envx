@@ -11,9 +11,14 @@ var definitions = []Definition{
 		Summary: "a stored value left unencrypted",
 	},
 	{
-		Code:    SecretAlgorithmMismatch,
+		Code:    AlgorithmUnsupported,
 		Level:   severity.Error,
-		Summary: "a value stored under a non-configured algorithm",
+		Summary: "a public key or value using an unsupported or incompatible algorithm",
+	},
+	{
+		Code:    AlgorithmMismatch,
+		Level:   severity.None,
+		Summary: "a public key or stored value using a non-configured algorithm",
 	},
 	{
 		Code:    SecretIsNotReferenced,

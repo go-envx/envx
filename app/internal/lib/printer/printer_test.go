@@ -301,4 +301,17 @@ func TestPrinterAccessors(t *testing.T) {
 	if streams.Out != &out || streams.ErrOut != &errStream {
 		t.Errorf("p.Streams() = %+v, want out and errStream", streams)
 	}
+	if p.OutStyle().Enabled() {
+		t.Error("OutStyle().Enabled() = true for non-terminal buffer, want false")
+	}
+
+	plain := NewPlain(&out, &errStream)
+	if plain.OutStyle().Enabled() {
+		t.Error("OutStyle().Enabled() = true for NewPlain, want false")
+	}
+
+	styled := newTestPrinter(&out, &errStream, true)
+	if !styled.OutStyle().Enabled() {
+		t.Error("OutStyle().Enabled() = false for color-enabled printer, want true")
+	}
 }

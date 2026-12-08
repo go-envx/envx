@@ -82,7 +82,11 @@ func (s *Service) EncryptSecrets(group, key string) (EncryptSecretsResult, error
 		if snap.Group.PublicKey == "" {
 			return "", false, s.noPublicKey(ref.Group)
 		}
-		sealed, err := s.seal(ref, stored, snap.Group.PublicKey)
+		cipher, err := s.cipherForPublicKey(ref.Group, snap.Group.PublicKey)
+		if err != nil {
+			return "", false, err
+		}
+		sealed, err := s.seal(cipher, ref, stored, snap.Group.PublicKey)
 		return sealed, err == nil, err
 	})
 	return EncryptSecretsResult{Location: s.store.Location(), Secrets: changed}, err
@@ -117,7 +121,7 @@ func (s *Service) DecryptSecrets(group, key string) (DecryptSecretsResult, error
 		if key == "" {
 			return "", false, nil
 		}
-		plaintext, err := s.open(ref, stored, key)
+		plaintext, err := s.open(ref, stored, snap.Group.PublicKey, key)
 		return plaintext, err == nil, err
 	})
 	return DecryptSecretsResult{

@@ -20,8 +20,18 @@ type memStore struct {
 	commits int
 	// beforeCommit runs inside Commit before the revision check.
 	beforeCommit func()
+	// commitErr, when set, fails every Commit before writing.
+	commitErr error
+	// commitErrFor fails Commit for the named lowercase group before writing.
+	commitErrFor map[string]error
+	// afterCommit, when set, runs after Commit writes the replacement.
+	afterCommit func() error
 	// readErr, when set, fails every Read.
 	readErr error
+	// listOrder, when non-empty, overrides the group order returned by List.
+	listOrder []string
+	// listErr, when set, fails every List.
+	listErr error
 }
 
 // memKeys indexes retained private keys by group and public key. Overrides
@@ -33,6 +43,8 @@ type memKeys struct {
 	overrides map[string]secrets.PrivateKey
 	// resolves counts Resolve calls.
 	resolves int
+	// restores counts Restore calls.
+	restores int
 	// retainErr, when set, fails every Retain.
 	retainErr error
 	// resolveErr, when set, fails every Resolve.
@@ -80,12 +92,24 @@ func (s *memStore) Read(group string) (secrets.Snapshot, error) {
 	}, nil
 }
 
-// List implements secrets.Store in group-name order.
+// List implements secrets.Store in group-name order unless listOrder overrides it.
 func (s *memStore) List() ([]secrets.Snapshot, error) {
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	names := s.listOrder
+	if len(names) == 0 {
+		names = slices.Sorted(maps.Keys(s.groups))
+	}
 	var out []secrets.Snapshot
-	for _, name := range slices.Sorted(maps.Keys(s.groups)) {
-		snap, _ := s.Read(name)
-		out = append(out, snap)
+	for _, name := range names {
+		snap, err := s.Read(name)
+		if err != nil {
+			return nil, err
+		}
+		if snap.Exists {
+			out = append(out, snap)
+		}
 	}
 	return out, nil
 }
@@ -95,12 +119,21 @@ func (s *memStore) Commit(expected secrets.Snapshot, replacement secrets.Group) 
 	if s.beforeCommit != nil {
 		s.beforeCommit()
 	}
+	if s.commitErr != nil {
+		return s.commitErr
+	}
+	if err := s.commitErrFor[strings.ToLower(replacement.Name)]; err != nil {
+		return err
+	}
 	current, _ := s.Read(replacement.Name)
 	if current.Exists != expected.Exists || current.Revision != expected.Revision {
 		return secrets.ErrConflict
 	}
 	s.commits++
 	s.put(replacement)
+	if s.afterCommit != nil {
+		return s.afterCommit()
+	}
 	return nil
 }
 
@@ -135,6 +168,16 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
 	if k.retainErr != nil {
 		return k.retainErr
 	}
+	if k.byPublic[group] == nil {
+		k.byPublic[group] = make(map[string]string)
+	}
+	k.byPublic[group][pair.PublicKey] = pair.PrivateKey
+	return nil
+}
+
+// Restore implements secrets.Keys.
+func (k *memKeys) Restore(group string, pair crypt.Keypair) error {
+	k.restores++
 	if k.byPublic[group] == nil {
 		k.byPublic[group] = make(map[string]string)
 	}

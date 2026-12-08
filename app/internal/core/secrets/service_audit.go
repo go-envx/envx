@@ -8,7 +8,21 @@ type StoredSecret struct {
 	Reference Reference
 	// Encrypted reports whether the value claims the envelope format.
 	Encrypted bool
-	// AlgorithmMismatch reports a well-formed envelope from another cipher.
+	// AlgorithmUnsupported reports a well-formed envelope whose algorithm is
+	// unsupported or disagrees with its group's public key.
+	AlgorithmUnsupported bool
+	// AlgorithmMismatch reports a supported envelope whose algorithm differs
+	// from the configured target cipher.
+	AlgorithmMismatch bool
+}
+
+// StoredPublicKey reports a group's stored public-key algorithm status.
+type StoredPublicKey struct {
+	// Group is the lowercase group name.
+	Group string
+	// AlgorithmUnsupported reports a public key with no recognized cipher prefix.
+	AlgorithmUnsupported bool
+	// AlgorithmMismatch reports a supported public key from a non-target cipher.
 	AlgorithmMismatch bool
 }
 
@@ -16,6 +30,8 @@ type StoredSecret struct {
 type AuditScope struct {
 	// Secrets reports each stored value's encoding.
 	Secrets bool
+	// PublicKeys reports algorithm status for groups with a public key.
+	PublicKeys bool
 	// Keypairs reports private-key status for groups with a public key.
 	Keypairs bool
 	// MissingPublicKeys reports groups that store values without a public key.
@@ -25,7 +41,12 @@ type AuditScope struct {
 // normalized expands the zero scope to every section.
 func (s AuditScope) normalized() AuditScope {
 	if s == (AuditScope{}) {
-		return AuditScope{Secrets: true, Keypairs: true, MissingPublicKeys: true}
+		return AuditScope{
+			Secrets:           true,
+			PublicKeys:        true,
+			Keypairs:          true,
+			MissingPublicKeys: true,
+		}
 	}
 	return s
 }
@@ -34,6 +55,8 @@ func (s AuditScope) normalized() AuditScope {
 type Audit struct {
 	// Secrets lists stored values in group order, then key order.
 	Secrets []StoredSecret
+	// PublicKeys lists the algorithm status of each group with a public key.
+	PublicKeys []StoredPublicKey
 	// Keypairs lists the key status of each group with a public key.
 	Keypairs []KeypairMetadata
 	// GroupsMissingPublicKey lists groups that store values without a public key.
@@ -50,6 +73,7 @@ func (s *Service) Audit(scope AuditScope) (Audit, error) {
 	}
 	audit := Audit{
 		Secrets:                []StoredSecret{},
+		PublicKeys:             []StoredPublicKey{},
 		Keypairs:               []KeypairMetadata{},
 		GroupsMissingPublicKey: []string{},
 	}
@@ -58,9 +82,17 @@ func (s *Service) Audit(scope AuditScope) (Audit, error) {
 		if scope.Secrets {
 			for _, key := range s.sortedKeys(snap.Group.Values) {
 				audit.Secrets = append(audit.Secrets, s.storedSecret(
-					Reference{Group: group, Key: key}, snap.Group.Values[key],
+					Reference{Group: group, Key: key},
+					snap.Group.Values[key],
+					snap.Group.PublicKey,
 				))
 			}
+		}
+		if scope.PublicKeys && snap.Group.PublicKey != "" {
+			audit.PublicKeys = append(
+				audit.PublicKeys,
+				s.storedPublicKey(group, snap.Group.PublicKey),
+			)
 		}
 		if scope.Keypairs && snap.Group.PublicKey != "" {
 			metadata, err := s.inspect(group, snap.Group.PublicKey)
@@ -77,14 +109,43 @@ func (s *Service) Audit(scope AuditScope) (Audit, error) {
 	return audit, nil
 }
 
-// storedSecret classifies one stored value against the configured cipher.
-// Only a well-formed envelope can report an algorithm mismatch.
-func (s *Service) storedSecret(ref Reference, stored string) StoredSecret {
+// storedSecret classifies one stored value against supported ciphers, its
+// group's public key, and the configured target cipher.
+func (s *Service) storedSecret(
+	ref Reference, stored, publicKey string,
+) StoredSecret {
 	entry := StoredSecret{Reference: ref, Encrypted: isEnvelope(stored)}
-	if entry.Encrypted {
-		if env, err := decodeEnvelope(stored); err == nil {
-			entry.AlgorithmMismatch = !env.sealedBy(s.cipher.Algorithm())
+	if !entry.Encrypted {
+		return entry
+	}
+	env, err := decodeEnvelope(stored)
+	if err != nil {
+		return entry
+	}
+	if _, ok := s.ciphers.ForAlgorithm(env.algorithm); !ok {
+		entry.AlgorithmUnsupported = true
+		return entry
+	}
+	if publicKey != "" {
+		if groupCipher, ok := s.ciphers.ForPublicKey(publicKey); ok &&
+			!env.sealedBy(groupCipher.Algorithm()) {
+			entry.AlgorithmUnsupported = true
+			return entry
 		}
 	}
+	entry.AlgorithmMismatch = !env.sealedBy(s.ciphers.Target().Algorithm())
+	return entry
+}
+
+// storedPublicKey classifies one group's stored public key against supported
+// ciphers and the configured target cipher.
+func (s *Service) storedPublicKey(group, publicKey string) StoredPublicKey {
+	entry := StoredPublicKey{Group: group}
+	cipher, ok := s.ciphers.ForPublicKey(publicKey)
+	if !ok {
+		entry.AlgorithmUnsupported = true
+		return entry
+	}
+	entry.AlgorithmMismatch = cipher.Algorithm() != s.ciphers.Target().Algorithm()
 	return entry
 }

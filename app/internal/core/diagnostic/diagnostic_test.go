@@ -24,6 +24,24 @@ func TestLookup(t *testing.T) {
 	if !ok || def.Level != severity.Warn {
 		t.Errorf("Lookup(PrivateKeyIsUnavailable) = %+v, %v", def, ok)
 	}
+	if def, ok := diagnostic.Lookup(diagnostic.AlgorithmUnsupported); !ok ||
+		def.Level != severity.Error {
+		t.Errorf("Lookup(AlgorithmUnsupported) = %+v, %v", def, ok)
+	}
+	if def, ok := diagnostic.Lookup(diagnostic.AlgorithmMismatch); !ok ||
+		def.Level != severity.None {
+		t.Errorf("Lookup(AlgorithmMismatch) = %+v, %v", def, ok)
+	}
+	if got := diagnostic.ConfigKey(
+		diagnostic.AlgorithmUnsupported,
+	); got != "algorithmUnsupported" {
+		t.Errorf("ConfigKey(AlgorithmUnsupported) = %q, want algorithmUnsupported", got)
+	}
+	if got := diagnostic.FlagName(
+		diagnostic.AlgorithmUnsupported,
+	); got != "algorithm-unsupported" {
+		t.Errorf("FlagName(AlgorithmUnsupported) = %q, want algorithm-unsupported", got)
+	}
 	for _, code := range []diagnostic.Code{diagnostic.OK, "NOPE", ""} {
 		if _, ok := diagnostic.Lookup(code); ok {
 			t.Errorf("Lookup(%q) ok = true, want false", code)

@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	envelopeA = "encrypted-age:AAEC"
-	envelopeB = "encrypted-age:AwQF"
+	envelopeA = "encrypted-age-pq1:AAEC"
+	envelopeB = "encrypted-age-pq1:AwQF"
 )
 
 var sampleDocument = str.Dedent(`
@@ -27,10 +27,10 @@ var sampleDocument = str.Dedent(`
 	secrets:
 	  API:
 	    # database token
-	    TOKEN: encrypted-age:AAEC
+	    TOKEN: encrypted-age-pq1:AAEC
 	    OLD: legacy
 	  web:
-	    KEY: encrypted-age:AwQF
+	    KEY: encrypted-age-pq1:AwQF
 `) + "\n"
 
 // newRepository returns a repository over a temp document seeded with content.

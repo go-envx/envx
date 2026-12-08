@@ -95,16 +95,29 @@ func TestValidateGradesBySeverity(t *testing.T) {
 			map[string]string{"privateKeyIsUnavailable": "warn"},
 			false, 2, 1, true,
 		},
+		{
+			"opt-in algorithm mismatch",
+			map[string]string{"algorithmMismatch": "warn"},
+			false, 2, 2, true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture("api")
 			f.ws.ValidateSeverities = tt.overrides
-			overlayOnly := failing("PASSWORD", diagnostic.SecretReferenceNotFound)
+			overlayOnly := failing(
+				"PASSWORD", diagnostic.SecretReferenceNotFound, "secret://legacy/token",
+			)
 			overlayOnly.DeclaredInBase = false
 			f.explainer.entries["api"] = []env.ExplainEntry{overlayOnly}
 			f.inspector.audit = secrets.Audit{
+				Secrets: []secrets.StoredSecret{
+					stored("legacy", "token", true, false, true),
+				},
+				PublicKeys: []secrets.StoredPublicKey{
+					{Group: "legacy", AlgorithmMismatch: true},
+				},
 				Keypairs: []secrets.KeypairMetadata{
 					{Group: "remote", PrivateKeyStatus: secrets.PrivateKeyNotAvailable},
 				},
@@ -125,16 +138,18 @@ func TestValidateGradesBySeverity(t *testing.T) {
 // findings and a value referenced in any environment is not an orphan.
 func TestValidateReportsStoreFindings(t *testing.T) {
 	t.Parallel()
-	f := newFixture("api")
-	f.explainer.entries["api"] = []env.ExplainEntry{
-		entry("TOKEN", "plain", "secret://Shared/token", `\secret://shared/escaped`),
-	}
-	f.inspector.audit = secrets.Audit{
+	audit := secrets.Audit{
 		Secrets: []secrets.StoredSecret{
-			stored("shared", "token", true, false),
-			stored("shared", "escaped", true, false),
-			stored("shared", "leaked", false, false),
-			stored("shared", "foreign", true, true),
+			stored("shared", "token", true, false, false),
+			stored("shared", "escaped", true, false, false),
+			stored("shared", "leaked", false, false, false),
+			stored("shared", "unsupported", true, true, false),
+			stored("legacy", "foreign", true, false, true),
+		},
+		PublicKeys: []secrets.StoredPublicKey{
+			{Group: "shared"},
+			{Group: "badpub", AlgorithmUnsupported: true},
+			{Group: "legacy", AlgorithmMismatch: true},
 		},
 		Keypairs: []secrets.KeypairMetadata{
 			{Group: "shared", PrivateKeyStatus: secrets.PrivateKeyValid},
@@ -144,28 +159,73 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 		GroupsMissingPublicKey: []string{"orphaned"},
 	}
 
-	report := f.validate(t, ValidateParams{})
-
 	type found struct {
 		code diagnostic.Code
 		key  string
 	}
-	var got []found
-	for _, finding := range report.Findings {
-		got = append(got, found{finding.Code, finding.Key})
+	collect := func(report Report) []found {
+		var got []found
+		for _, finding := range report.Findings {
+			got = append(got, found{finding.Code, finding.Key})
+		}
+		return got
 	}
-	want := []found{
-		{diagnostic.PrivateKeyIsInvalid, "broken"},
-		{diagnostic.PublicKeyIsMissing, "orphaned"},
-		{diagnostic.SecretAlgorithmMismatch, "shared/foreign"},
-		{diagnostic.SecretIsNotEncrypted, "shared/leaked"},
-		{diagnostic.SecretIsNotReferenced, "shared/escaped"},
-		{diagnostic.SecretIsNotReferenced, "shared/foreign"},
-		{diagnostic.SecretIsNotReferenced, "shared/leaked"},
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("findings = %v, want %v", got, want)
-	}
+
+	t.Run("defaults suppress algorithm mismatch", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture("api")
+		f.explainer.entries["api"] = []env.ExplainEntry{
+			entry("TOKEN", "plain", "secret://Shared/token", `\secret://shared/escaped`),
+		}
+		f.inspector.audit = audit
+
+		report := f.validate(t, ValidateParams{})
+
+		want := []found{
+			{diagnostic.AlgorithmUnsupported, "badpub"},
+			{diagnostic.AlgorithmUnsupported, "shared/unsupported"},
+			{diagnostic.PrivateKeyIsInvalid, "broken"},
+			{diagnostic.PublicKeyIsMissing, "orphaned"},
+			{diagnostic.SecretIsNotEncrypted, "shared/leaked"},
+			{diagnostic.SecretIsNotReferenced, "legacy/foreign"},
+			{diagnostic.SecretIsNotReferenced, "shared/escaped"},
+			{diagnostic.SecretIsNotReferenced, "shared/leaked"},
+			{diagnostic.SecretIsNotReferenced, "shared/unsupported"},
+		}
+		if got := collect(report); !slices.Equal(got, want) {
+			t.Errorf("findings = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("opt-in algorithm mismatch reports public keys and secrets", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture("api")
+		f.ws.ValidateSeverities = map[string]string{
+			"algorithmMismatch": "error",
+		}
+		f.explainer.entries["api"] = []env.ExplainEntry{
+			entry("TOKEN", "secret://Shared/token", "secret://legacy/foreign"),
+		}
+		f.inspector.audit = audit
+
+		report := f.validate(t, ValidateParams{})
+
+		want := []found{
+			{diagnostic.AlgorithmMismatch, "legacy"},
+			{diagnostic.AlgorithmMismatch, "legacy/foreign"},
+			{diagnostic.AlgorithmUnsupported, "badpub"},
+			{diagnostic.AlgorithmUnsupported, "shared/unsupported"},
+			{diagnostic.PrivateKeyIsInvalid, "broken"},
+			{diagnostic.PublicKeyIsMissing, "orphaned"},
+			{diagnostic.SecretIsNotEncrypted, "shared/leaked"},
+			{diagnostic.SecretIsNotReferenced, "shared/escaped"},
+			{diagnostic.SecretIsNotReferenced, "shared/leaked"},
+			{diagnostic.SecretIsNotReferenced, "shared/unsupported"},
+		}
+		if got := collect(report); !slices.Equal(got, want) {
+			t.Errorf("findings = %v, want %v", got, want)
+		}
+	})
 }
 
 // TestValidateReportsStoreProblemsOnce verifies a store-owned code carried by
@@ -182,14 +242,21 @@ func TestValidateReportsStoreProblemsOnce(t *testing.T) {
 			"plaintext",
 			diagnostic.SecretIsNotEncrypted,
 			secrets.Audit{Secrets: []secrets.StoredSecret{
-				stored("shared", "pw", false, false),
+				stored("shared", "pw", false, false, false),
+			}},
+		},
+		{
+			"unsupported algorithm",
+			diagnostic.AlgorithmUnsupported,
+			secrets.Audit{Secrets: []secrets.StoredSecret{
+				stored("shared", "pw", true, true, false),
 			}},
 		},
 		{
 			"algorithm mismatch",
-			diagnostic.SecretAlgorithmMismatch,
+			diagnostic.AlgorithmMismatch,
 			secrets.Audit{Secrets: []secrets.StoredSecret{
-				stored("shared", "pw", true, true),
+				stored("shared", "pw", true, false, true),
 			}},
 		},
 		{
@@ -224,6 +291,11 @@ func TestValidateReportsStoreProblemsOnce(t *testing.T) {
 					"privateKeyIsUnavailable": "warn",
 				}
 			}
+			if tt.code == diagnostic.AlgorithmMismatch {
+				f.ws.ValidateSeverities = map[string]string{
+					"algorithmMismatch": "warn",
+				}
+			}
 
 			report := f.validate(t, ValidateParams{})
 
@@ -247,7 +319,7 @@ func TestValidateDeduplicatesFindings(t *testing.T) {
 	t.Run("duplicate audit entries", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture("api")
-		leaked := stored("shared", "leaked", false, false)
+		leaked := stored("shared", "leaked", false, false, false)
 		f.inspector.audit = secrets.Audit{
 			Secrets:                []secrets.StoredSecret{leaked, leaked},
 			GroupsMissingPublicKey: []string{"bare", "bare"},
@@ -310,7 +382,7 @@ func TestValidateCountsOverriddenReferences(t *testing.T) {
 	overridden := entry("PASSWORD", "secret://shared/pw")
 	f.explainer.entries["api"] = []env.ExplainEntry{overridden}
 	f.inspector.audit = secrets.Audit{Secrets: []secrets.StoredSecret{
-		stored("shared", "pw", true, false),
+		stored("shared", "pw", true, false, false),
 	}}
 
 	report := f.validate(t, ValidateParams{})
@@ -415,6 +487,18 @@ func TestValidateSelectsChecks(t *testing.T) {
 			want:     []diagnostic.Code{diagnostic.SecretIsNotEncrypted},
 		},
 		{
+			name:     "unsupported algorithm",
+			selected: []diagnostic.Code{diagnostic.AlgorithmUnsupported},
+			scopes:   []secrets.AuditScope{{Secrets: true, PublicKeys: true}},
+			want:     []diagnostic.Code{diagnostic.AlgorithmUnsupported},
+		},
+		{
+			name:     "algorithm mismatch",
+			selected: []diagnostic.Code{diagnostic.AlgorithmMismatch},
+			scopes:   []secrets.AuditScope{{Secrets: true, PublicKeys: true}},
+			want:     []diagnostic.Code{diagnostic.AlgorithmMismatch},
+		},
+		{
 			name:     "keypairs only",
 			selected: []diagnostic.Code{diagnostic.PrivateKeyIsInvalid},
 			scopes:   []secrets.AuditScope{{Keypairs: true}},
@@ -449,11 +533,20 @@ func TestValidateSelectsChecks(t *testing.T) {
 			}
 			f.ws.Environments = []string{"production"}
 			f.inspector.audit = secrets.Audit{
-				Secrets: []secrets.StoredSecret{stored("shared", "leaked", false, false)},
+				Secrets: []secrets.StoredSecret{
+					stored("shared", "leaked", false, false, false),
+				},
+				PublicKeys: []secrets.StoredPublicKey{
+					{Group: "badpub", AlgorithmUnsupported: true},
+					{Group: "legacy", AlgorithmMismatch: true},
+				},
 				Keypairs: []secrets.KeypairMetadata{
 					{Group: "shared", PrivateKeyStatus: secrets.PrivateKeyInvalid},
 				},
 				GroupsMissingPublicKey: []string{"bare"},
+			}
+			f.ws.ValidateSeverities = map[string]string{
+				"algorithmMismatch": "warn",
 			}
 
 			report := f.validate(t, ValidateParams{Selected: tt.selected})
@@ -491,7 +584,7 @@ func TestValidateSortsFindings(t *testing.T) {
 	}
 	f.providers.unavailable = map[string]error{"op": errors.New("no op")}
 	f.inspector.audit = secrets.Audit{
-		Secrets: []secrets.StoredSecret{stored("shared", "leaked", false, false)},
+		Secrets: []secrets.StoredSecret{stored("shared", "leaked", false, false, false)},
 		Keypairs: []secrets.KeypairMetadata{
 			{Group: "shared", PrivateKeyStatus: secrets.PrivateKeyNotAvailable},
 		},

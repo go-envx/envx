@@ -20,9 +20,10 @@
 // owned by its catalog group, and only the owner reports it, so a problem is
 // reported once per stored value or group rather than once per reference:
 //
-//   - secrets_store: SECRET_IS_NOT_ENCRYPTED, SECRET_ALGORITHM_MISMATCH,
-//     SECRET_IS_NOT_REFERENCED, PUBLIC_KEY_IS_MISSING, PRIVATE_KEY_IS_INVALID,
-//     and PRIVATE_KEY_IS_UNAVAILABLE come only from the audit.
+//   - secrets_store: SECRET_IS_NOT_ENCRYPTED, ALGORITHM_UNSUPPORTED,
+//     ALGORITHM_MISMATCH, SECRET_IS_NOT_REFERENCED, PUBLIC_KEY_IS_MISSING,
+//     PRIVATE_KEY_IS_INVALID, and PRIVATE_KEY_IS_UNAVAILABLE come only from the
+//     audit.
 //   - secrets_provider: EXTERNAL_PROVIDER_UNAVAILABLE comes only from the offline
 //     provider check, once per declared provider some winner references.
 //   - env_resolution: reference and substitution codes, plus

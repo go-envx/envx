@@ -8,9 +8,14 @@ const (
 	// SecretIsNotEncrypted marks a stored value that is not a ciphertext envelope.
 	SecretIsNotEncrypted Code = "SECRET_IS_NOT_ENCRYPTED"
 
-	// SecretAlgorithmMismatch marks a stored value encrypted under an algorithm
-	// the configured cipher cannot use.
-	SecretAlgorithmMismatch Code = "SECRET_ALGORITHM_MISMATCH"
+	// AlgorithmUnsupported marks a stored public key or ciphertext envelope whose
+	// algorithm is unsupported or disagrees with its group's public key.
+	AlgorithmUnsupported Code = "ALGORITHM_UNSUPPORTED"
+
+	// AlgorithmMismatch marks a supported public key or stored value using an
+	// algorithm other than the workspace's configured cipher. It is opt-in
+	// policy enforcement, so it is off by default.
+	AlgorithmMismatch Code = "ALGORITHM_MISMATCH"
 
 	// SecretIsNotReferenced marks a stored value no environment references.
 	SecretIsNotReferenced Code = "SECRET_IS_NOT_REFERENCED"

@@ -72,18 +72,18 @@ The examples below emit from this `api` workspace, where `development/db_passwor
     ```yaml
     # secrets.yaml
     public-keys:
-      development: age1pq1...
-      production: age1pq1...
+      development: <development-public-key>
+      production: <production-public-key>
     secrets:
       development:
-        db_password: encrypted-age:AwQF...
+        db_password: <encrypted-value>
       production:
-        db_password: encrypted-age:BxRG...
+        db_password: <encrypted-value>
     ```
 
     ```dotenv title="envx.local.env"
-    ENVX_PRIVATE_KEY_DEVELOPMENT="age-private-key:AGE-SECRET-KEY-PQ-1..."
-    ENVX_PRIVATE_KEY_PRODUCTION="age-private-key:AGE-SECRET-KEY-PQ-1..."
+    ENVX_PRIVATE_KEY_DEVELOPMENT="<development-private-key>"
+    ENVX_PRIVATE_KEY_PRODUCTION="<production-private-key>"
     ```
   </Fragment>
   <Fragment slot="files">

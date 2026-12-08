@@ -30,8 +30,8 @@ func TestSecretsEncryptCommand(t *testing.T) {
 		t.Fatalf("Execute(): %v", err)
 	}
 	got := factory.stored("production", "a")
-	if !strings.HasPrefix(got, "encrypted-age:") {
-		t.Errorf("a = %q, want an age envelope", got)
+	if !strings.HasPrefix(got, "encrypted-age-pq1:") {
+		t.Errorf("a = %q, want an age-pq1 envelope", got)
 	}
 	if got := factory.stored("production", "b"); got != "plain-b" {
 		t.Errorf("b = %q, want it left as plaintext", got)

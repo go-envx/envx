@@ -190,7 +190,7 @@ func secretWorkspace(t *testing.T) (cfg, privateKeyEnv string) {
 	work := t.TempDir()
 	cfg = filepath.Join(work, "envx.yaml")
 	writeFile(t, cfg, "environments: [production]\n"+
-		"secrets:\n  cipher: age\n"+
+		"secrets:\n  cipher: age-pq1\n"+
 		"projects:\n  app:\n    includes: [env/app]\n")
 	writeFile(
 		t,

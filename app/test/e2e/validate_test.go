@@ -190,12 +190,14 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		// Add a second group's keypair so we can test unavailable vs invalid keys.
 		mustEnvx(t, nil, "keypair", "generate", "other", "--config", cfg)
 
-		// Reference the encrypted key, the plaintext key, the mismatched-cipher
-		// key, and the missing-public-key group's key; leave "orphan" unreferenced.
+		// Reference the encrypted key, the plaintext key, the unsupported and
+		// group-mismatched keys, and the missing-public-key group's key; leave
+		// "orphan" unreferenced.
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
 			"API_KEY: secret://app/api_key\n"+
 				"PLAIN: secret://app/plain\n"+
 				"WRONG_ALG: secret://app/wrong_alg\n"+
+				"WRONG_GROUP_ALG: secret://app/wrong_group_alg\n"+
 				"NO_PUB: secret://nopub/token\n",
 		)
 
@@ -204,21 +206,25 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		secretsPath := filepath.Join(work, "secrets.yaml")
 		mustEnvx(t, nil, "secrets", "set", "app", "orphan", "unused", "--config", cfg)
 
-		// Read existing secrets.yaml and add plaintext, wrong-algorithm, and
-		// missing-public-key entries.
+		// Read existing secrets.yaml and add plaintext, unsupported-algorithm,
+		// group-mismatched, unsupported public-key, and missing-public-key entries.
 		mustEnvx(t, nil, "secrets", "set", "app", "plain", "plaintext-value", "--config", cfg)
-		// Replace the encrypted plain value and add wrong_alg + nopub group.
 		existing := readFileString(t, secretsPath)
-		patched := replaceYAMLKey(t, existing, "plain:", "    plain: raw-plaintext") +
+		patched := replaceYAMLKey(
+			t, existing, "public-keys:",
+			"public-keys:\n  badpub: rot13-public-key:abc",
+		)
+		patched = replaceYAMLKey(t, patched, "plain:", "    plain: raw-plaintext") +
 			"    wrong_alg: encrypted-naclbox:AAEC\n" +
+			"    wrong_group_alg: encrypted-nacl-box:AAEC\n" +
 			"  nopub:\n" +
-			"    token: encrypted-age:AAEC\n"
+			"    token: encrypted-age-pq1:AAEC\n"
 		writeFile(t, secretsPath, patched)
 
 		// Remove the local env file so private keys come only from process env:
 		// app gets a malformed key; other has no key at all.
 		writeFile(t, filepath.Join(work, "envx.local.env"), "")
-		env := []string{"ENVX_PRIVATE_KEY_APP=not-a-valid-age-key"}
+		env := []string{"ENVX_PRIVATE_KEY_APP=not-a-valid-age-pq1-key"}
 
 		report, code := runValidateJSON(t, env, cfg)
 		if code == 0 || !report.Summary.Failed {
@@ -230,7 +236,9 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 			key  string
 		}{
 			{"SECRET_IS_NOT_ENCRYPTED", "app/plain"},
-			{"SECRET_ALGORITHM_MISMATCH", "app/wrong_alg"},
+			{"ALGORITHM_UNSUPPORTED", "badpub"},
+			{"ALGORITHM_UNSUPPORTED", "app/wrong_alg"},
+			{"ALGORITHM_UNSUPPORTED", "app/wrong_group_alg"},
 			{"SECRET_IS_NOT_REFERENCED", "app/orphan"},
 			{"PUBLIC_KEY_IS_MISSING", "nopub"},
 			{"PRIVATE_KEY_IS_INVALID", "app"},
@@ -240,9 +248,106 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 				t.Errorf("missing finding %s for %s; got %+v", w.code, w.key, report.Findings)
 			}
 		}
-		// PRIVATE_KEY_IS_UNAVAILABLE defaults to off in validate.
+		// PRIVATE_KEY_IS_UNAVAILABLE and ALGORITHM_MISMATCH default to off.
 		if hasFinding(report, "PRIVATE_KEY_IS_UNAVAILABLE", "") {
 			t.Errorf("PRIVATE_KEY_IS_UNAVAILABLE should default to off; got %+v", report.Findings)
+		}
+		if hasFinding(report, "ALGORITHM_MISMATCH", "") {
+			t.Errorf("ALGORITHM_MISMATCH should default to off; got %+v", report.Findings)
+		}
+	})
+
+	t.Run("algorithmMismatch opt-in and multi-cipher", func(t *testing.T) {
+		t.Parallel()
+		work := t.TempDir()
+		cfg := filepath.Join(work, "envx.yaml")
+		writeFile(t, cfg,
+			"environments: [production]\n"+
+				"secrets:\n"+
+				"  cipher: nacl-box\n"+
+				"projects:\n"+
+				"  app:\n"+
+				"    includes: [env/app]\n",
+		)
+		writeFile(t, filepath.Join(work, "env", "app.yaml"),
+			"TOKEN: secret://legacy/token\n",
+		)
+		mustEnvx(t, nil, "keypair", "generate", "legacy", "--config", cfg)
+		mustEnvx(t, nil, "secrets", "set", "legacy", "token", "s3cr3t", "--config", cfg)
+
+		// Switching the workspace cipher to age-pq1 keeps existing nacl-box
+		// groups valid under default validate --strict.
+		writeFile(t, cfg,
+			"environments: [production]\n"+
+				"secrets:\n"+
+				"  cipher: age-pq1\n"+
+				"projects:\n"+
+				"  app:\n"+
+				"    includes: [env/app]\n",
+		)
+		cleanReport, cleanCode := runValidateJSON(t, nil, cfg, "--strict")
+		if cleanCode != 0 || cleanReport.Summary.Failed || len(cleanReport.Findings) != 0 {
+			t.Fatalf(
+				"multi-cipher workspace should pass validate --strict: exit %d, report %+v",
+				cleanCode, cleanReport,
+			)
+		}
+
+		// Opting into algorithmMismatch flags both the public key and stored secret.
+		writeFile(t, cfg,
+			"environments: [production]\n"+
+				"secrets:\n"+
+				"  cipher: age-pq1\n"+
+				"validate:\n"+
+				"  algorithmMismatch: warn\n"+
+				"projects:\n"+
+				"  app:\n"+
+				"    includes: [env/app]\n",
+		)
+		warnReport, warnCode := runValidateJSON(t, nil, cfg)
+		if warnCode != 0 || warnReport.Summary.Failed || warnReport.Summary.Warnings != 2 {
+			t.Fatalf(
+				"warn-only report should pass with 2 warnings: exit %d, report %+v",
+				warnCode, warnReport,
+			)
+		}
+		for _, key := range []string{"legacy", "legacy/token"} {
+			if !hasFinding(warnReport, "ALGORITHM_MISMATCH", key) {
+				t.Errorf(
+					"missing ALGORITHM_MISMATCH for %s; got %+v",
+					key, warnReport.Findings,
+				)
+			}
+		}
+
+		strictReport, strictCode := runValidateJSON(t, nil, cfg, "--strict")
+		if strictCode == 0 || !strictReport.Summary.Failed {
+			t.Fatalf(
+				"strict report should fail on ALGORITHM_MISMATCH warning: exit %d, report %+v",
+				strictCode, strictReport,
+			)
+		}
+
+		// Rotating without --cipher defaults to secrets.cipher and clears
+		// algorithmMismatch.
+		rotRes := mustEnvx(
+			t, nil, "keypair", "rotate", "legacy", "--config", cfg,
+		)
+		if !strings.Contains(rotRes.stdout, "cipher: nacl-box -> age-pq1") {
+			t.Errorf("rotate output missing cipher transition:\n%s", rotRes.stdout)
+		}
+		afterReport, afterCode := runValidateJSON(t, nil, cfg, "--strict")
+		if afterCode != 0 || afterReport.Summary.Failed || len(afterReport.Findings) != 0 {
+			t.Fatalf(
+				"validate --strict after --cipher migration should pass: exit %d, report %+v",
+				afterCode, afterReport,
+			)
+		}
+		got := mustEnvx(
+			t, nil, "get", "--config", cfg, "--env", "production", "app", "TOKEN", "--reveal",
+		)
+		if strings.TrimSpace(got.stdout) != "s3cr3t" {
+			t.Errorf("get TOKEN after migration = %q, want s3cr3t", got.stdout)
 		}
 	})
 
@@ -254,7 +359,7 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		writeFile(t, cfg,
 			"environments: [production]\n"+
 				"secrets:\n"+
-				"  cipher: age\n"+
+				"  cipher: age-pq1\n"+
 				"validate:\n"+
 				"  privateKeyIsUnavailable: warn\n"+
 				"projects:\n"+
@@ -309,8 +414,7 @@ func TestValidateExternalProviderChecks(t *testing.T) {
 		writeFile(t, cfg,
 			"environments: [production]\n"+
 				"secrets:\n"+
-				"  providers:\n"+
-				"    op: {}\n"+
+				"  op: {}\n"+
 				"projects:\n"+
 				"  app:\n"+
 				"    includes: [env/app]\n",

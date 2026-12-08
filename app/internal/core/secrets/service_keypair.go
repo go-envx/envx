@@ -35,10 +35,17 @@ type GenerateKeypairResult struct {
 	PrivateKeyLocation string
 }
 
-// GenerateKeypair creates a group identity, retaining the private key before
-// committing the matching public key.
-func (s *Service) GenerateKeypair(group string) (GenerateKeypairResult, error) {
+// GenerateKeypair creates a group identity using algorithm (or the workspace
+// target cipher when empty), retaining the private key before committing the
+// matching public key.
+func (s *Service) GenerateKeypair(
+	group, algorithm string,
+) (GenerateKeypairResult, error) {
 	group, err := NormalizeGroup(group)
+	if err != nil {
+		return GenerateKeypairResult{}, err
+	}
+	cipher, err := s.cipherForAlgorithm(algorithm)
 	if err != nil {
 		return GenerateKeypairResult{}, err
 	}
@@ -51,7 +58,7 @@ func (s *Service) GenerateKeypair(group string) (GenerateKeypairResult, error) {
 			"group %q already has a public key: %w", group, ErrKeypairExists,
 		)
 	}
-	pair, err := s.newKeypair(group)
+	pair, err := s.newKeypair(cipher, group)
 	if err != nil {
 		return GenerateKeypairResult{}, err
 	}
@@ -114,7 +121,9 @@ func (s *Service) inspect(group, publicKey string) (KeypairMetadata, error) {
 			"resolving private key for group %q: %w", group, err,
 		)
 	}
-	if key.Value == "" || s.cipher.ValidateKeypair(publicKey, key.Value) != nil {
+	cipher, ok := s.ciphers.ForPublicKey(publicKey)
+	if !ok || key.Value == "" ||
+		cipher.ValidateKeypair(publicKey, key.Value) != nil {
 		metadata.PrivateKeyStatus = PrivateKeyInvalid
 		return metadata, nil
 	}
@@ -122,9 +131,9 @@ func (s *Service) inspect(group, publicKey string) (KeypairMetadata, error) {
 	return metadata, nil
 }
 
-// newKeypair generates and validates a complete keypair.
-func (s *Service) newKeypair(group string) (crypt.Keypair, error) {
-	pair, err := s.cipher.Keypair()
+// newKeypair generates and validates a complete keypair using cipher.
+func (s *Service) newKeypair(cipher Cipher, group string) (crypt.Keypair, error) {
+	pair, err := cipher.Keypair()
 	if err != nil {
 		return crypt.Keypair{}, fmt.Errorf(
 			"generating keypair for group %q: %w", group, err,
@@ -133,7 +142,7 @@ func (s *Service) newKeypair(group string) (crypt.Keypair, error) {
 	if pair.PublicKey == "" || pair.PrivateKey == "" {
 		return crypt.Keypair{}, errors.New("cipher generated an incomplete keypair")
 	}
-	if err := s.cipher.ValidateKeypair(pair.PublicKey, pair.PrivateKey); err != nil {
+	if err := cipher.ValidateKeypair(pair.PublicKey, pair.PrivateKey); err != nil {
 		return crypt.Keypair{}, fmt.Errorf("generated keypair is invalid: %w", err)
 	}
 	return pair, nil

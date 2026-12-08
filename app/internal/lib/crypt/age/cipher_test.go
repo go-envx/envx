@@ -3,6 +3,7 @@ package age_test
 import (
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -15,9 +16,45 @@ import (
 func TestAgeAlgorithm(t *testing.T) {
 	t.Parallel()
 
+	if age.Algorithm != "age-pq1" {
+		t.Fatalf("Algorithm = %q, want %q", age.Algorithm, "age-pq1")
+	}
 	var c age.Cipher
-	if got := c.Algorithm(); got != age.Algorithm {
-		t.Fatalf("Algorithm() = %q, want %q", got, age.Algorithm)
+	if got := c.Algorithm(); got != "age-pq1" {
+		t.Fatalf("Algorithm() = %q, want %q", got, "age-pq1")
+	}
+}
+
+func TestAgeOwnsPublicKey(t *testing.T) {
+	t.Parallel()
+
+	var c age.Cipher
+	pair, err := c.Keypair()
+	if err != nil {
+		t.Fatalf("Keypair() error = %v", err)
+	}
+
+	tests := []struct {
+		name      string
+		publicKey string
+		want      bool
+	}{
+		{name: "generated", publicKey: pair.PublicKey, want: true},
+		{name: "prefixed", publicKey: "age-pq1-public-key:age1pq1example", want: true},
+		{name: "empty", publicKey: "", want: false},
+		{name: "naclbox", publicKey: "nacl-box-public-key:abc", want: false},
+		{name: "legacy age", publicKey: "age-public-key:age1example", want: false},
+		{name: "private key", publicKey: pair.PrivateKey, want: false},
+		{name: "invalid", publicKey: "invalid", want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.OwnsPublicKey(tc.publicKey); got != tc.want {
+				t.Errorf("OwnsPublicKey(%q) = %v, want %v", tc.publicKey, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -30,19 +67,19 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Keypair() error = %v", err)
 	}
-	if !strings.HasPrefix(pair.PublicKey, "age-public-key:age1pq1") {
-		t.Fatalf("PublicKey = %q, want age-public-key:age1pq1... prefix", pair.PublicKey)
+	if !strings.HasPrefix(pair.PublicKey, "age-pq1-public-key:age1pq1") {
+		t.Fatalf("PublicKey = %q, want age-pq1-public-key:age1pq1... prefix", pair.PublicKey)
 	}
-	if pair.PublicKeyPrefix != "age-public-key:age1pq1" {
+	if pair.PublicKeyPrefix != "age-pq1-public-key:age1pq1" {
 		t.Fatalf(
 			"PublicKeyPrefix = %q, want %q",
 			pair.PublicKeyPrefix,
-			"age-public-key:age1pq1",
+			"age-pq1-public-key:age1pq1",
 		)
 	}
-	if !strings.HasPrefix(pair.PrivateKey, "age-private-key:AGE-SECRET-KEY-PQ-1") {
+	if !strings.HasPrefix(pair.PrivateKey, "age-pq1-private-key:AGE-SECRET-KEY-PQ-1") {
 		t.Fatalf(
-			"PrivateKey = %q, want age-private-key:AGE-SECRET-KEY-PQ-1... prefix",
+			"PrivateKey = %q, want age-pq1-private-key:AGE-SECRET-KEY-PQ-1... prefix",
 			pair.PrivateKey,
 		)
 	}
@@ -64,6 +101,65 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 
 	if decrypted != plaintext {
 		t.Fatalf("Decrypt() = %q, want %q", decrypted, plaintext)
+	}
+}
+
+func TestAgeNativeKeypairRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	var c age.Cipher
+
+	pair, err := c.NativeKeypair()
+	if err != nil {
+		t.Fatalf("NativeKeypair() error = %v", err)
+	}
+	if !strings.HasPrefix(pair.PublicKey, "age1pq1") ||
+		strings.HasPrefix(pair.PublicKey, "age-pq1-public-key:") {
+		t.Fatalf("PublicKey = %q, want native age1pq1... key", pair.PublicKey)
+	}
+	if pair.PublicKeyPrefix != "age1pq1" {
+		t.Fatalf("PublicKeyPrefix = %q, want %q", pair.PublicKeyPrefix, "age1pq1")
+	}
+	if !strings.HasPrefix(pair.PrivateKey, "AGE-SECRET-KEY-PQ-1") ||
+		strings.HasPrefix(pair.PrivateKey, "age-pq1-private-key:") {
+		t.Fatalf(
+			"PrivateKey = %q, want native AGE-SECRET-KEY-PQ-1... key",
+			pair.PrivateKey,
+		)
+	}
+
+	recipient, err := agepkg.ParseHybridRecipient(pair.PublicKey)
+	if err != nil {
+		t.Fatalf("ParseHybridRecipient() error = %v", err)
+	}
+	identity, err := agepkg.ParseHybridIdentity(pair.PrivateKey)
+	if err != nil {
+		t.Fatalf("ParseHybridIdentity() error = %v", err)
+	}
+
+	plaintext := "hello native age world"
+	var buf bytes.Buffer
+	w, err := agepkg.Encrypt(&buf, recipient)
+	if err != nil {
+		t.Fatalf("age.Encrypt() error = %v", err)
+	}
+	if _, err := io.WriteString(w, plaintext); err != nil {
+		t.Fatalf("WriteString() error = %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	r, err := agepkg.Decrypt(&buf, identity)
+	if err != nil {
+		t.Fatalf("age.Decrypt() error = %v", err)
+	}
+	decrypted, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("ReadAll() error = %v", err)
+	}
+	if string(decrypted) != plaintext {
+		t.Fatalf("Decrypt() = %q, want %q", string(decrypted), plaintext)
 	}
 }
 
@@ -139,7 +235,7 @@ func TestAgeValidateKeypairErrors(t *testing.T) {
 		},
 		{
 			name:       "corrupted public key",
-			publicKey:  "age-public-key:corrupted",
+			publicKey:  "age-pq1-public-key:corrupted",
 			privateKey: pair.PrivateKey,
 		},
 		{
@@ -150,7 +246,7 @@ func TestAgeValidateKeypairErrors(t *testing.T) {
 		{
 			name:       "corrupted private key",
 			publicKey:  pair.PublicKey,
-			privateKey: "age-private-key:corrupted",
+			privateKey: "age-pq1-private-key:corrupted",
 		},
 		{
 			name:       "mismatched keys",
@@ -184,7 +280,7 @@ func TestAgeEncryptInvalidKey(t *testing.T) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
 	}
 
-	if _, err := c.Encrypt("plaintext", "age-public-key:corrupt"); !errors.Is(
+	if _, err := c.Encrypt("plaintext", "age-pq1-public-key:corrupt"); !errors.Is(
 		err, crypt.ErrInvalidKey,
 	) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
@@ -202,7 +298,7 @@ func TestAgeDecryptInvalidKey(t *testing.T) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
 	}
 
-	if _, err := c.Decrypt([]byte("data"), "age-private-key:corrupt"); !errors.Is(
+	if _, err := c.Decrypt([]byte("data"), "age-pq1-private-key:corrupt"); !errors.Is(
 		err, crypt.ErrInvalidKey,
 	) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
@@ -218,8 +314,8 @@ func TestAgeRejectsClassicX25519Keys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateX25519Identity() error = %v", err)
 	}
-	classicPub := "age-public-key:" + classic.Recipient().String()
-	classicPriv := "age-private-key:" + classic.String()
+	classicPub := "age-pq1-public-key:" + classic.Recipient().String()
+	classicPriv := "age-pq1-private-key:" + classic.String()
 
 	hybrid, err := c.Keypair()
 	if err != nil {

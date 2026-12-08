@@ -19,8 +19,8 @@ type valueResolverFactory struct {
 	secretsReader secrets.Reader
 	// localEnvPath locates the machine-local env file holding private keys.
 	localEnvPath string
-	// cipher decrypts stored values.
-	cipher secrets.Decrypter
+	// ciphers provides the target cipher and supported cryptographic engines.
+	ciphers *secrets.Ciphers
 	// providers declares the enabled external providers.
 	providers workspace.ProvidersConfig
 }
@@ -35,7 +35,7 @@ func (f valueResolverFactory) newValueResolver(
 		return nil, err
 	}
 	storeResolver, err := secrets.NewResolver(
-		f.secretsReader, keys, f.cipher, params.Reveal,
+		f.secretsReader, keys, f.ciphers, params.Reveal,
 	)
 	if err != nil {
 		return nil, err
@@ -62,7 +62,7 @@ func (f Factory) NewEnvService(configPath string) (*env.Service, error) {
 
 // envService wires the environment service over the shared host lookup.
 func envService(o workspaceOptions) (*env.Service, error) {
-	cipher, err := newCipher(o.workspace.Secrets.Cipher)
+	ciphers, err := newCiphers(o.workspace.Secrets.Cipher)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func envService(o workspaceOptions) (*env.Service, error) {
 		hostEnv:       o.hostEnv,
 		secretsReader: store,
 		localEnvPath:  o.workspace.LocalEnvPath,
-		cipher:        cipher,
+		ciphers:       ciphers,
 		providers:     o.workspace.Secrets.Providers,
 	}
 	return env.New(o.workspace, env.Dependencies{

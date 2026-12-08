@@ -31,19 +31,52 @@ func (Cipher) Algorithm() string {
 	return Algorithm
 }
 
-// Keypair creates a NaCl Box keypair and returns self-identifying textual keys.
-func (Cipher) Keypair() (crypt.Keypair, error) {
+// OwnsPublicKey reports whether publicKey carries the NaCl Box public-key prefix.
+func (Cipher) OwnsPublicKey(publicKey string) bool {
+	return strings.HasPrefix(publicKey, publicKeyPrefix)
+}
+
+// PublicKeyPrefix returns the fixed prefix preceding the variable public key body.
+func (Cipher) PublicKeyPrefix() string {
+	return publicKeyPrefix
+}
+
+// NativeKeypair creates a Curve25519 keypair and returns the 32-byte public and
+// 32-byte private keys in standard padded base64 without envx prefixes.
+func (Cipher) NativeKeypair() (crypt.Keypair, error) {
 	pub, priv, err := boxpkg.GenerateKey(rand.Reader)
 	if err != nil {
 		return crypt.Keypair{}, fmt.Errorf("generate NaCl Box keypair: %w", err)
 	}
 
+	return crypt.Keypair{
+		PublicKey:  base64.StdEncoding.EncodeToString(pub[:]),
+		PrivateKey: base64.StdEncoding.EncodeToString(priv[:]),
+	}, nil
+}
+
+// Keypair creates a NaCl Box keypair and returns self-identifying textual keys.
+func (c Cipher) Keypair() (crypt.Keypair, error) {
+	native, err := c.NativeKeypair()
+	if err != nil {
+		return crypt.Keypair{}, err
+	}
+
+	pub, err := base64.StdEncoding.DecodeString(native.PublicKey)
+	if err != nil {
+		return crypt.Keypair{}, fmt.Errorf("decode native NaCl Box public key: %w", err)
+	}
+	priv, err := base64.StdEncoding.DecodeString(native.PrivateKey)
+	if err != nil {
+		return crypt.Keypair{}, fmt.Errorf("decode native NaCl Box private key: %w", err)
+	}
+
 	privKeyMaterial := make([]byte, 0, keySize*2)
-	privKeyMaterial = append(privKeyMaterial, pub[:]...)
-	privKeyMaterial = append(privKeyMaterial, priv[:]...)
+	privKeyMaterial = append(privKeyMaterial, pub...)
+	privKeyMaterial = append(privKeyMaterial, priv...)
 
 	return crypt.Keypair{
-		PublicKey:       publicKeyPrefix + base64.RawURLEncoding.EncodeToString(pub[:]),
+		PublicKey:       publicKeyPrefix + base64.RawURLEncoding.EncodeToString(pub),
 		PublicKeyPrefix: publicKeyPrefix,
 		PrivateKey: privateKeyPrefix +
 			base64.RawURLEncoding.EncodeToString(privKeyMaterial),

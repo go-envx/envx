@@ -42,6 +42,9 @@
 	},
 	// Extension Settings
 	"go.toolsManagement.autoUpdate": true,
+	"gopls": {
+		"build.buildFlags": ["-tags=e2e"]
+	},
 	"biome.suggestInstallingGlobally": false,
 	"extensions.ignoreRecommendations": true
 }
