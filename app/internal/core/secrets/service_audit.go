@@ -11,6 +11,9 @@ type StoredSecret struct {
 	// AlgorithmUnsupported reports a well-formed envelope whose algorithm is
 	// unsupported or disagrees with its group's public key.
 	AlgorithmUnsupported bool
+	// KeypairMismatch reports a supported envelope whose keypair identifier
+	// differs from its group's public key.
+	KeypairMismatch bool
 	// AlgorithmMismatch reports a supported envelope whose algorithm differs
 	// from the configured target cipher.
 	AlgorithmMismatch bool
@@ -126,12 +129,12 @@ func (s *Service) storedSecret(
 		entry.AlgorithmUnsupported = true
 		return entry
 	}
-	if publicKey != "" {
-		if groupCipher, ok := s.ciphers.ForPublicKey(publicKey); ok &&
-			!env.sealedBy(groupCipher.Algorithm()) {
+	if groupCipher, ok := s.ciphers.ForPublicKey(publicKey); ok {
+		if !env.sealedBy(groupCipher.Algorithm()) {
 			entry.AlgorithmUnsupported = true
 			return entry
 		}
+		entry.KeypairMismatch = !env.sealedFor(publicKey)
 	}
 	entry.AlgorithmMismatch = !env.sealedBy(s.ciphers.Target().Algorithm())
 	return entry

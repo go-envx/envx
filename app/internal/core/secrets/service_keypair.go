@@ -3,6 +3,7 @@ package secrets
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 )
@@ -41,6 +42,7 @@ type GenerateKeypairResult struct {
 func (s *Service) GenerateKeypair(
 	group, algorithm string,
 ) (GenerateKeypairResult, error) {
+	at := time.Now()
 	group, err := NormalizeGroup(group)
 	if err != nil {
 		return GenerateKeypairResult{}, err
@@ -62,7 +64,7 @@ func (s *Service) GenerateKeypair(
 	if err != nil {
 		return GenerateKeypairResult{}, err
 	}
-	if err := s.keys.Retain(group, pair); err != nil {
+	if err := s.keys.Retain(group, pair, at); err != nil {
 		return GenerateKeypairResult{}, fmt.Errorf(
 			"writing private key for group %q: %w", group, err,
 		)
@@ -123,7 +125,9 @@ func (s *Service) inspect(group, publicKey string) (KeypairMetadata, error) {
 	}
 	cipher, ok := s.ciphers.ForPublicKey(publicKey)
 	if !ok || key.Value == "" ||
-		cipher.ValidateKeypair(publicKey, key.Value) != nil {
+		validateKeypair(
+			cipher, crypt.Keypair{PublicKey: publicKey, PrivateKey: key.Value},
+		) != nil {
 		metadata.PrivateKeyStatus = PrivateKeyInvalid
 		return metadata, nil
 	}
@@ -133,16 +137,17 @@ func (s *Service) inspect(group, publicKey string) (KeypairMetadata, error) {
 
 // newKeypair generates and validates a complete keypair using cipher.
 func (s *Service) newKeypair(cipher Cipher, group string) (crypt.Keypair, error) {
-	pair, err := cipher.Keypair()
+	native, err := cipher.Keypair()
 	if err != nil {
 		return crypt.Keypair{}, fmt.Errorf(
 			"generating keypair for group %q: %w", group, err,
 		)
 	}
-	if pair.PublicKey == "" || pair.PrivateKey == "" {
+	if native.PublicKey == "" || native.PrivateKey == "" {
 		return crypt.Keypair{}, errors.New("cipher generated an incomplete keypair")
 	}
-	if err := cipher.ValidateKeypair(pair.PublicKey, pair.PrivateKey); err != nil {
+	pair := encodeKeypair(cipher.Algorithm(), native)
+	if err := validateKeypair(cipher, pair); err != nil {
 		return crypt.Keypair{}, fmt.Errorf("generated keypair is invalid: %w", err)
 	}
 	return pair, nil

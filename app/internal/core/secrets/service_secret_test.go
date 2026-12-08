@@ -218,14 +218,14 @@ func TestGetRejectsBadAlgorithmWithoutResolvingKeys(t *testing.T) {
 		PublicKey: agePub,
 		Values: map[string]string{
 			"MALFORMED":   "encrypted-age-pq1:",
-			"UNSUPPORTED": "encrypted-rot13:AAEC",
-			"MISMATCH":    "encrypted-nacl-box:AAEC",
+			"UNSUPPORTED": "encrypted-rot13:00000000:AAEC",
+			"MISMATCH":    "encrypted-nacl-box:00000000:AAEC",
 		},
 	})
 	f.store.put(secrets.Group{
 		Name:      "badpub",
 		PublicKey: "rot13-public-key:abc",
-		Values:    map[string]string{"TOKEN": "encrypted-age-pq1:AAEC"},
+		Values:    map[string]string{"TOKEN": "encrypted-age-pq1:00000000:AAEC"},
 	})
 
 	tests := []struct {

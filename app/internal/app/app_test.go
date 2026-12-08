@@ -483,14 +483,8 @@ func TestNewScaffoldServiceNeedsNoWorkspace(t *testing.T) {
 func TestNewCiphersWiresAllSupportedCiphers(t *testing.T) {
 	t.Parallel()
 
-	agePair, err := (age.Cipher{}).Keypair()
-	if err != nil {
-		t.Fatalf("age Keypair: %v", err)
-	}
-	naclPair, err := (naclbox.Cipher{}).Keypair()
-	if err != nil {
-		t.Fatalf("naclbox Keypair: %v", err)
-	}
+	agePub := "age-pq1-public-key:00000000:age1pq1x"
+	naclPub := "nacl-box-public-key:00000000:AAAA"
 
 	for _, target := range []string{age.Algorithm, naclbox.Algorithm} {
 		t.Run(target, func(t *testing.T) {
@@ -508,11 +502,11 @@ func TestNewCiphersWiresAllSupportedCiphers(t *testing.T) {
 					t.Errorf("ForAlgorithm(%q) = (%v, %v)", alg, c, ok)
 				}
 			}
-			if c, ok := ciphers.ForPublicKey(agePair.PublicKey); !ok ||
+			if c, ok := ciphers.ForPublicKey(agePub); !ok ||
 				c.Algorithm() != age.Algorithm {
 				t.Errorf("ForPublicKey(age) = (%v, %v)", c, ok)
 			}
-			if c, ok := ciphers.ForPublicKey(naclPair.PublicKey); !ok ||
+			if c, ok := ciphers.ForPublicKey(naclPub); !ok ||
 				c.Algorithm() != naclbox.Algorithm {
 				t.Errorf("ForPublicKey(naclbox) = (%v, %v)", c, ok)
 			}

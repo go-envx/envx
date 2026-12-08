@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
@@ -158,7 +159,7 @@ func TestInspectKeypairUsesGroupCipher(t *testing.T) {
 	if err := f.keys.Retain("unsupported", crypt.Keypair{
 		PublicKey:  unsupportedPub,
 		PrivateKey: "rot13-private-key:xyz",
-	}); err != nil {
+	}, time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	meta, err = f.service.InspectKeypair("unsupported")

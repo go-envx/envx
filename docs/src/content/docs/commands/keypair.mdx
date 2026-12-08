@@ -24,7 +24,7 @@ envx keypair <command> [flags]
 envx keypair generate <group> [--cipher <algorithm>]
 ```
 
-Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`, writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp and public-key comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
+Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`, writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
 
 ```sh
 envx keypair generate production
@@ -43,7 +43,7 @@ Inspects the group without writing files or prompting. The private-key status is
 ```sh
 envx keypair inspect production
 # Keypair for group "production":
-#   public key: age-pq1-public-key:age1pq1...
+#   public key: age-pq1-public-key:3f9c2a1b:age1pq1...
 #   private key: valid
 ```
 

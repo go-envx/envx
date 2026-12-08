@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
@@ -164,7 +165,7 @@ func (k *memKeys) Resolve(group, publicKey string) (secrets.PrivateKey, error) {
 }
 
 // Retain implements secrets.Keys.
-func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
+func (k *memKeys) Retain(group string, pair crypt.Keypair, at time.Time) error {
 	if k.retainErr != nil {
 		return k.retainErr
 	}
@@ -176,7 +177,7 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
 }
 
 // Restore implements secrets.Keys.
-func (k *memKeys) Restore(group string, pair crypt.Keypair) error {
+func (k *memKeys) Restore(group string, pair crypt.Keypair, at time.Time) error {
 	k.restores++
 	if k.byPublic[group] == nil {
 		k.byPublic[group] = make(map[string]string)

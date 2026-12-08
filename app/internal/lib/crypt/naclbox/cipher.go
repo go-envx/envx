@@ -6,8 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
-	"strings"
 
+	"golang.org/x/crypto/curve25519"
 	boxpkg "golang.org/x/crypto/nacl/box"
 
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
@@ -16,14 +16,11 @@ import (
 // Algorithm identifies the NaCl Box encryption algorithm.
 const Algorithm = "nacl-box"
 
-const (
-	publicKeyPrefix  = "nacl-box-public-key:"
-	privateKeyPrefix = "nacl-box-private-key:"
-	keySize          = 32
-)
+const keySize = 32
 
 // Cipher implements cryptographic operations with anonymous NaCl sealed boxes.
-// The zero value is usable.
+// Native keys are 32-byte Curve25519 keys in standard padded base64. The zero
+// value is usable.
 type Cipher struct{}
 
 // Algorithm identifies the envelope algorithm produced by the NaCl Box cipher.
@@ -31,19 +28,9 @@ func (Cipher) Algorithm() string {
 	return Algorithm
 }
 
-// OwnsPublicKey reports whether publicKey carries the NaCl Box public-key prefix.
-func (Cipher) OwnsPublicKey(publicKey string) bool {
-	return strings.HasPrefix(publicKey, publicKeyPrefix)
-}
-
-// PublicKeyPrefix returns the fixed prefix preceding the variable public key body.
-func (Cipher) PublicKeyPrefix() string {
-	return publicKeyPrefix
-}
-
-// NativeKeypair creates a Curve25519 keypair and returns the 32-byte public and
-// 32-byte private keys in standard padded base64 without envx prefixes.
-func (Cipher) NativeKeypair() (crypt.Keypair, error) {
+// Keypair creates a Curve25519 keypair and returns the 32-byte public and
+// 32-byte private keys in standard padded base64.
+func (Cipher) Keypair() (crypt.Keypair, error) {
 	pub, priv, err := boxpkg.GenerateKey(rand.Reader)
 	if err != nil {
 		return crypt.Keypair{}, fmt.Errorf("generate NaCl Box keypair: %w", err)
@@ -55,48 +42,26 @@ func (Cipher) NativeKeypair() (crypt.Keypair, error) {
 	}, nil
 }
 
-// Keypair creates a NaCl Box keypair and returns self-identifying textual keys.
-func (c Cipher) Keypair() (crypt.Keypair, error) {
-	native, err := c.NativeKeypair()
+// PublicKey derives the native public key from a native private key.
+func (Cipher) PublicKey(privateKey string) (string, error) {
+	_, pub, err := decodePrivateKey(privateKey)
 	if err != nil {
-		return crypt.Keypair{}, err
+		return "", err
 	}
-
-	pub, err := base64.StdEncoding.DecodeString(native.PublicKey)
-	if err != nil {
-		return crypt.Keypair{}, fmt.Errorf("decode native NaCl Box public key: %w", err)
-	}
-	priv, err := base64.StdEncoding.DecodeString(native.PrivateKey)
-	if err != nil {
-		return crypt.Keypair{}, fmt.Errorf("decode native NaCl Box private key: %w", err)
-	}
-
-	privKeyMaterial := make([]byte, 0, keySize*2)
-	privKeyMaterial = append(privKeyMaterial, pub...)
-	privKeyMaterial = append(privKeyMaterial, priv...)
-
-	return crypt.Keypair{
-		PublicKey:       publicKeyPrefix + base64.RawURLEncoding.EncodeToString(pub),
-		PublicKeyPrefix: publicKeyPrefix,
-		PrivateKey: privateKeyPrefix +
-			base64.RawURLEncoding.EncodeToString(privKeyMaterial),
-	}, nil
+	return base64.StdEncoding.EncodeToString(pub[:]), nil
 }
 
 // ValidateKeypair checks that both NaCl Box keys are valid and correspond.
 func (Cipher) ValidateKeypair(publicKey, privateKey string) error {
-	pub, err := decodeKey(publicKey, publicKeyPrefix, "public", keySize)
+	pub, err := decodeKey(publicKey, "public")
 	if err != nil {
 		return err
 	}
-	privBundle, err := decodeKey(
-		privateKey, privateKeyPrefix, "private", keySize*2,
-	)
+	_, derived, err := decodePrivateKey(privateKey)
 	if err != nil {
 		return err
 	}
-
-	if !bytes.Equal(pub, privBundle[:keySize]) {
+	if !bytes.Equal(pub[:], derived[:]) {
 		return fmt.Errorf(
 			"%w: NaCl Box public and private keys do not match",
 			crypt.ErrInvalidKey,
@@ -108,16 +73,13 @@ func (Cipher) ValidateKeypair(publicKey, privateKey string) error {
 // Encrypt encrypts plaintext for a NaCl Box recipient and returns native sealed
 // box bytes.
 func (Cipher) Encrypt(plaintext, publicKey string) ([]byte, error) {
-	keyBytes, err := decodeKey(publicKey, publicKeyPrefix, "public", keySize)
+	recipient, err := decodeKey(publicKey, "public")
 	if err != nil {
 		return nil, err
 	}
 
-	var recipient [keySize]byte
-	copy(recipient[:], keyBytes)
-
 	ciphertext, err := boxpkg.SealAnonymous(
-		nil, []byte(plaintext), &recipient, rand.Reader,
+		nil, []byte(plaintext), recipient, rand.Reader,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("encrypt with NaCl Box: %w", err)
@@ -125,20 +87,14 @@ func (Cipher) Encrypt(plaintext, publicKey string) ([]byte, error) {
 	return ciphertext, nil
 }
 
-// Decrypt decrypts native NaCl sealed-box bytes with a private key bundle.
+// Decrypt decrypts native NaCl sealed-box bytes with a native private key.
 func (Cipher) Decrypt(ciphertext []byte, privateKey string) (string, error) {
-	bundle, err := decodeKey(
-		privateKey, privateKeyPrefix, "private", keySize*2,
-	)
+	priv, pub, err := decodePrivateKey(privateKey)
 	if err != nil {
 		return "", err
 	}
 
-	var pub, priv [keySize]byte
-	copy(pub[:], bundle[:keySize])
-	copy(priv[:], bundle[keySize:])
-
-	plaintext, ok := boxpkg.OpenAnonymous(nil, ciphertext, &pub, &priv)
+	plaintext, ok := boxpkg.OpenAnonymous(nil, ciphertext, pub, priv)
 	if !ok {
 		return "", fmt.Errorf(
 			"%w: NaCl Box authentication failed", crypt.ErrDecrypt,
@@ -147,20 +103,32 @@ func (Cipher) Decrypt(ciphertext []byte, privateKey string) (string, error) {
 	return string(plaintext), nil
 }
 
-// decodeKey decodes a marked key and validates its exact byte length.
-func decodeKey(key, prefix, kind string, expectedLen int) ([]byte, error) {
-	encoded, found := strings.CutPrefix(key, prefix)
-	if !found {
-		return nil, fmt.Errorf(
-			"%w: not a NaCl Box %s key", crypt.ErrInvalidKey, kind,
+// decodePrivateKey decodes a native private key and derives its public key.
+func decodePrivateKey(privateKey string) (priv, pub *[keySize]byte, err error) {
+	priv, err = decodeKey(privateKey, "private")
+	if err != nil {
+		return nil, nil, err
+	}
+	derived, err := curve25519.X25519(priv[:], curve25519.Basepoint)
+	if err != nil {
+		return nil, nil, fmt.Errorf(
+			"%w: derive NaCl Box public key: %w", crypt.ErrInvalidKey, err,
 		)
 	}
+	pub = new([keySize]byte)
+	copy(pub[:], derived)
+	return priv, pub, nil
+}
 
-	keyMaterial, err := base64.RawURLEncoding.DecodeString(encoded)
-	if err != nil || len(keyMaterial) != expectedLen {
+// decodeKey decodes a native standard-base64 key of exactly keySize bytes.
+func decodeKey(key, kind string) (*[keySize]byte, error) {
+	raw, err := base64.StdEncoding.DecodeString(key)
+	if err != nil || len(raw) != keySize {
 		return nil, fmt.Errorf(
 			"%w: malformed NaCl Box %s key", crypt.ErrInvalidKey, kind,
 		)
 	}
-	return keyMaterial, nil
+	out := new([keySize]byte)
+	copy(out[:], raw)
+	return out, nil
 }

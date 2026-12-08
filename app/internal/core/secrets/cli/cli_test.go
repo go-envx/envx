@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
@@ -174,7 +175,7 @@ func (k *memKeys) Resolve(group, publicKey string) (secrets.PrivateKey, error) {
 }
 
 // Retain implements secrets.Keys.
-func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
+func (k *memKeys) Retain(group string, pair crypt.Keypair, at time.Time) error {
 	if k.byPublic[group] == nil {
 		k.byPublic[group] = make(map[string]string)
 	}
@@ -183,8 +184,8 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair) error {
 }
 
 // Restore implements secrets.Keys.
-func (k *memKeys) Restore(group string, pair crypt.Keypair) error {
-	return k.Retain(group, pair)
+func (k *memKeys) Restore(group string, pair crypt.Keypair, at time.Time) error {
+	return k.Retain(group, pair, at)
 }
 
 // service builds a service for seeding and inspection without recording a

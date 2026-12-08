@@ -87,15 +87,12 @@ func (c *Ciphers) ForAlgorithm(algorithm string) (Cipher, bool) {
 	return cipher, ok
 }
 
-// ForPublicKey returns the registered cipher that owns publicKey, if any.
+// ForPublicKey returns the registered cipher for the algorithm named by an
+// envx public key, if any.
 func (c *Ciphers) ForPublicKey(publicKey string) (Cipher, bool) {
-	if c == nil || publicKey == "" {
+	algorithm, _, _, err := decodeKey(publicKey, publicKind)
+	if err != nil {
 		return nil, false
 	}
-	for _, cipher := range c.ordered {
-		if cipher.OwnsPublicKey(publicKey) {
-			return cipher, true
-		}
-	}
-	return nil, false
+	return c.ForAlgorithm(algorithm)
 }

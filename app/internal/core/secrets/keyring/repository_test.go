@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 	"github.com/go-envx/envx/v2/app/internal/core/secrets/keyring"
@@ -22,11 +23,11 @@ import (
 
 var (
 	createdCommentRe = regexp.MustCompile(
-		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} with public key `,
+		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$`,
 	)
 	restoredCommentRe = regexp.MustCompile(
 		`(?m)^# restored at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
-			`after a failed rotation, public key `,
+			`after a failed rotation$`,
 	)
 )
 
@@ -124,7 +125,7 @@ func TestResolveFollowsHostEnvFile(t *testing.T) {
 	}
 	if err := repo.Retain("api", crypt.Keypair{
 		PublicKey: "age-pq1-public-key:pub", PrivateKey: "age-pq1-private-key:priv",
-	}); err != nil {
+	}, time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	if got := repo.Location(); got != outside {
@@ -189,7 +190,7 @@ func TestRetainPreservesExistingContentAndWritesComment(t *testing.T) {
 	if err := repo.Retain("api", crypt.Keypair{
 		PublicKey:  "age-pq1-public-key:age1test",
 		PrivateKey: "age-pq1-private-key:new-key",
-	}); err != nil {
+	}, time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 
@@ -208,8 +209,7 @@ func TestRetainPreservesExistingContentAndWritesComment(t *testing.T) {
 			t.Errorf("local env file missing %q:\n%s", line, content)
 		}
 	}
-	if !createdCommentRe.MatchString(content) ||
-		!strings.Contains(content, " with public key age-pq1-public-key:age1test\n") {
+	if !createdCommentRe.MatchString(content) {
 		t.Errorf("local env file missing creation comment:\n%s", content)
 	}
 	testutil.AssertPerm(t, path, 0o600)
@@ -229,7 +229,7 @@ func TestRetainIgnoresLocalEnvFile(t *testing.T) {
 
 	if err := repo.Retain("api", crypt.Keypair{
 		PublicKey: "pub", PrivateKey: "key",
-	}); err != nil {
+	}, time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	dir := filepath.Dir(path)
@@ -265,7 +265,7 @@ func TestRetainIgnoresCustomFileByName(t *testing.T) {
 
 	if err := repo.Retain("api", crypt.Keypair{
 		PublicKey: "pub", PrivateKey: "key",
-	}); err != nil {
+	}, time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	data, err := filex.Read(filepath.Join(filepath.Dir(path), ".gitignore"))
@@ -291,7 +291,7 @@ func TestRetainConcurrentKeepsEveryGroup(t *testing.T) {
 			errs <- repo.Retain(fmt.Sprintf("group_%d", i), crypt.Keypair{
 				PublicKey:  fmt.Sprintf("pub-%d", i),
 				PrivateKey: fmt.Sprintf("key-%d", i),
-			})
+			}, time.Now())
 		})
 	}
 	wg.Wait()
@@ -319,7 +319,7 @@ func TestRetainAppendsAfterMissingNewline(t *testing.T) {
 
 	if err := repo.Retain("api", crypt.Keypair{
 		PublicKey: "pub", PrivateKey: "key",
-	}); err != nil {
+	}, time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	data, err := filex.Read(path)
@@ -338,14 +338,14 @@ func TestRetainExistingActiveKeyIsNotRewritten(t *testing.T) {
 	t.Parallel()
 	repo, path := newRepository(t, "", nil)
 	pair := crypt.Keypair{PublicKey: "pub", PrivateKey: "key"}
-	if err := repo.Retain("api", pair); err != nil {
+	if err := repo.Retain("api", pair, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	before, err := filex.Read(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Retain("api", pair); err != nil {
+	if err := repo.Retain("api", pair, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	after, err := filex.Read(path)
@@ -367,7 +367,7 @@ func TestRetainTightensPermissions(t *testing.T) {
 	}
 	if err := repo.Retain("api", crypt.Keypair{
 		PublicKey: "pub", PrivateKey: "key",
-	}); err != nil {
+	}, time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	testutil.AssertPerm(t, path, 0o600)
@@ -391,7 +391,7 @@ func TestRetainRejectsInvalidInput(t *testing.T) {
 		"private line break": {"api", crypt.Keypair{PublicKey: "p", PrivateKey: "a\nb"}},
 	}
 	for name, tt := range tests {
-		if err := repo.Retain(tt.group, tt.pair); err == nil {
+		if err := repo.Retain(tt.group, tt.pair, time.Now()); err == nil {
 			t.Errorf("%s: Retain succeeded, want error", name)
 		}
 	}
@@ -400,115 +400,28 @@ func TestRetainRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-// TestRetainTruncatesPublicKeyInComment verifies the creation comment truncates
-// public keys to PublicKeyPrefix + 8 characters with "...", omitting "..." when
-// 8 or fewer characters follow the prefix, and falls back to ":" when
-// PublicKeyPrefix is empty.
-func TestRetainTruncatesPublicKeyInComment(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		pair crypt.Keypair
-		want string
-	}{
-		{
-			name: "age-pq1 hybrid key truncated",
-			pair: crypt.Keypair{
-				PublicKey:       "age-pq1-public-key:age1pq1abcdefgh1234567890",
-				PublicKeyPrefix: "age-pq1-public-key:age1pq1",
-				PrivateKey:      "age-pq1-private-key:AGE-SECRET-KEY-PQ-1TEST",
-			},
-			want: "age-pq1-public-key:age1pq1abcdefgh...",
-		},
-		{
-			name: "nacl-box key truncated",
-			pair: crypt.Keypair{
-				PublicKey:       "nacl-box-public-key:1234567890abcdef",
-				PublicKeyPrefix: "nacl-box-public-key:",
-				PrivateKey:      "nacl-box-private-key:priv",
-			},
-			want: "nacl-box-public-key:12345678...",
-		},
-		{
-			name: "exact 8 chars after prefix omits ellipsis",
-			pair: crypt.Keypair{
-				PublicKey:       "nacl-box-public-key:12345678",
-				PublicKeyPrefix: "nacl-box-public-key:",
-				PrivateKey:      "nacl-box-private-key:priv",
-			},
-			want: "nacl-box-public-key:12345678",
-		},
-		{
-			name: "empty prefix falls back to colon",
-			pair: crypt.Keypair{
-				PublicKey:  "custom-prefix:abcdefghijkl",
-				PrivateKey: "priv",
-			},
-			want: "custom-prefix:abcdefgh...",
-		},
-		{
-			name: "empty prefix without colon truncates from start",
-			pair: crypt.Keypair{
-				PublicKey:  "1234567890",
-				PrivateKey: "priv",
-			},
-			want: "12345678...",
-		},
-		{
-			name: "short key without colon omits ellipsis",
-			pair: crypt.Keypair{
-				PublicKey:  "short",
-				PrivateKey: "priv",
-			},
-			want: "short",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			repo, path := newRepository(t, "", nil)
-			if err := repo.Retain("api", tt.pair); err != nil {
-				t.Fatalf("Retain: %v", err)
-			}
-			data, err := filex.Read(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			content := string(data)
-			if !createdCommentRe.MatchString(content) ||
-				!strings.Contains(content, " with public key "+tt.want+"\n") {
-				t.Errorf("local env file comment = %q, want public key %q", content, tt.want)
-			}
-		})
-	}
-}
-
-// TestRestoreAppendsOldKeyWithMatchingPreview verifies Restore appends the old
-// key with a "# restored at" comment matching the original preview and makes
-// it the active resolved key while keeping earlier entries intact.
-func TestRestoreAppendsOldKeyWithMatchingPreview(t *testing.T) {
+// TestRestoreAppendsOldKeyAfterComment verifies Restore appends the old key
+// directly after a "# restored at" comment and makes it the active resolved key
+// while keeping earlier entries intact.
+func TestRestoreAppendsOldKeyAfterComment(t *testing.T) {
 	t.Parallel()
 	repo, path := newRepository(t, "", nil)
 
 	oldPair := crypt.Keypair{
-		PublicKey:       "age-pq1-public-key:age1pq1oldkey123456789",
-		PublicKeyPrefix: "age-pq1-public-key:age1pq1",
-		PrivateKey:      "age-pq1-private-key:old-secret",
+		PublicKey:  "age-pq1-public-key:0ld0ld00:age1pq1oldkey",
+		PrivateKey: "age-pq1-private-key:0ld0ld00:old-secret",
 	}
 	newPair := crypt.Keypair{
-		PublicKey:       "age-pq1-public-key:age1pq1newkey123456789",
-		PublicKeyPrefix: "age-pq1-public-key:age1pq1",
-		PrivateKey:      "age-pq1-private-key:new-secret",
+		PublicKey:  "age-pq1-public-key:2ew2ew20:age1pq1newkey",
+		PrivateKey: "age-pq1-private-key:2ew2ew20:new-secret",
 	}
-	if err := repo.Retain("api", oldPair); err != nil {
+	if err := repo.Retain("api", oldPair, time.Now()); err != nil {
 		t.Fatalf("Retain(old): %v", err)
 	}
-	if err := repo.Retain("api", newPair); err != nil {
+	if err := repo.Retain("api", newPair, time.Now()); err != nil {
 		t.Fatalf("Retain(new): %v", err)
 	}
-	if err := repo.Restore("api", oldPair); err != nil {
+	if err := repo.Restore("api", oldPair, time.Now()); err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
 
@@ -517,18 +430,17 @@ func TestRestoreAppendsOldKeyWithMatchingPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := string(data)
-	wantPreview := "age-pq1-public-key:age1pq1oldkey12..."
-	if !createdCommentRe.MatchString(content) ||
-		!strings.Contains(content, " with public key "+wantPreview+"\n") {
-		t.Errorf("missing creation preview %q in:\n%s", wantPreview, content)
+	if !createdCommentRe.MatchString(content) {
+		t.Errorf("missing creation comment in:\n%s", content)
 	}
-	if !restoredCommentRe.MatchString(content) ||
-		!strings.Contains(
-			content, " after a failed rotation, public key "+wantPreview+"\n",
-		) {
-		t.Errorf("missing restoration preview %q in:\n%s", wantPreview, content)
+	restoredEntry := regexp.MustCompile(
+		restoredCommentRe.String() +
+			`\nENVX_PRIVATE_KEY_API="` + regexp.QuoteMeta(oldPair.PrivateKey) + `"$`,
+	)
+	if !restoredEntry.MatchString(content) {
+		t.Errorf("missing restored old key after comment in:\n%s", content)
 	}
-	wantNewLine := `ENVX_PRIVATE_KEY_API="age-pq1-private-key:new-secret"`
+	wantNewLine := `ENVX_PRIVATE_KEY_API="age-pq1-private-key:2ew2ew20:new-secret"`
 	if !strings.Contains(content, wantNewLine) {
 		t.Errorf("new key entry should remain in file:\n%s", content)
 	}
@@ -549,14 +461,14 @@ func TestRestoreExistingActiveKeyIsNotRewritten(t *testing.T) {
 	t.Parallel()
 	repo, path := newRepository(t, "", nil)
 	pair := crypt.Keypair{PublicKey: "pub", PrivateKey: "key"}
-	if err := repo.Retain("api", pair); err != nil {
+	if err := repo.Retain("api", pair, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	before, err := filex.Read(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Restore("api", pair); err != nil {
+	if err := repo.Restore("api", pair, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	after, err := filex.Read(path)

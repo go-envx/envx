@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 )
@@ -38,12 +39,14 @@ type RotateKeypairsResult struct {
 	Failed []string
 }
 
-// RotateKeypairs rotates each group in turn, continuing past failures. It
-// returns the rotated groups, the names of any groups that failed, and an error
-// joining every failure.
+// RotateKeypairs rotates each group in turn, continuing past failures. Every
+// local env file entry it writes shares the timestamp of this call. It returns
+// the rotated groups, the names of any groups that failed, and an error joining
+// every failure.
 func (s *Service) RotateKeypairs(
 	groups []string, algorithm string,
 ) (RotateKeypairsResult, error) {
+	at := time.Now()
 	normalized := make([]string, 0, len(groups))
 	seen := make(map[string]struct{}, len(groups))
 	for _, raw := range groups {
@@ -65,7 +68,7 @@ func (s *Service) RotateKeypairs(
 	var failed []string
 	var errs []error
 	for _, group := range normalized {
-		result, err := s.RotateKeypair(group, algorithm)
+		result, err := s.rotateKeypair(group, algorithm, at)
 		if err != nil {
 			failed = append(failed, group)
 			errs = append(errs, fmt.Errorf("%s: %w", group, err))
@@ -107,6 +110,14 @@ func (s *Service) RotateAllKeypairs(
 // verification or commit fails without landing the new public key.
 func (s *Service) RotateKeypair(
 	group, algorithm string,
+) (RotateKeypairResult, error) {
+	return s.rotateKeypair(group, algorithm, time.Now())
+}
+
+// rotateKeypair implements RotateKeypair, stamping every local env file entry
+// it writes with at, the time the calling service method was invoked.
+func (s *Service) rotateKeypair(
+	group, algorithm string, at time.Time,
 ) (RotateKeypairResult, error) {
 	group, err := NormalizeGroup(group)
 	if err != nil {
@@ -152,11 +163,7 @@ func (s *Service) RotateKeypair(
 	if err != nil {
 		return RotateKeypairResult{}, err
 	}
-	old := crypt.Keypair{
-		PublicKey:       snap.Group.PublicKey,
-		PublicKeyPrefix: oldCipher.PublicKeyPrefix(),
-		PrivateKey:      oldKey.Value,
-	}
+	old := crypt.Keypair{PublicKey: snap.Group.PublicKey, PrivateKey: oldKey.Value}
 	replacement := Group{
 		Name:      snap.Group.Name,
 		PublicKey: pair.PublicKey,
@@ -173,7 +180,7 @@ func (s *Service) RotateKeypair(
 		refs = append(refs, ref)
 	}
 
-	if err := s.retainForRotation(group, pair, old); err != nil {
+	if err := s.retainForRotation(group, pair, old, at); err != nil {
 		return RotateKeypairResult{}, err
 	}
 	result := RotateKeypairResult{
@@ -185,7 +192,7 @@ func (s *Service) RotateKeypair(
 		Secrets:            refs,
 	}
 	if err := s.store.Commit(snap, replacement); err != nil {
-		return s.handleCommitFailure(group, pair, old, result, err)
+		return s.handleCommitFailure(group, pair, old, at, result, err)
 	}
 	return result, nil
 }
@@ -216,8 +223,10 @@ func (s *Service) decryptForRotation(
 
 // retainForRotation retains the new private key and verifies it is active,
 // restoring old if verification fails or another source shadows the new key.
-func (s *Service) retainForRotation(group string, pair, old crypt.Keypair) error {
-	if err := s.keys.Retain(group, pair); err != nil {
+func (s *Service) retainForRotation(
+	group string, pair, old crypt.Keypair, at time.Time,
+) error {
+	if err := s.keys.Retain(group, pair, at); err != nil {
 		retainErr := fmt.Errorf("writing private key for group %q: %w", group, err)
 		// If Retain failed after writing (e.g. Sync/Close), the new key may
 		// already be active; restore old unless old is still untouched.
@@ -225,16 +234,16 @@ func (s *Service) retainForRotation(group string, pair, old crypt.Keypair) error
 		if resolveErr == nil && resolved.Value == old.PrivateKey {
 			return retainErr
 		}
-		return s.restoreAfterFailure(group, old, retainErr)
+		return s.restoreAfterFailure(group, old, at, retainErr)
 	}
 	resolved, err := s.keys.Resolve(group, pair.PublicKey)
 	if err != nil {
 		cause := fmt.Errorf("verifying private key for group %q: %w", group, err)
-		return s.restoreAfterFailure(group, old, cause)
+		return s.restoreAfterFailure(group, old, at, cause)
 	}
 	if resolved.Value != pair.PrivateKey {
 		return s.restoreAfterFailure(
-			group, old, s.rotationShadowed(group, resolved.Origin),
+			group, old, at, s.rotationShadowed(group, resolved.Origin),
 		)
 	}
 	return nil
@@ -246,6 +255,7 @@ func (s *Service) retainForRotation(group string, pair, old crypt.Keypair) error
 func (s *Service) handleCommitFailure(
 	group string,
 	pair, old crypt.Keypair,
+	at time.Time,
 	result RotateKeypairResult,
 	commitErr error,
 ) (RotateKeypairResult, error) {
@@ -264,7 +274,7 @@ func (s *Service) handleCommitFailure(
 		return result, nil
 	case readErr == nil && current.Group.PublicKey == old.PublicKey:
 		return RotateKeypairResult{}, s.restoreAfterFailure(
-			group, old, commitWrapped,
+			group, old, at, commitWrapped,
 		)
 	case readErr != nil:
 		return RotateKeypairResult{}, errors.Join(
@@ -292,9 +302,9 @@ func (s *Service) handleCommitFailure(
 // rotation step, or joins manual-recovery instructions onto cause if Restore
 // itself fails.
 func (s *Service) restoreAfterFailure(
-	group string, old crypt.Keypair, cause error,
+	group string, old crypt.Keypair, at time.Time, cause error,
 ) error {
-	if err := s.keys.Restore(group, old); err != nil {
+	if err := s.keys.Restore(group, old, at); err != nil {
 		return errors.Join(
 			cause,
 			fmt.Errorf(

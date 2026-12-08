@@ -197,6 +197,7 @@ func (s *Service) audit(r *run) error {
 		Secrets: p.runs(diagnostic.SecretIsNotEncrypted) ||
 			p.runs(diagnostic.AlgorithmUnsupported) ||
 			p.runs(diagnostic.AlgorithmMismatch) ||
+			p.runs(diagnostic.SecretKeypairMismatch) ||
 			p.runs(diagnostic.SecretIsNotReferenced),
 		PublicKeys: p.runs(diagnostic.AlgorithmUnsupported) ||
 			p.runs(diagnostic.AlgorithmMismatch),
@@ -230,6 +231,12 @@ func (s *Service) audit(r *run) error {
 				Key:  key,
 				Message: "stored under an unsupported algorithm or one that " +
 					"disagrees with its group's public key",
+			})
+		case stored.KeypairMismatch:
+			s.record(r, diagnostic.Finding{
+				Code:    diagnostic.SecretKeypairMismatch,
+				Key:     key,
+				Message: "encrypted for a different keypair than its group's public key",
 			})
 		case stored.AlgorithmMismatch:
 			s.record(r, diagnostic.Finding{
