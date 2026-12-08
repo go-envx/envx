@@ -4,9 +4,6 @@
 lockfile = true
 minimum_release_age = "24h"
 
-[hooks]                     # https://mise.jdx.dev/hooks.html
-postinstall = "task install"
-
 [tools]                     # https://mise-versions.jdx.dev/
 
 # ---------------------------------------------------------
