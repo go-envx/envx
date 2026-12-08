@@ -26,8 +26,6 @@ envx keypair generate <group> [--cipher <algorithm>]
 
 Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`, writes its public key to `secrets.yaml`, and appends `ENVX_PRIVATE_KEY_<GROUP>` (with a creation-timestamp comment) to the configured local env file. An existing group is rejected; use `rotate` to replace its keypair.
 
-Both keys carry the same 8-character key ID after their prefix, so you can tell which private key belongs to which public key.
-
 ```sh
 envx keypair generate production
 envx keypair generate production --cipher nacl-box

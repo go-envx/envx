@@ -39,8 +39,8 @@ func TestOpenEnvelope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCiphers: %v", err)
 	}
-	agePub := "age-pq1-public-key:age1pq1example"
-	naclPub := "nacl-box-public-key:abc"
+	agePub := "age-pq1-public-key:00000000:age1pq1example"
+	naclPub := "nacl-box-public-key:00000000:abc"
 
 	tests := []struct {
 		name      string

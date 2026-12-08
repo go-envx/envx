@@ -17,11 +17,9 @@ type stubCipher struct {
 
 func (s stubCipher) Algorithm() string { return s.algorithm }
 
-func (stubCipher) OwnsPublicKey(string) bool { return false }
-
 func (stubCipher) Keypair() (crypt.Keypair, error) { return crypt.Keypair{}, nil }
 
-func (stubCipher) NativeKeypair() (crypt.Keypair, error) { return crypt.Keypair{}, nil }
+func (stubCipher) PublicKey(string) (string, error) { return "", nil }
 
 func (stubCipher) ValidateKeypair(string, string) error { return nil }
 
@@ -34,14 +32,8 @@ func (stubCipher) Decrypt([]byte, string) (string, error) { return "", nil }
 func TestNewCiphers(t *testing.T) {
 	t.Parallel()
 
-	agePair, err := (age.Cipher{}).Keypair()
-	if err != nil {
-		t.Fatalf("age Keypair: %v", err)
-	}
-	naclPair, err := (naclbox.Cipher{}).Keypair()
-	if err != nil {
-		t.Fatalf("naclbox Keypair: %v", err)
-	}
+	agePub := "age-pq1-public-key:00000000:age1pq1x"
+	naclPub := "nacl-box-public-key:00000000:AAAA"
 
 	for _, target := range []string{age.Algorithm, naclbox.Algorithm} {
 		t.Run(target, func(t *testing.T) {
@@ -65,14 +57,14 @@ func TestNewCiphers(t *testing.T) {
 				t.Errorf("ForAlgorithm(rot13) = (%v, %v), want (nil, false)", got, ok)
 			}
 
-			if got, ok := reg.ForPublicKey(agePair.PublicKey); !ok ||
+			if got, ok := reg.ForPublicKey(agePub); !ok ||
 				got.Algorithm() != age.Algorithm {
 				t.Errorf(
 					"ForPublicKey(age) = (%v, %v), want %q",
 					got, ok, age.Algorithm,
 				)
 			}
-			if got, ok := reg.ForPublicKey(naclPair.PublicKey); !ok ||
+			if got, ok := reg.ForPublicKey(naclPub); !ok ||
 				got.Algorithm() != naclbox.Algorithm {
 				t.Errorf(
 					"ForPublicKey(naclbox) = (%v, %v), want %q",
@@ -165,7 +157,8 @@ func TestNilCiphers(t *testing.T) {
 	if got, ok := reg.ForAlgorithm(age.Algorithm); ok || got != nil {
 		t.Errorf("ForAlgorithm() = (%v, %v), want (nil, false)", got, ok)
 	}
-	if got, ok := reg.ForPublicKey("age-pq1-public-key:age1pq1x"); ok || got != nil {
+	got, ok := reg.ForPublicKey("age-pq1-public-key:00000000:age1pq1x")
+	if ok || got != nil {
 		t.Errorf("ForPublicKey() = (%v, %v), want (nil, false)", got, ok)
 	}
 }

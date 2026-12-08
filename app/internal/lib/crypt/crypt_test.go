@@ -29,11 +29,3 @@ func TestKeypair(t *testing.T) {
 		t.Errorf("unexpected keypair fields: %+v", pair)
 	}
 }
-
-// TestKeyID pins the identifier format: the first 8 hex characters of SHA-256.
-func TestKeyID(t *testing.T) {
-	t.Parallel()
-	if got := crypt.KeyID("abc"); got != "ba7816bf" {
-		t.Fatalf("KeyID(abc) = %q, want ba7816bf", got)
-	}
-}

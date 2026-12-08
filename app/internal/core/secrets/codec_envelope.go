@@ -89,14 +89,20 @@ func decodeEnvelope(stored string) (envelope, error) {
 // decrypter.
 type openedEnvelope struct {
 	ref       Reference
-	decrypter Decrypter
+	decrypter Cipher
 	payload   []byte
 }
 
-// decrypt decrypts the opened payload with privateKey and wraps failures with
-// ref.
+// decrypt decrypts the opened payload with an envx privateKey of the
+// envelope's algorithm and wraps failures with ref.
 func (o openedEnvelope) decrypt(privateKey string) (string, error) {
-	plaintext, err := o.decrypter.Decrypt(o.payload, privateKey)
+	native, err := nativePrivateKey(o.decrypter, privateKey)
+	if err != nil {
+		return "", fmt.Errorf(
+			"decrypting secret %q in group %q: %w", o.ref.Key, o.ref.Group, err,
+		)
+	}
+	plaintext, err := o.decrypter.Decrypt(o.payload, native)
 	if err != nil {
 		return "", fmt.Errorf(
 			"decrypting secret %q in group %q: %w", o.ref.Key, o.ref.Group, err,

@@ -5,8 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
-	"io"
-	"strings"
 	"testing"
 
 	boxpkg "golang.org/x/crypto/nacl/box"
@@ -24,38 +22,6 @@ func TestNaClBoxAlgorithm(t *testing.T) {
 	}
 }
 
-func TestNaClBoxOwnsPublicKey(t *testing.T) {
-	t.Parallel()
-
-	var c naclbox.Cipher
-	pair, err := c.Keypair()
-	if err != nil {
-		t.Fatalf("Keypair() error = %v", err)
-	}
-
-	tests := []struct {
-		name      string
-		publicKey string
-		want      bool
-	}{
-		{name: "generated", publicKey: pair.PublicKey, want: true},
-		{name: "prefixed", publicKey: "nacl-box-public-key:example", want: true},
-		{name: "empty", publicKey: "", want: false},
-		{name: "age-pq1", publicKey: "age-pq1-public-key:age1pq1example", want: false},
-		{name: "private key", publicKey: pair.PrivateKey, want: false},
-		{name: "invalid", publicKey: "invalid", want: false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := c.OwnsPublicKey(tc.publicKey); got != tc.want {
-				t.Errorf("OwnsPublicKey(%q) = %v, want %v", tc.publicKey, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestNaClBoxEncryptDecryptRoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -65,15 +31,12 @@ func TestNaClBoxEncryptDecryptRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Keypair() error = %v", err)
 	}
-
-	pub, ok := strings.CutPrefix(pair.PublicKey, "nacl-box-public-key:")
-	id, body, _ := strings.Cut(pub, ":")
-	raw, err := base64.RawURLEncoding.DecodeString(body)
-	if !ok || err != nil || id != crypt.KeyID(base64.StdEncoding.EncodeToString(raw)) {
-		t.Fatalf("PublicKey = %q, want nacl-box-public-key:<id>:<key>", pair.PublicKey)
-	}
-	if !strings.HasPrefix(pair.PrivateKey, "nacl-box-private-key:"+id+":") {
-		t.Fatalf("PrivateKey does not carry public key id %q", id)
+	keys := map[string]string{"public": pair.PublicKey, "private": pair.PrivateKey}
+	for name, key := range keys {
+		raw, err := base64.StdEncoding.DecodeString(key)
+		if err != nil || len(raw) != 32 {
+			t.Fatalf("%s key %q, want 32 bytes of standard base64", name, key)
+		}
 	}
 
 	if err := c.ValidateKeypair(pair.PublicKey, pair.PrivateKey); err != nil {
@@ -100,69 +63,47 @@ func TestNaClBoxEncryptDecryptRoundTrip(t *testing.T) {
 	}
 }
 
-func TestNaClBoxNativeKeypairRoundTrip(t *testing.T) {
+func TestNaClBoxPublicKey(t *testing.T) {
 	t.Parallel()
 
 	var c naclbox.Cipher
-
-	pair, err := c.NativeKeypair()
+	pair, err := c.Keypair()
 	if err != nil {
-		t.Fatalf("NativeKeypair() error = %v", err)
+		t.Fatalf("Keypair() error = %v", err)
 	}
-	if strings.HasPrefix(pair.PublicKey, "nacl-box-public-key:") {
-		t.Fatalf("PublicKey = %q, want native key without prefix", pair.PublicKey)
-	}
-	if strings.HasPrefix(pair.PrivateKey, "nacl-box-private-key:") {
-		t.Fatalf("PrivateKey = %q, want native key without prefix", pair.PrivateKey)
-	}
-	if !strings.HasSuffix(pair.PublicKey, "=") ||
-		!strings.HasSuffix(pair.PrivateKey, "=") {
-		t.Fatalf(
-			"keys (%q, %q) want standard padded base64",
-			pair.PublicKey, pair.PrivateKey,
-		)
-	}
-
-	pubBytes, err := base64.StdEncoding.DecodeString(pair.PublicKey)
+	got, err := c.PublicKey(pair.PrivateKey)
 	if err != nil {
-		t.Fatalf("DecodeString(PublicKey) error = %v", err)
+		t.Fatalf("PublicKey() error = %v", err)
 	}
-	if len(pubBytes) != 32 {
-		t.Fatalf("len(pubBytes) = %d, want 32", len(pubBytes))
+	if got != pair.PublicKey {
+		t.Fatalf("PublicKey() = %q, want %q", got, pair.PublicKey)
 	}
+	if _, err := c.PublicKey("AQID"); !errors.Is(err, crypt.ErrInvalidKey) {
+		t.Fatalf("PublicKey(short) error = %v, want ErrInvalidKey", err)
+	}
+}
 
-	privBytes, err := base64.StdEncoding.DecodeString(pair.PrivateKey)
-	if err != nil {
-		t.Fatalf("DecodeString(PrivateKey) error = %v", err)
-	}
-	if len(privBytes) != 32 {
-		t.Fatalf("len(privBytes) = %d, want 32", len(privBytes))
-	}
+// TestNaClBoxDecryptFromPrivateKeyOnly verifies Decrypt needs only the
+// private key, deriving the public key itself.
+func TestNaClBoxDecryptFromPrivateKeyOnly(t *testing.T) {
+	t.Parallel()
 
-	var recipientPub, recipientPriv [32]byte
-	copy(recipientPub[:], pubBytes)
-	copy(recipientPriv[:], privBytes)
-
-	senderPub, senderPriv, err := boxpkg.GenerateKey(rand.Reader)
+	pub, priv, err := boxpkg.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatalf("box.GenerateKey() error = %v", err)
 	}
-
-	var nonce [24]byte
-	if _, err := io.ReadFull(rand.Reader, nonce[:]); err != nil {
-		t.Fatalf("io.ReadFull(nonce) error = %v", err)
+	sealed, err := boxpkg.SealAnonymous(nil, []byte("hello"), pub, rand.Reader)
+	if err != nil {
+		t.Fatalf("SealAnonymous() error = %v", err)
 	}
 
-	plaintext := "hello native box"
-	sealed := boxpkg.Seal(
-		nil, []byte(plaintext), &nonce, &recipientPub, senderPriv,
-	)
-	opened, ok := boxpkg.Open(nil, sealed, &nonce, senderPub, &recipientPriv)
-	if !ok {
-		t.Fatal("box.Open() returned false")
+	privateKey := base64.StdEncoding.EncodeToString(priv[:])
+	got, err := naclbox.Cipher{}.Decrypt(sealed, privateKey)
+	if err != nil {
+		t.Fatalf("Decrypt() error = %v", err)
 	}
-	if string(opened) != plaintext {
-		t.Fatalf("box.Open() = %q, want %q", string(opened), plaintext)
+	if got != "hello" {
+		t.Fatalf("Decrypt() = %q, want %q", got, "hello")
 	}
 }
 
@@ -211,70 +152,21 @@ func TestNaClBoxValidateKeypairErrors(t *testing.T) {
 		publicKey  string
 		privateKey string
 	}{
+		{"malformed public key base64", "???", pair.PrivateKey},
+		{"short public key", "AQID", pair.PrivateKey},
+		{"malformed private key base64", pair.PublicKey, "???"},
+		{"short private key", pair.PublicKey, "AQID"},
 		{
-			name:       "missing public prefix",
-			publicKey:  "invalid-pub",
-			privateKey: pair.PrivateKey,
+			"envx public key",
+			"nacl-box-public-key:00000000:" + pair.PublicKey, pair.PrivateKey,
 		},
-		{
-			name:       "malformed public key base64",
-			publicKey:  "nacl-box-public-key:00000000:???",
-			privateKey: pair.PrivateKey,
-		},
-		{
-			name:       "short public key",
-			publicKey:  "nacl-box-public-key:00000000:AQID",
-			privateKey: pair.PrivateKey,
-		},
-		{
-			name:       "missing private prefix",
-			publicKey:  pair.PublicKey,
-			privateKey: "invalid-priv",
-		},
-		{
-			name:       "malformed private key base64",
-			publicKey:  pair.PublicKey,
-			privateKey: "nacl-box-private-key:00000000:???",
-		},
-		{
-			name:       "short private key",
-			publicKey:  pair.PublicKey,
-			privateKey: "nacl-box-private-key:00000000:AQID",
-		},
-		{
-			name:       "mismatched keys",
-			publicKey:  pair.PublicKey,
-			privateKey: other.PrivateKey,
-		},
-		{
-			name:       "missing key id",
-			publicKey:  strings.Replace(pair.PublicKey, ":"+keyID(pair.PublicKey)+":", ":", 1),
-			privateKey: pair.PrivateKey,
-		},
-		{
-			name:       "tampered public key id",
-			publicKey:  retag(pair.PublicKey, "00000000"),
-			privateKey: pair.PrivateKey,
-		},
-		{
-			name:       "tampered private key id",
-			publicKey:  pair.PublicKey,
-			privateKey: retag(pair.PrivateKey, "00000000"),
-		},
-		{
-			name:       "private key carrying another keypair's id",
-			publicKey:  other.PublicKey,
-			privateKey: retag(pair.PrivateKey, keyID(other.PublicKey)),
-		},
+		{"mismatched keys", pair.PublicKey, other.PrivateKey},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			err := c.ValidateKeypair(tc.publicKey, tc.privateKey)
-			if err == nil {
-				t.Fatal("expected error, got nil")
-			}
 			if !errors.Is(err, crypt.ErrInvalidKey) {
 				t.Fatalf("expected ErrInvalidKey, got %v", err)
 			}
@@ -282,49 +174,15 @@ func TestNaClBoxValidateKeypairErrors(t *testing.T) {
 	}
 }
 
-func TestNaClBoxEncryptInvalidKey(t *testing.T) {
+func TestNaClBoxEncryptDecryptInvalidKey(t *testing.T) {
 	t.Parallel()
 
 	var c naclbox.Cipher
 
-	if _, err := c.Encrypt("plaintext", "invalid-pub"); !errors.Is(
-		err, crypt.ErrInvalidKey,
-	) {
-		t.Fatalf("expected ErrInvalidKey, got %v", err)
+	if _, err := c.Encrypt("plaintext", "short"); !errors.Is(err, crypt.ErrInvalidKey) {
+		t.Fatalf("Encrypt() error = %v, want ErrInvalidKey", err)
 	}
-
-	if _, err := c.Encrypt("plaintext", "nacl-box-public-key:00000000:short"); !errors.Is(
-		err, crypt.ErrInvalidKey,
-	) {
-		t.Fatalf("expected ErrInvalidKey, got %v", err)
+	if _, err := c.Decrypt([]byte("data"), "short"); !errors.Is(err, crypt.ErrInvalidKey) {
+		t.Fatalf("Decrypt() error = %v, want ErrInvalidKey", err)
 	}
-}
-
-func TestNaClBoxDecryptInvalidKey(t *testing.T) {
-	t.Parallel()
-
-	var c naclbox.Cipher
-
-	if _, err := c.Decrypt([]byte("data"), "invalid-priv"); !errors.Is(
-		err, crypt.ErrInvalidKey,
-	) {
-		t.Fatalf("expected ErrInvalidKey, got %v", err)
-	}
-
-	_, err := c.Decrypt([]byte("data"), "nacl-box-private-key:00000000:short")
-	if !errors.Is(err, crypt.ErrInvalidKey) {
-		t.Fatalf("expected ErrInvalidKey, got %v", err)
-	}
-}
-
-// keyID returns the identifier embedded in an envx key.
-func keyID(key string) string {
-	_, rest, _ := strings.Cut(key, ":")
-	id, _, _ := strings.Cut(rest, ":")
-	return id
-}
-
-// retag replaces the identifier embedded in an envx key.
-func retag(key, id string) string {
-	return strings.Replace(key, ":"+keyID(key)+":", ":"+id+":", 1)
 }

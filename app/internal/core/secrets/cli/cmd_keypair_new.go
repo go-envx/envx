@@ -58,7 +58,7 @@ func newKeypairNewCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			pair, err := ciphers.Target().NativeKeypair()
+			pair, err := ciphers.Target().Keypair()
 			if err != nil {
 				return err
 			}

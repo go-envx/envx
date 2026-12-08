@@ -78,10 +78,11 @@ func (f *fixture) seedGroup(
 	t *testing.T, group string, cipher secrets.Cipher,
 ) string {
 	t.Helper()
-	pair, err := cipher.Keypair()
+	native, err := cipher.Keypair()
 	if err != nil {
 		t.Fatalf("Keypair(%s): %v", cipher.Algorithm(), err)
 	}
+	pair := secrets.EncodeKeypair(cipher.Algorithm(), native)
 	if err := f.keys.Retain(group, pair, time.Now()); err != nil {
 		t.Fatalf("Retain(%s): %v", group, err)
 	}

@@ -39,18 +39,13 @@ type Keys interface {
 	Restore(group string, pair crypt.Keypair, at time.Time) error
 }
 
-// Decrypter decrypts native ciphertext for one algorithm.
-type Decrypter interface {
-	Algorithm() string
-	Decrypt(ciphertext []byte, privateKey string) (string, error)
-}
-
-// Cipher is a complete cryptographic engine.
+// Cipher is a complete cryptographic engine operating on native keys; envx
+// key encoding lives in codec_key.go.
 type Cipher interface {
-	Decrypter
-	OwnsPublicKey(publicKey string) bool
+	Algorithm() string
 	Keypair() (crypt.Keypair, error)
-	NativeKeypair() (crypt.Keypair, error)
+	PublicKey(privateKey string) (string, error)
 	ValidateKeypair(publicKey, privateKey string) error
 	Encrypt(plaintext, publicKey string) ([]byte, error)
+	Decrypt(ciphertext []byte, privateKey string) (string, error)
 }

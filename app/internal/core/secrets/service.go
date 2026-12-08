@@ -58,7 +58,13 @@ func (s *Service) cipherForAlgorithm(algorithm string) (Cipher, error) {
 func (s *Service) seal(
 	cipher Cipher, ref Reference, plaintext, publicKey string,
 ) (string, error) {
-	native, err := cipher.Encrypt(plaintext, publicKey)
+	nativeKey, err := nativePublicKey(cipher, publicKey)
+	if err != nil {
+		return "", fmt.Errorf(
+			"encrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
+		)
+	}
+	native, err := cipher.Encrypt(plaintext, nativeKey)
 	if err != nil {
 		return "", fmt.Errorf(
 			"encrypting secret %q in group %q: %w", ref.Key, ref.Group, err,
