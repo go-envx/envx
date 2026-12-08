@@ -16,7 +16,7 @@
     "ghcr.io/devcontainers-extra/features/mise": {}
   },
   // Lifecycle scripts (https://containers.dev/implementors/json_reference/#lifecycle-scripts)
-  "postStartCommand": "mise install --yes",
+  "postStartCommand": "mise install --yes && mise exec -- task install",
   "waitFor": "postStartCommand",
   // IDE Customizations
   "customizations": {

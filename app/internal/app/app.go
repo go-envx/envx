@@ -14,6 +14,9 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 )
 
+// localEnvPathVar overrides the workspace's local env file path.
+const localEnvPathVar = "ENVX_LOCAL_ENV_PATH"
+
 // Factory assembles feature services on demand. The zero value reads the
 // process environment.
 type Factory struct {
@@ -38,6 +41,7 @@ func (f Factory) loadWorkspaceOptions(configPath string) (workspaceOptions, erro
 	}
 	he := hostenv.NewLookup(hostenv.Options{
 		File:    ws.LocalEnvPath,
+		FileVar: localEnvPathVar,
 		Environ: f.Environ,
 	})
 	return workspaceOptions{

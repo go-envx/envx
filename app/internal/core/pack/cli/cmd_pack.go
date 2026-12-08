@@ -22,8 +22,8 @@ const (
 		only the selected environments' overlays), and a filtered secrets store
 		holding only the values those environments reference.
 
-		It excludes the local env file — supply private keys at runtime through
-		ENVX_PRIVATE_KEY_<GROUP> — every unselected environment's overlays, and
+		It excludes the local env and keys files — supply private keys at runtime
+		through ENVX_PRIVATE_KEY — every unselected environment's overlays, and
 		(being run-only) every public key. Nothing is decrypted: secrets stay
 		encrypted and decrypt at runtime exactly as they do for a normal run.
 

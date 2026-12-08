@@ -10,25 +10,25 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
-func TestEnsureIgnoredRejectsEmptyPath(t *testing.T) {
+func TestEnsureIgnoredRuleRejectsEmptyPath(t *testing.T) {
 	t.Parallel()
 
-	if err := EnsureIgnored(""); err == nil {
-		t.Fatal("EnsureIgnored() accepted an empty path")
+	if err := EnsureIgnoredRule("", "cache.dat"); err == nil {
+		t.Fatal("EnsureIgnoredRule() accepted an empty path")
 	}
-	if err := EnsureIgnored("   "); err == nil {
-		t.Fatal("EnsureIgnored() accepted a whitespace path")
+	if err := EnsureIgnoredRule("   ", "cache.dat"); err == nil {
+		t.Fatal("EnsureIgnoredRule() accepted a whitespace path")
 	}
 }
 
-func TestEnsureIgnoredCreatesLocalRule(t *testing.T) {
+func TestEnsureIgnoredRuleCreatesLocalRule(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	targetPath := filepath.Join(dir, "build", "cache.dat")
 
-	if err := EnsureIgnored(targetPath); err != nil {
-		t.Fatalf("EnsureIgnored(): %v", err)
+	if err := EnsureIgnoredRule(targetPath, "cache.dat"); err != nil {
+		t.Fatalf("EnsureIgnoredRule(): %v", err)
 	}
 
 	ignoreFile := filepath.Join(dir, "build", ".gitignore")
@@ -41,8 +41,8 @@ func TestEnsureIgnoredCreatesLocalRule(t *testing.T) {
 	}
 
 	// Calling again should be idempotent and not duplicate the entry.
-	if err := EnsureIgnored(targetPath); err != nil {
-		t.Fatalf("EnsureIgnored() second call: %v", err)
+	if err := EnsureIgnoredRule(targetPath, "cache.dat"); err != nil {
+		t.Fatalf("EnsureIgnoredRule() second call: %v", err)
 	}
 	data2, err := os.ReadFile(ignoreFile) //nolint:gosec // path is test-local.
 	if err != nil {
@@ -53,7 +53,7 @@ func TestEnsureIgnoredCreatesLocalRule(t *testing.T) {
 	}
 }
 
-func TestEnsureIgnoredAppendsToExistingWithoutTrailingNewline(t *testing.T) {
+func TestEnsureIgnoredRuleAppendsToExistingWithoutTrailingNewline(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -63,8 +63,8 @@ func TestEnsureIgnoredAppendsToExistingWithoutTrailingNewline(t *testing.T) {
 	}
 
 	targetPath := filepath.Join(dir, "cache.dat")
-	if err := EnsureIgnored(targetPath); err != nil {
-		t.Fatalf("EnsureIgnored(): %v", err)
+	if err := EnsureIgnoredRule(targetPath, "cache.dat"); err != nil {
+		t.Fatalf("EnsureIgnoredRule(): %v", err)
 	}
 
 	data, err := os.ReadFile(ignoreFile) //nolint:gosec // path is test-local.
@@ -79,7 +79,7 @@ func TestEnsureIgnoredAppendsToExistingWithoutTrailingNewline(t *testing.T) {
 	testutil.AssertPerm(t, ignoreFile, 0o600)
 }
 
-func TestEnsureIgnoredSkipsWhenAlreadyIgnoredWithSlash(t *testing.T) {
+func TestEnsureIgnoredRuleSkipsWhenAlreadyIgnoredWithSlash(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -90,8 +90,8 @@ func TestEnsureIgnoredSkipsWhenAlreadyIgnoredWithSlash(t *testing.T) {
 	}
 
 	targetPath := filepath.Join(dir, "cache.dat")
-	if err := EnsureIgnored(targetPath); err != nil {
-		t.Fatalf("EnsureIgnored(): %v", err)
+	if err := EnsureIgnoredRule(targetPath, "cache.dat"); err != nil {
+		t.Fatalf("EnsureIgnoredRule(): %v", err)
 	}
 
 	data, err := os.ReadFile(ignoreFile) //nolint:gosec // path is test-local.
@@ -103,14 +103,14 @@ func TestEnsureIgnoredSkipsWhenAlreadyIgnoredWithSlash(t *testing.T) {
 	}
 }
 
-func TestEnsureIgnoredSkipsWhenGitUnavailable(t *testing.T) {
+func TestEnsureIgnoredRuleSkipsWhenGitUnavailable(t *testing.T) {
 	gitlessPath := t.TempDir()
 	t.Setenv("PATH", gitlessPath)
 
 	dir := t.TempDir()
 	targetPath := filepath.Join(dir, "cache.dat")
-	if err := EnsureIgnored(targetPath); err != nil {
-		t.Fatalf("EnsureIgnored(): %v", err)
+	if err := EnsureIgnoredRule(targetPath, "cache.dat"); err != nil {
+		t.Fatalf("EnsureIgnoredRule(): %v", err)
 	}
 
 	// Should not have created a .gitignore when git is missing.

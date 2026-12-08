@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
@@ -33,9 +31,36 @@ func TestGenerateKeypair(t *testing.T) {
 	if _, ok := f.keys.byPublic["api"][res.Keypair.PublicKey]; !ok {
 		t.Error("private key was not retained under its public key")
 	}
+	if len(res.Warnings) != 0 {
+		t.Errorf("Warnings = %q, want none", res.Warnings)
+	}
 
 	_, err = f.service.GenerateKeypair("api", "")
 	mustErrorIs(t, err, secrets.ErrKeypairExists)
+}
+
+// TestGenerateKeypairWarnsWhenKeysOverridden verifies generation still retains
+// and commits when a key source replaces the keys file, and warns about it.
+func TestGenerateKeypairWarnsWhenKeysOverridden(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.keys.override = "ENVX_PRIVATE_KEY in the process environment"
+
+	res, err := f.service.GenerateKeypair("api", "")
+	if err != nil {
+		t.Fatalf("GenerateKeypair: %v", err)
+	}
+	if f.store.groups["api"].PublicKey != res.Keypair.PublicKey {
+		t.Error("public key was not committed")
+	}
+	if _, ok := f.keys.byPublic["api"][res.Keypair.PublicKey]; !ok {
+		t.Error("private key was not retained")
+	}
+	if len(res.Warnings) != 1 ||
+		!strings.Contains(res.Warnings[0], `group "api"`) ||
+		!strings.Contains(res.Warnings[0], f.keys.override) {
+		t.Errorf("Warnings = %q, want one naming the group and override", res.Warnings)
+	}
 }
 
 // TestGenerateKeypairRetainFailureCommitsNothing verifies no public key is
@@ -124,8 +149,8 @@ func TestGenerateKeypairUsesTarget(t *testing.T) {
 }
 
 // TestInspectKeypairUsesGroupCipher verifies InspectKeypair validates groups
-// using their public key's cipher regardless of target, and treats an
-// unsupported public key as invalid when a private key is present.
+// using their public key's cipher regardless of target, and reports an
+// unsupported public key, which carries no keypair id, as not available.
 func TestInspectKeypairUsesGroupCipher(t *testing.T) {
 	t.Parallel()
 	f := newMultiCipherFixture(t, age.Algorithm)
@@ -153,18 +178,7 @@ func TestInspectKeypairUsesGroupCipher(t *testing.T) {
 	f.store.put(secrets.Group{Name: "unsupported", PublicKey: unsupportedPub})
 	meta, err = f.service.InspectKeypair("unsupported")
 	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyNotAvailable {
-		t.Errorf("unsupported missing key: %+v, %v", meta, err)
-	}
-
-	if err := f.keys.Retain("unsupported", crypt.Keypair{
-		PublicKey:  unsupportedPub,
-		PrivateKey: "rot13-private-key:xyz",
-	}, time.Now()); err != nil {
-		t.Fatalf("Retain: %v", err)
-	}
-	meta, err = f.service.InspectKeypair("unsupported")
-	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyInvalid {
-		t.Errorf("unsupported present key: %+v, %v", meta, err)
+		t.Errorf("unsupported key: %+v, %v", meta, err)
 	}
 }
 

@@ -48,6 +48,8 @@ type memStore struct {
 type memKeys struct {
 	// byPublic maps group, then public key, to the retained private key.
 	byPublic map[string]map[string]string
+	// override is returned by Override.
+	override string
 }
 
 // commandCase is one secrets command with arguments that succeed against
@@ -166,10 +168,16 @@ func (k *memKeys) Location() string {
 	return "mem://keys"
 }
 
+// Override implements secrets.Keys.
+func (k *memKeys) Override() (string, error) { return k.override, nil }
+
 // Resolve implements secrets.KeySource.
-func (k *memKeys) Resolve(group, publicKey string) (secrets.PrivateKey, error) {
-	if key, ok := k.byPublic[group][publicKey]; ok {
-		return secrets.PrivateKey{Value: key, Origin: secrets.OriginStore}, nil
+func (k *memKeys) Resolve(group, id string) (secrets.PrivateKey, error) {
+	for publicKey, key := range k.byPublic[group] {
+		_, rest, _ := strings.Cut(publicKey, "-public-key:")
+		if keyID, _, _ := strings.Cut(rest, ":"); keyID == id {
+			return secrets.PrivateKey{Value: key, Origin: secrets.OriginStore}, nil
+		}
 	}
 	return secrets.PrivateKey{}, secrets.ErrKeyNotAvailable
 }
@@ -181,11 +189,6 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair, at time.Time) error {
 	}
 	k.byPublic[group][pair.PublicKey] = pair.PrivateKey
 	return nil
-}
-
-// Restore implements secrets.Keys.
-func (k *memKeys) Restore(group string, pair crypt.Keypair, at time.Time) error {
-	return k.Retain(group, pair, at)
 }
 
 // service builds a service for seeding and inspection without recording a

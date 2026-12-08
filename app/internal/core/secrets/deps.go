@@ -21,22 +21,21 @@ type Store interface {
 	Commit(expected Snapshot, replacement Group) error
 }
 
-// KeySource resolves a group's active private key (the file keyring ignores
-// publicKey and returns the highest-priority or last-defined entry for group).
-// Unavailable keys wrap ErrKeyNotAvailable; malformed key material wraps
-// ErrInvalidKey.
+// KeySource resolves the private key whose keypair identifier is id, as an
+// envelope or public key carries it; group only labels errors. Unavailable
+// keys wrap ErrKeyNotAvailable; malformed key material wraps ErrInvalidKey.
 type KeySource interface {
-	Resolve(group, publicKey string) (PrivateKey, error)
+	Resolve(group, id string) (PrivateKey, error)
 }
 
-// Keys resolves and durably retains private keys. at stamps the written entry;
-// a rotation passes one at to both Retain and Restore so a restored entry
-// carries the exact timestamp of the key it replaces.
+// Keys resolves and durably retains private keys. at stamps the written entry.
 type Keys interface {
 	KeySource
 	Location() string
 	Retain(group string, pair crypt.Keypair, at time.Time) error
-	Restore(group string, pair crypt.Keypair, at time.Time) error
+	// Override describes the key source that replaces the local keys file, such
+	// as "ENVX_PRIVATE_KEY in the process environment", or "" when none does.
+	Override() (string, error)
 }
 
 // Cipher is a complete cryptographic engine operating on native keys; envx

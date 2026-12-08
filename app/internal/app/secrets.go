@@ -24,7 +24,7 @@ func secretsService(o workspaceOptions) (*secrets.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	keys, err := keyring.New(o.workspace.LocalEnvPath, o.hostEnv)
+	keys, err := keyring.New(o.workspace.LocalKeysPath, o.workspace.Root, o.hostEnv)
 	if err != nil {
 		return nil, err
 	}

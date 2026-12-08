@@ -35,6 +35,23 @@ func encodeKeypair(algorithm string, native crypt.Keypair) crypt.Keypair {
 	}
 }
 
+// PrivateKeyID returns the keypair identifier an envx private key carries,
+// without checking it against the key material.
+func PrivateKeyID(key string) (string, error) {
+	_, id, _, err := decodePrivateKey(key)
+	return id, err
+}
+
+// publicKeyID returns the keypair identifier of an envx public key, or an
+// empty string when the key is malformed.
+func publicKeyID(publicKey string) string {
+	_, id, _, err := decodeKey(publicKey, publicKind)
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
 // decodePublicKey splits an envx public key and checks its identifier.
 func decodePublicKey(key string) (algorithm, id, native string, err error) {
 	algorithm, id, native, err = decodeKey(key, publicKind)

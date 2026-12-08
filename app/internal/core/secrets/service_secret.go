@@ -47,7 +47,7 @@ func (s *Service) GetSecret(group, key string) (GetSecretResult, error) {
 	if err != nil {
 		return GetSecretResult{}, err
 	}
-	privateKey, err := s.keys.Resolve(ref.Group, snap.Group.PublicKey)
+	privateKey, err := s.keys.Resolve(ref.Group, opened.keypairID)
 	if err != nil {
 		return GetSecretResult{}, fmt.Errorf(
 			"resolving private key for group %q: %w", ref.Group, err,

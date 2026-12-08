@@ -22,7 +22,8 @@ import (
 func TestPackWritesPerProjectDirectories(t *testing.T) {
 	t.Parallel()
 	f := newSampleFixture(t)
-	f.write(t, "envx.local.env", "ENVX_PRIVATE_KEY_SHARED=\"PRIVATE\"\n")
+	f.write(t, "envx.local.env", "REGION=eu\n")
+	f.write(t, "envx.local.keys", "age-pq1-private-key:00000000:PRIVATE\n")
 	out := filepath.Join(t.TempDir(), "dist")
 
 	result := f.pack(t, PackParams{Environments: []string{"production"}, OutDir: out})
@@ -405,12 +406,13 @@ func TestPackProtectsLocalEnvFile(t *testing.T) {
 	}
 }
 
-// TestPackNeverBundlesLocalEnvFile verifies a file at the default path stays
-// out of the bundle.
-func TestPackNeverBundlesLocalEnvFile(t *testing.T) {
+// TestPackNeverBundlesLocalFiles verifies the local env and keys files at their
+// default paths stay out of the bundle.
+func TestPackNeverBundlesLocalFiles(t *testing.T) {
 	t.Parallel()
 	f := newSampleFixture(t)
 	f.ws.LocalEnvPath = f.write(t, "envx.local.env", "A=b\n")
+	f.ws.LocalKeysPath = f.write(t, "envx.local.keys", "age-pq1-private-key:00000000:k\n")
 	out := filepath.Join(t.TempDir(), "dist")
 	f.pack(t, PackParams{OutDir: out})
 	for _, file := range listFiles(t, out) {
@@ -420,12 +422,14 @@ func TestPackNeverBundlesLocalEnvFile(t *testing.T) {
 	}
 }
 
-// TestPackDropsLocalEnvPath verifies the bundle manifest drops localEnvPath.
-func TestPackDropsLocalEnvPath(t *testing.T) {
+// TestPackDropsLocalPaths verifies the bundle manifest drops localEnvPath and
+// localKeysPath.
+func TestPackDropsLocalPaths(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "production")
 	f.ws.Path = f.write(t, "envx.yaml", "environments: [production]\n"+
 		"localEnvPath: ../machine.env\n"+
+		"localKeysPath: ../machine.keys\n"+
 		"projects:\n  app:\n    includes: [env/app]\n")
 	f.project("app", "env/app")
 	f.write(t, "env/app.yaml", "A: b\n")
@@ -434,8 +438,9 @@ func TestPackDropsLocalEnvPath(t *testing.T) {
 	f.pack(t, PackParams{OutDir: out})
 
 	manifest := readFile(t, out, "envx.yaml")
-	if strings.Contains(manifest, "localEnvPath") {
-		t.Errorf("manifest kept localEnvPath:\n%s", manifest)
+	if strings.Contains(manifest, "localEnvPath") ||
+		strings.Contains(manifest, "localKeysPath") {
+		t.Errorf("manifest kept a local path:\n%s", manifest)
 	}
 }
 

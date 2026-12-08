@@ -21,15 +21,22 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
-var (
-	createdCommentRe = regexp.MustCompile(
-		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$`,
-	)
-	restoredCommentRe = regexp.MustCompile(
-		`(?m)^# restored at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
-			`after a failed rotation$`,
-	)
+var createdCommentRe = regexp.MustCompile(
+	`(?m)^# api created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$`,
 )
+
+// privateKey returns a well-formed envx private key for an 8-character id.
+func privateKey(id string) string {
+	return "age-pq1-private-key:" + id + ":native-" + id
+}
+
+// pair returns a keypair whose private key carries id.
+func pair(id string) crypt.Keypair {
+	return crypt.Keypair{
+		PublicKey:  "age-pq1-public-key:" + id + ":public-" + id,
+		PrivateKey: privateKey(id),
+	}
+}
 
 // hostEnv returns a host lookup over process vars.
 func hostEnv(vars map[string]string) *hostenv.Lookup {
@@ -40,106 +47,189 @@ func hostEnv(vars map[string]string) *hostenv.Lookup {
 	return hostenv.From(environ)
 }
 
-// newRepository returns a keyring repository over a temp local env file seeded
-// with content.
+// newRepository returns a keyring repository over a temp local keys file
+// seeded with content.
 func newRepository(
 	t *testing.T, content string, vars map[string]string,
 ) (repo *keyring.Repository, path string) {
 	t.Helper()
-	path = filepath.Join(t.TempDir(), "envx.local.env")
+	path = filepath.Join(t.TempDir(), "envx.local.keys")
 	if content != "" {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	repo, err := keyring.New(path, hostEnv(vars))
+	repo, err := keyring.New(path, filepath.Dir(path), hostEnv(vars))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	return repo, path
 }
 
-// TestResolvePrecedence verifies the process environment beats the local env
-// file, and that the file supplies OriginStore.
-func TestResolvePrecedence(t *testing.T) {
+// TestResolveMatchesByKeypairID verifies keys separated by any whitespace,
+// around comments and blank lines, are selected by the id they carry, and that
+// the last of several keys with one id wins.
+func TestResolveMatchesByKeypairID(t *testing.T) {
 	t.Parallel()
-	const file = "# local keys\nENVX_PRIVATE_KEY_API=\"file-key\"\n"
-
-	tests := []struct {
-		name       string
-		vars       map[string]string
-		wantValue  string
-		wantOrigin string
-	}{
-		{"file", nil, "file-key", secrets.OriginStore},
-		{
-			"process",
-			map[string]string{"ENVX_PRIVATE_KEY_API": "process-key"},
-			"process-key", "ENVX_PRIVATE_KEY_API",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			repo, _ := newRepository(t, file, tt.vars)
-			key, err := repo.Resolve("Api", "")
-			if err != nil {
-				t.Fatalf("Resolve: %v", err)
-			}
-			if key.Value != tt.wantValue || key.Origin != tt.wantOrigin {
-				t.Errorf("Resolve = %+v, want %s from %s", key, tt.wantValue, tt.wantOrigin)
-			}
-		})
-	}
-}
-
-// TestResolveUsesLastDefinedEntry verifies duplicate ENVX_PRIVATE_KEY_<GROUP>
-// entries in the local env file resolve to the last definition.
-func TestResolveUsesLastDefinedEntry(t *testing.T) {
-	t.Parallel()
-	const file = "ENVX_PRIVATE_KEY_API=\"old-key\"\nENVX_PRIVATE_KEY_API=\"new-key\"\n"
-
+	file := "# api\n" + privateKey("aaaaaaaa") + "\n\n" +
+		"  # web and worker\r\n" +
+		privateKey("bbbbbbbb") + " \t" + privateKey("cccccccc") + "\n" +
+		"age-pq1-private-key:aaaaaaaa:replacement\n"
 	repo, _ := newRepository(t, file, nil)
-	key, err := repo.Resolve("api", "")
-	if err != nil {
-		t.Fatalf("Resolve: %v", err)
-	}
-	if key.Value != "new-key" || key.Origin != secrets.OriginStore {
-		t.Errorf("Resolve = %+v, want new-key from %s", key, secrets.OriginStore)
+
+	for id, want := range map[string]string{
+		"aaaaaaaa": "age-pq1-private-key:aaaaaaaa:replacement",
+		"bbbbbbbb": privateKey("bbbbbbbb"),
+		"cccccccc": privateKey("cccccccc"),
+	} {
+		key, err := repo.Resolve("any", id)
+		if err != nil || key.Value != want || key.Origin != secrets.OriginStore {
+			t.Errorf("Resolve(%s) = %+v, %v; want %q from store", id, key, err, want)
+		}
 	}
 }
 
-// TestResolveFollowsHostEnvFile verifies a hostEnv-configured local env file
-// (including ENVX_LOCAL_ENV) is used for both Resolve and Retain.
-func TestResolveFollowsHostEnvFile(t *testing.T) {
+// TestResolveProcessVarReplacesFile verifies ENVX_PRIVATE_KEY in the process
+// environment is the only source when set.
+func TestResolveProcessVarReplacesFile(t *testing.T) {
 	t.Parallel()
-
-	outside := filepath.Join(t.TempDir(), "machine.env")
-	lookup := hostenv.NewLookup(hostenv.Options{
-		File:    filepath.Join(t.TempDir(), "ignored.env"),
-		Environ: func() []string { return []string{"ENVX_LOCAL_ENV=" + outside} },
+	repo, _ := newRepository(t, privateKey("aaaaaaaa")+"\n", map[string]string{
+		keyring.KeysVar: "# ci\n" + privateKey("bbbbbbbb") + " " + privateKey("cccccccc"),
 	})
-	repo, err := keyring.New(filepath.Join(t.TempDir(), "fallback.env"), lookup)
+
+	key, err := repo.Resolve("api", "cccccccc")
+	if err != nil || key.Value != privateKey("cccccccc") || key.Origin != keyring.KeysVar {
+		t.Errorf("Resolve = %+v, %v; want key from %s", key, err, keyring.KeysVar)
+	}
+	_, err = repo.Resolve("api", "aaaaaaaa")
+	if !errors.Is(err, secrets.ErrKeyNotAvailable) {
+		t.Errorf("Resolve(file key) error = %v, want %v", err, secrets.ErrKeyNotAvailable)
+	}
+}
+
+// TestOverrideProcessVar verifies Override describes a process ENVX_PRIVATE_KEY
+// and is empty when it is unset.
+func TestOverrideProcessVar(t *testing.T) {
+	t.Parallel()
+	for vars, want := range map[string]string{
+		"":                     "",
+		privateKey("aaaaaaaa"): keyring.KeysVar + " in the process environment",
+	} {
+		env := map[string]string{}
+		if vars != "" {
+			env[keyring.KeysVar] = vars
+		}
+		repo, _ := newRepository(t, "", env)
+		if got, err := repo.Override(); err != nil || got != want {
+			t.Errorf("Override = %q, %v; want %q", got, err, want)
+		}
+	}
+}
+
+// localEnvRepository returns a repository over dir whose host environment is
+// the given local env file content layered under environ.
+func localEnvRepository(
+	t *testing.T, dir, content string, environ ...string,
+) *keyring.Repository {
+	t.Helper()
+	localEnv := filepath.Join(dir, "envx.local.env")
+	if err := os.WriteFile(localEnv, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lookup := hostenv.NewLookup(hostenv.Options{
+		File: localEnv, Environ: func() []string { return environ },
+	})
+	repo, err := keyring.New(filepath.Join(dir, "envx.local.keys"), dir, lookup)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Retain("api", crypt.Keypair{
-		PublicKey: "age-pq1-public-key:pub", PrivateKey: "age-pq1-private-key:priv",
-	}, time.Now()); err != nil {
+	return repo
+}
+
+// TestLocalEnvFileKeyReplacesKeysFile verifies ENVX_PRIVATE_KEY in the local
+// env file replaces the local keys file, that the process value wins over it,
+// and that Retain still writes to the keys file while Override names the env
+// file.
+func TestLocalEnvFileKeyReplacesKeysFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	keysFile := filepath.Join(dir, "envx.local.keys")
+	fileKey := []byte(privateKey("aaaaaaaa") + "\n")
+	if err := os.WriteFile(keysFile, fileKey, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	content := fmt.Sprintf("%s=%q\n", keyring.KeysVar, privateKey("bbbbbbbb"))
+	repo := localEnvRepository(t, dir, content)
+
+	key, err := repo.Resolve("api", "bbbbbbbb")
+	if err != nil || key.Value != privateKey("bbbbbbbb") || key.Origin != keyring.KeysVar {
+		t.Errorf("Resolve = %+v, %v; want key from local env file", key, err)
+	}
+	_, err = repo.Resolve("api", "aaaaaaaa")
+	if !errors.Is(err, secrets.ErrKeyNotAvailable) {
+		t.Errorf("Resolve(file key) error = %v, want %v", err, secrets.ErrKeyNotAvailable)
+	}
+	if err := repo.Retain("api", pair("cccccccc"), time.Now()); err != nil {
+		t.Fatalf("Retain: %v", err)
+	}
+	data, err := filex.Read(keysFile)
+	if err != nil || !strings.Contains(string(data), privateKey("cccccccc")) {
+		t.Errorf("keys file = %q, %v; want the retained key", data, err)
+	}
+	_, err = repo.Resolve("api", "cccccccc")
+	if !errors.Is(err, secrets.ErrKeyNotAvailable) {
+		t.Errorf("Resolve(retained key) error = %v, want the override to win", err)
+	}
+	override, err := repo.Override()
+	want := keyring.KeysVar + " in " + filepath.Join(dir, "envx.local.env")
+	if err != nil || override != want {
+		t.Errorf("Override = %q, %v; want %q", override, err, want)
+	}
+
+	process := localEnvRepository(
+		t, t.TempDir(), content, keyring.KeysVar+"="+privateKey("cccccccc"),
+	)
+	if _, err := process.Resolve("api", "cccccccc"); err != nil {
+		t.Errorf("Resolve(process key) error = %v, want process value to win", err)
+	}
+}
+
+// TestLocalEnvFileSelectsKeysFile verifies ENVX_LOCAL_KEYS_PATH in the local env
+// file redirects the local keys file.
+func TestLocalEnvFileSelectsKeysFile(t *testing.T) {
+	t.Parallel()
+	outside := filepath.Join(t.TempDir(), "machine.keys")
+	repo := localEnvRepository(t, t.TempDir(), keyring.FileVar+"="+outside+"\n")
+
+	if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	if got := repo.Location(); got != outside {
 		t.Errorf("Location = %q, want %q", got, outside)
 	}
-	key, err := repo.Resolve("api", "age-pq1-public-key:pub")
-	if err != nil || key.Value != "age-pq1-private-key:priv" ||
-		key.Origin != secrets.OriginStore {
-		t.Errorf("Resolve = %+v, %v; want age-pq1-private-key:priv from store", key, err)
+}
+
+// TestLocalKeysVarSelectsFile verifies ENVX_LOCAL_KEYS_PATH redirects both Resolve
+// and Retain.
+func TestLocalKeysVarSelectsFile(t *testing.T) {
+	t.Parallel()
+	outside := filepath.Join(t.TempDir(), "machine.keys")
+	repo, _ := newRepository(t, "", map[string]string{keyring.FileVar: outside})
+
+	if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
+		t.Fatalf("Retain: %v", err)
+	}
+	if got := repo.Location(); got != outside {
+		t.Errorf("Location = %q, want %q", got, outside)
+	}
+	key, err := repo.Resolve("api", "aaaaaaaa")
+	if err != nil || key.Value != privateKey("aaaaaaaa") {
+		t.Errorf("Resolve = %+v, %v; want retained key", key, err)
 	}
 }
 
-// TestResolveFailures verifies missing keys are unavailable and malformed or
-// empty sources are invalid.
+// TestResolveFailures verifies absent keys are unavailable and malformed
+// sources are invalid without echoing key material.
 func TestResolveFailures(t *testing.T) {
 	t.Parallel()
 
@@ -150,18 +240,21 @@ func TestResolveFailures(t *testing.T) {
 		target  error
 	}{
 		{"missing file", "", nil, secrets.ErrKeyNotAvailable},
-		{"missing group", "ENVX_PRIVATE_KEY_WEB=\"key\"\n", nil, secrets.ErrKeyNotAvailable},
-		{"empty file", "\n", nil, secrets.ErrKeyNotAvailable},
+		{"comments only", "# nothing yet\n\n", nil, secrets.ErrKeyNotAvailable},
+		{"other id", privateKey("bbbbbbbb") + "\n", nil, secrets.ErrKeyNotAvailable},
 		{
-			"malformed file",
-			"ENVX_PRIVATE_KEY_API=\"unterminated\n",
-			nil,
-			secrets.ErrInvalidKey,
+			"empty process var", privateKey("aaaaaaaa") + "\n",
+			map[string]string{keyring.KeysVar: ""},
+			secrets.ErrKeyNotAvailable,
 		},
-		{"empty file entry", "ENVX_PRIVATE_KEY_API=\n", nil, secrets.ErrInvalidKey},
+		{"not a key", "# ok\nsecret-material\n", nil, secrets.ErrInvalidKey},
 		{
-			"empty process var", "ENVX_PRIVATE_KEY_API=\"a\"\n",
-			map[string]string{"ENVX_PRIVATE_KEY_API": ""},
+			"old variable format", "ENVX_PRIVATE_KEY_API=\"secret-material\"\n",
+			nil, secrets.ErrInvalidKey,
+		},
+		{
+			"malformed process var", "",
+			map[string]string{keyring.KeysVar: "secret-material"},
 			secrets.ErrInvalidKey,
 		},
 	}
@@ -169,28 +262,26 @@ func TestResolveFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			repo, _ := newRepository(t, tt.content, tt.vars)
-			_, err := repo.Resolve("api", "pub")
+			_, err := repo.Resolve("api", "aaaaaaaa")
 			if !errors.Is(err, tt.target) {
 				t.Errorf("Resolve error = %v, want %v", err, tt.target)
+			}
+			if err != nil && strings.Contains(err.Error(), "secret-material") {
+				t.Errorf("Resolve error leaked key material: %v", err)
 			}
 		})
 	}
 }
 
 // TestRetainPreservesExistingContentAndWritesComment verifies retaining a new
-// key appends a creation comment and ENVX_PRIVATE_KEY_<GROUP> line while
-// keeping existing variables and comments intact and owner-only permissions.
+// key appends a creation comment and the key while keeping existing lines
+// intact and owner-only permissions.
 func TestRetainPreservesExistingContentAndWritesComment(t *testing.T) {
 	t.Parallel()
-	const initial = "# keep me\n" +
-		"DEV_EMAIL=dev@example.com\n" +
-		"ENVX_PRIVATE_KEY_API=\"old-key\"\n"
+	initial := "# keep me\n" + privateKey("aaaaaaaa") + "\n"
 	repo, path := newRepository(t, initial, nil)
 
-	if err := repo.Retain("api", crypt.Keypair{
-		PublicKey:  "age-pq1-public-key:age1test",
-		PrivateKey: "age-pq1-private-key:new-key",
-	}, time.Now()); err != nil {
+	if err := repo.Retain("API", pair("bbbbbbbb"), time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 
@@ -199,37 +290,31 @@ func TestRetainPreservesExistingContentAndWritesComment(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := string(data)
-	for _, line := range []string{
-		"# keep me",
-		"DEV_EMAIL=dev@example.com",
-		`ENVX_PRIVATE_KEY_API="old-key"`,
-		`ENVX_PRIVATE_KEY_API="age-pq1-private-key:new-key"`,
-	} {
-		if !strings.Contains(content, line+"\n") {
-			t.Errorf("local env file missing %q:\n%s", line, content)
-		}
+	if !strings.HasPrefix(content, initial) {
+		t.Errorf("existing content changed:\n%s", content)
+	}
+	if !strings.HasSuffix(content, "\n"+privateKey("bbbbbbbb")+"\n") {
+		t.Errorf("new key not appended:\n%s", content)
 	}
 	if !createdCommentRe.MatchString(content) {
-		t.Errorf("local env file missing creation comment:\n%s", content)
+		t.Errorf("missing creation comment:\n%s", content)
 	}
 	testutil.AssertPerm(t, path, 0o600)
 
-	key, err := repo.Resolve("api", "age-pq1-public-key:age1test")
-	if err != nil || key.Value != "age-pq1-private-key:new-key" ||
-		key.Origin != secrets.OriginStore {
-		t.Errorf("Resolve = %+v, %v; want age-pq1-private-key:new-key from store", key, err)
+	for _, id := range []string{"aaaaaaaa", "bbbbbbbb"} {
+		if _, err := repo.Resolve("api", id); err != nil {
+			t.Errorf("Resolve(%s): %v", id, err)
+		}
 	}
 }
 
-// TestRetainIgnoresLocalEnvFile verifies the directory holds only the local env
+// TestRetainIgnoresLocalKeysFile verifies the directory holds only the keys
 // file and a .gitignore naming envx.local.*.
-func TestRetainIgnoresLocalEnvFile(t *testing.T) {
+func TestRetainIgnoresLocalKeysFile(t *testing.T) {
 	t.Parallel()
 	repo, path := newRepository(t, "", nil)
 
-	if err := repo.Retain("api", crypt.Keypair{
-		PublicKey: "pub", PrivateKey: "key",
-	}, time.Now()); err != nil {
+	if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	dir := filepath.Dir(path)
@@ -253,33 +338,61 @@ func TestRetainIgnoresLocalEnvFile(t *testing.T) {
 	}
 }
 
+// TestRetainIgnoresOnlyWorkspaceOrRepositoryFiles verifies ENVX_LOCAL_KEYS_PATH
+// outside the workspace gets a .gitignore only when it is in a repository, and
+// that the key is written either way.
+func TestRetainIgnoresOnlyWorkspaceOrRepositoryFiles(t *testing.T) {
+	t.Parallel()
+	for name, inRepo := range map[string]bool{"temp dir": false, "repository": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if inRepo {
+				if err := os.Mkdir(filepath.Join(dir, ".git"), 0o750); err != nil {
+					t.Fatal(err)
+				}
+			}
+			outside := filepath.Join(dir, "nested", "keys")
+			repo, _ := newRepository(t, "", map[string]string{keyring.FileVar: outside})
+
+			if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
+				t.Fatalf("Retain: %v", err)
+			}
+			if _, err := repo.Resolve("api", "aaaaaaaa"); err != nil {
+				t.Errorf("Resolve: %v", err)
+			}
+			_, err := os.Stat(filepath.Join(dir, "nested", ".gitignore"))
+			if got := err == nil; got != inRepo {
+				t.Errorf(".gitignore written = %v, want %v", got, inRepo)
+			}
+		})
+	}
+}
+
 // TestRetainIgnoresCustomFileByName verifies a file outside the envx.local.*
 // pattern is ignored by its exact name.
 func TestRetainIgnoresCustomFileByName(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "custom.env")
-	repo, err := keyring.New(path, nil)
+	path := filepath.Join(t.TempDir(), "custom.keys")
+	repo, err := keyring.New(path, filepath.Dir(path), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := repo.Retain("api", crypt.Keypair{
-		PublicKey: "pub", PrivateKey: "key",
-	}, time.Now()); err != nil {
+	if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	data, err := filex.Read(filepath.Join(filepath.Dir(path), ".gitignore"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "custom.env\n"; string(data) != want {
+	if want := "custom.keys\n"; string(data) != want {
 		t.Errorf(".gitignore = %q, want %q", data, want)
 	}
 }
 
-// TestRetainConcurrentKeepsEveryGroup verifies parallel Retain calls for
-// distinct groups drop no key.
-func TestRetainConcurrentKeepsEveryGroup(t *testing.T) {
+// TestRetainConcurrentKeepsEveryKey verifies parallel Retain calls drop no key.
+func TestRetainConcurrentKeepsEveryKey(t *testing.T) {
 	t.Parallel()
 	repo, _ := newRepository(t, "", nil)
 
@@ -288,10 +401,8 @@ func TestRetainConcurrentKeepsEveryGroup(t *testing.T) {
 	errs := make(chan error, workers)
 	for i := range workers {
 		wg.Go(func() {
-			errs <- repo.Retain(fmt.Sprintf("group_%d", i), crypt.Keypair{
-				PublicKey:  fmt.Sprintf("pub-%d", i),
-				PrivateKey: fmt.Sprintf("key-%d", i),
-			}, time.Now())
+			id := fmt.Sprintf("%08d", i)
+			errs <- repo.Retain("group_"+id, pair(id), time.Now())
 		})
 	}
 	wg.Wait()
@@ -302,11 +413,10 @@ func TestRetainConcurrentKeepsEveryGroup(t *testing.T) {
 		}
 	}
 	for i := range workers {
-		group := fmt.Sprintf("group_%d", i)
-		key, err := repo.Resolve(group, fmt.Sprintf("pub-%d", i))
-		want := fmt.Sprintf("key-%d", i)
-		if err != nil || key.Value != want {
-			t.Errorf("Resolve(%s) = %q, %v; want %q", group, key.Value, err, want)
+		id := fmt.Sprintf("%08d", i)
+		key, err := repo.Resolve("any", id)
+		if err != nil || key.Value != privateKey(id) {
+			t.Errorf("Resolve(%s) = %q, %v", id, key.Value, err)
 		}
 	}
 }
@@ -315,37 +425,33 @@ func TestRetainConcurrentKeepsEveryGroup(t *testing.T) {
 // kept intact.
 func TestRetainAppendsAfterMissingNewline(t *testing.T) {
 	t.Parallel()
-	repo, path := newRepository(t, "DEV_EMAIL=dev@example.com", nil)
+	repo, path := newRepository(t, privateKey("aaaaaaaa"), nil)
 
-	if err := repo.Retain("api", crypt.Keypair{
-		PublicKey: "pub", PrivateKey: "key",
-	}, time.Now()); err != nil {
+	if err := repo.Retain("api", pair("bbbbbbbb"), time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	data, err := filex.Read(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(data), "DEV_EMAIL=dev@example.com\n# created at ") ||
-		!strings.HasSuffix(string(data), "ENVX_PRIVATE_KEY_API=\"key\"\n") {
-		t.Errorf("local env file = %q", data)
+	if !strings.HasPrefix(string(data), privateKey("aaaaaaaa")+"\n# api created at ") {
+		t.Errorf("keys file = %q", data)
 	}
 }
 
-// TestRetainExistingActiveKeyIsNotRewritten verifies retaining the currently
-// active key leaves the file byte-for-byte unchanged.
-func TestRetainExistingActiveKeyIsNotRewritten(t *testing.T) {
+// TestRetainExistingKeyIsNotRewritten verifies retaining a key the file already
+// holds leaves it byte-for-byte unchanged.
+func TestRetainExistingKeyIsNotRewritten(t *testing.T) {
 	t.Parallel()
 	repo, path := newRepository(t, "", nil)
-	pair := crypt.Keypair{PublicKey: "pub", PrivateKey: "key"}
-	if err := repo.Retain("api", pair, time.Now()); err != nil {
+	if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	before, err := filex.Read(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Retain("api", pair, time.Now()); err != nil {
+	if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	after, err := filex.Read(path)
@@ -353,129 +459,63 @@ func TestRetainExistingActiveKeyIsNotRewritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(before, after) {
-		t.Errorf("local env file changed:\n%q\n%q", before, after)
+		t.Errorf("keys file changed:\n%q\n%q", before, after)
 	}
 }
 
 // TestRetainTightensPermissions verifies an existing wider file ends up 0600.
 func TestRetainTightensPermissions(t *testing.T) {
 	t.Parallel()
-	repo, path := newRepository(t, "DEV_EMAIL=dev@example.com\n", nil)
+	repo, path := newRepository(t, "# keys\n", nil)
 	//nolint:gosec // G302: deliberately loosened to verify Retain tightens it
 	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Retain("api", crypt.Keypair{
-		PublicKey: "pub", PrivateKey: "key",
-	}, time.Now()); err != nil {
+	if err := repo.Retain("api", pair("aaaaaaaa"), time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 	testutil.AssertPerm(t, path, 0o600)
 }
 
-// TestRetainRejectsInvalidInput verifies invalid groups and keypairs are
-// rejected before any file is written.
-func TestRetainRejectsInvalidInput(t *testing.T) {
+// TestRetainRejectsWithoutWriting verifies invalid input, a malformed existing
+// file are rejected before any key is written.
+func TestRetainRejectsWithoutWriting(t *testing.T) {
 	t.Parallel()
-	repo, path := newRepository(t, "", nil)
 
+	valid := pair("aaaaaaaa")
 	tests := map[string]struct {
-		group string
-		pair  crypt.Keypair
+		group   string
+		pair    crypt.Keypair
+		content string
 	}{
-		"invalid group":      {"a b", crypt.Keypair{PublicKey: "p", PrivateKey: "k"}},
-		"hyphen group":       {"my-app", crypt.Keypair{PublicKey: "p", PrivateKey: "k"}},
-		"missing public":     {"api", crypt.Keypair{PrivateKey: "k"}},
-		"missing private":    {"api", crypt.Keypair{PublicKey: "p"}},
-		"public line break":  {"api", crypt.Keypair{PublicKey: "a\nb", PrivateKey: "k"}},
-		"private line break": {"api", crypt.Keypair{PublicKey: "p", PrivateKey: "a\nb"}},
+		"invalid group": {group: "a b", pair: valid},
+		"hyphen group":  {group: "my-app", pair: valid},
+		"missing public": {
+			group: "api", pair: crypt.Keypair{PrivateKey: valid.PrivateKey},
+		},
+		"missing private": {
+			group: "api", pair: crypt.Keypair{PublicKey: valid.PublicKey},
+		},
+		"private whitespace": {
+			group: "api",
+			pair:  crypt.Keypair{PublicKey: "p", PrivateKey: valid.PrivateKey + " x"},
+		},
+		"not an envx key": {
+			group: "api", pair: crypt.Keypair{PublicKey: "p", PrivateKey: "raw"},
+		},
+		"malformed file": {group: "api", pair: valid, content: "raw\n"},
 	}
 	for name, tt := range tests {
-		if err := repo.Retain(tt.group, tt.pair, time.Now()); err == nil {
-			t.Errorf("%s: Retain succeeded, want error", name)
-		}
-	}
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("local env file written after rejected input: %v", err)
-	}
-}
-
-// TestRestoreAppendsOldKeyAfterComment verifies Restore appends the old key
-// directly after a "# restored at" comment and makes it the active resolved key
-// while keeping earlier entries intact.
-func TestRestoreAppendsOldKeyAfterComment(t *testing.T) {
-	t.Parallel()
-	repo, path := newRepository(t, "", nil)
-
-	oldPair := crypt.Keypair{
-		PublicKey:  "age-pq1-public-key:0ld0ld00:age1pq1oldkey",
-		PrivateKey: "age-pq1-private-key:0ld0ld00:old-secret",
-	}
-	newPair := crypt.Keypair{
-		PublicKey:  "age-pq1-public-key:2ew2ew20:age1pq1newkey",
-		PrivateKey: "age-pq1-private-key:2ew2ew20:new-secret",
-	}
-	if err := repo.Retain("api", oldPair, time.Now()); err != nil {
-		t.Fatalf("Retain(old): %v", err)
-	}
-	if err := repo.Retain("api", newPair, time.Now()); err != nil {
-		t.Fatalf("Retain(new): %v", err)
-	}
-	if err := repo.Restore("api", oldPair, time.Now()); err != nil {
-		t.Fatalf("Restore: %v", err)
-	}
-
-	data, err := filex.Read(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(data)
-	if !createdCommentRe.MatchString(content) {
-		t.Errorf("missing creation comment in:\n%s", content)
-	}
-	restoredEntry := regexp.MustCompile(
-		restoredCommentRe.String() +
-			`\nENVX_PRIVATE_KEY_API="` + regexp.QuoteMeta(oldPair.PrivateKey) + `"$`,
-	)
-	if !restoredEntry.MatchString(content) {
-		t.Errorf("missing restored old key after comment in:\n%s", content)
-	}
-	wantNewLine := `ENVX_PRIVATE_KEY_API="age-pq1-private-key:2ew2ew20:new-secret"`
-	if !strings.Contains(content, wantNewLine) {
-		t.Errorf("new key entry should remain in file:\n%s", content)
-	}
-	testutil.AssertPerm(t, path, 0o600)
-
-	got, err := repo.Resolve("api", oldPair.PublicKey)
-	if err != nil || got.Value != oldPair.PrivateKey || got.Origin != secrets.OriginStore {
-		t.Errorf(
-			"Resolve after Restore = %+v, %v; want %q from store",
-			got, err, oldPair.PrivateKey,
-		)
-	}
-}
-
-// TestRestoreExistingActiveKeyIsNotRewritten verifies Restore of the already
-// active key leaves the local env file byte-for-byte unchanged.
-func TestRestoreExistingActiveKeyIsNotRewritten(t *testing.T) {
-	t.Parallel()
-	repo, path := newRepository(t, "", nil)
-	pair := crypt.Keypair{PublicKey: "pub", PrivateKey: "key"}
-	if err := repo.Retain("api", pair, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	before, err := filex.Read(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.Restore("api", pair, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	after, err := filex.Read(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(before, after) {
-		t.Errorf("local env file changed:\n%q\n%q", before, after)
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, path := newRepository(t, tt.content, nil)
+			if err := repo.Retain(tt.group, tt.pair, time.Now()); err == nil {
+				t.Fatal("Retain succeeded, want error")
+			}
+			data, _ := filex.Read(path)
+			if string(data) != tt.content {
+				t.Errorf("keys file = %q, want %q", data, tt.content)
+			}
+		})
 	}
 }

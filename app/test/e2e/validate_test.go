@@ -184,7 +184,7 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 
 	t.Run("store and keypair checks", func(t *testing.T) {
 		t.Parallel()
-		cfg, _ := secretWorkspace(t)
+		cfg, privateKey := secretWorkspace(t)
 		work := filepath.Dir(cfg)
 
 		// Add a second group's keypair so we can test unavailable vs invalid keys.
@@ -223,10 +223,10 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 			"    token: encrypted-age-pq1:00000000:AAEC\n"
 		writeFile(t, secretsPath, patched)
 
-		// Remove the local env file so private keys come only from process env:
-		// app gets a malformed key; other has no key at all.
-		writeFile(t, filepath.Join(work, "envx.local.env"), "")
-		env := []string{"ENVX_PRIVATE_KEY_APP=not-a-valid-age-pq1-key"}
+		// ENVX_PRIVATE_KEY replaces the local keys file: app gets a key with its
+		// keypair id but corrupt material; other has no key at all.
+		parts := strings.SplitN(privateKey, ":", 3)
+		env := []string{parts[0] + ":" + parts[1] + ":not-a-valid-age-pq1-key"}
 
 		report, code := runValidateJSON(t, env, cfg)
 		if code == 0 || !report.Summary.Failed {
@@ -369,8 +369,8 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 				"  app:\n"+
 				"    includes: [env/app]\n",
 		)
-		// Clear the local env file so app's private key is unavailable.
-		writeFile(t, filepath.Join(work, "envx.local.env"), "")
+		// Clear the local keys file so app's private key is unavailable.
+		writeFile(t, filepath.Join(work, "envx.local.keys"), "")
 
 		report, code := runValidateJSON(t, nil, cfg)
 		if code != 0 || report.Summary.Failed {

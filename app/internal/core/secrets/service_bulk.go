@@ -106,7 +106,7 @@ func (s *Service) DecryptSecrets(group, key string) (DecryptSecretsResult, error
 		}
 		key, resolved := keys[ref.Group]
 		if !resolved {
-			privateKey, err := s.keys.Resolve(ref.Group, snap.Group.PublicKey)
+			privateKey, err := s.keys.Resolve(ref.Group, publicKeyID(snap.Group.PublicKey))
 			switch {
 			case errors.Is(err, ErrKeyNotAvailable):
 				unavailable = append(unavailable, ref.Group)

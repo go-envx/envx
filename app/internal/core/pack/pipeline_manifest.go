@@ -14,7 +14,8 @@ const defaultIndent = 2
 
 // rewriteManifest points each selected project's includes at its bundle
 // directory, removes unselected projects and environments, and drops an explicit
-// secrets path and localEnvPath, preserving comments, key order, and formatting.
+// secrets path, localEnvPath, and localKeysPath, preserving comments, key order,
+// and formatting.
 func rewriteManifest(
 	source []byte, bundles []projectBundle, environments []string,
 ) ([]byte, error) {
@@ -36,6 +37,7 @@ func rewriteManifest(
 	trimEnvironments(root, environments)
 	// The bundled store sits beside the manifest at the default path.
 	yamlx.DeleteMappingEntry(root, "localEnvPath")
+	yamlx.DeleteMappingEntry(root, "localKeysPath")
 	if entry, found := yamlx.FindMappingEntry(root, "secrets"); found &&
 		entry.ValueNode != nil && entry.ValueNode.Kind == yaml.MappingNode {
 		block := entry.ValueNode

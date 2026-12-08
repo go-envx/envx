@@ -102,6 +102,7 @@ func decodeEnvelope(stored string) (envelope, error) {
 type openedEnvelope struct {
 	ref       Reference
 	decrypter Cipher
+	keypairID string
 	payload   []byte
 }
 
@@ -212,6 +213,7 @@ func (c *Ciphers) openEnvelope(
 	return openedEnvelope{
 		ref:       ref,
 		decrypter: decrypter,
+		keypairID: env.keypairID,
 		payload:   env.payload,
 	}, nil
 }

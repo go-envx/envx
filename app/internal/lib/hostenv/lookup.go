@@ -13,16 +13,14 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// FileVar names the process variable that overrides Options.File. Only the
-// process environment is consulted, since the variable locates the file.
-const FileVar = "ENVX_LOCAL_ENV"
-
 // Options configures a Lookup.
 type Options struct {
-	// File is an optional dotenv file; empty reads none. A non-empty FileVar in
-	// the process environment replaces it, resolved against the working
-	// directory.
+	// File is an optional dotenv file; empty reads none.
 	File string
+	// FileVar optionally names a process variable whose non-empty value
+	// replaces File, resolved against the working directory. Only the process
+	// environment is consulted, since the variable locates the file.
+	FileVar string
 	// Environ returns the process environment as KEY=value entries; nil uses
 	// os.Environ.
 	Environ func() []string
@@ -62,7 +60,7 @@ func From(environ []string) *Lookup {
 	return NewLookup(Options{Environ: func() []string { return environ }})
 }
 
-// File returns the effective local env file path after applying ENVX_LOCAL_ENV,
+// File returns the effective local env file path after applying Options.FileVar,
 // or an empty string when no file is configured.
 func (l *Lookup) File() (string, error) {
 	if l == nil {
@@ -128,10 +126,10 @@ func read(opts Options) (loaded, error) {
 		}
 	}
 	file := opts.File
-	if override := process[FileVar]; override != "" {
+	if override := process[opts.FileVar]; opts.FileVar != "" && override != "" {
 		abs, err := filepath.Abs(override)
 		if err != nil {
-			return loaded{}, fmt.Errorf("resolving %s: %w", FileVar, err)
+			return loaded{}, fmt.Errorf("resolving %s: %w", opts.FileVar, err)
 		}
 		file = abs
 	}
