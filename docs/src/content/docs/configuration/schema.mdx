@@ -144,6 +144,15 @@ Examples on this page are collapsed by default to keep it scannable.
   </ExampleBox>
   </ExampleAccordion>
 
+### `localKeysPath`
+
+  <SchemaMeta type="string" />
+
+  The path to the [local keys file](../../concepts/secrets-store/#private-key-lookup), which holds the private keys that decrypt the secrets store. A relative path resolves against the manifest. Keep the file out of version control. When `ENVX_PRIVATE_KEY` is set, in the process environment or the local env file, the file is not read.
+
+  - **Environment Variable:** `ENVX_LOCAL_KEYS`
+  - **Default Value:** `envx.local.keys`, beside the manifest
+
 ## Project
 
   One entry under [`projects`](#projects).
@@ -783,9 +792,9 @@ Examples on this page are collapsed by default to keep it scannable.
           db_password: <encrypted-value>
       ```
 
-      ```dotenv title="envx.local.env"
-      # created at 2026-12-03 21:03:31
-      ENVX_PRIVATE_KEY_DEVELOPMENT="<development-private-key>"
+      ```text title="envx.local.keys"
+      # development created at 2026-12-03 21:03:31
+      <development-private-key>
       ```
     </Fragment>
     <Fragment slot="commands">

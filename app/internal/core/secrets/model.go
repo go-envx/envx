@@ -1,7 +1,7 @@
 package secrets
 
-// OriginStore is the provenance of a private key read from local key storage
-// rather than an overriding environment variable.
+// OriginStore is the provenance of a private key read from the local keys file
+// rather than the ENVX_PRIVATE_KEY environment variable.
 const OriginStore = "store"
 
 // Group is one group's public key and stored values.

@@ -110,7 +110,7 @@ func (s *Service) inspect(group, publicKey string) (KeypairMetadata, error) {
 		PublicKey:        publicKey,
 		PrivateKeyStatus: PrivateKeyNotAvailable,
 	}
-	key, err := s.keys.Resolve(group, publicKey)
+	key, err := s.keys.Resolve(group, publicKeyID(publicKey))
 	if errors.Is(err, ErrKeyNotAvailable) {
 		return metadata, nil
 	}

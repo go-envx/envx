@@ -59,7 +59,7 @@ func TestPackThenRun(t *testing.T) {
 // TestPackFiltersAndDecryptsSecrets is the end-to-end secret path: it packs a
 // workspace with one encrypted, referenced secret and confirms the bundle store
 // keeps only that secret (no public keys), fails closed without the private
-// key, and decrypts at runtime with ENVX_PRIVATE_KEY_<GROUP>.
+// key, and decrypts at runtime with ENVX_PRIVATE_KEY.
 func TestPackFiltersAndDecryptsSecrets(t *testing.T) {
 	t.Parallel()
 
@@ -89,7 +89,7 @@ func TestPackFiltersAndDecryptsSecrets(t *testing.T) {
 		t.Error("run from bundle succeeded without a private key")
 	}
 
-	// With ENVX_PRIVATE_KEY_APP, the bundle decrypts at runtime.
+	// With ENVX_PRIVATE_KEY, the bundle decrypts at runtime.
 	res := mustEnvx(t, []string{privateKey}, runArgs...)
 	if got := strings.TrimSpace(res.stdout); got != "s3cr3t" {
 		t.Errorf("decrypted API_KEY = %q, want s3cr3t", got)
@@ -161,30 +161,33 @@ func TestEmitK8sBundleDecrypts(t *testing.T) {
 	}
 }
 
-// TestLocalEnvFile verifies the machine-local file is the only key source,
-// feeds substitution and decryption, overrides declared keys for the child, and
-// never reaches the child as a file-only variable. It runs with the file at the
-// default path and with a dotenv file selected by ENVX_LOCAL_ENV.
-func TestLocalEnvFile(t *testing.T) {
+// TestLocalFiles verifies the machine-local env file feeds substitution,
+// overrides declared keys for the child, and never reaches the child as a
+// file-only variable, while the local keys file supplies decryption. It runs
+// with both files at their default paths and with files selected by
+// ENVX_LOCAL_ENV and ENVX_LOCAL_KEYS.
+func TestLocalFiles(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name string
-		// place writes the file for the given private key and returns the
+		// place writes the files for the given private key and returns the
 		// extra process environment.
 		place func(t *testing.T, work, key string) []string
 	}{
 		{"default path", func(t *testing.T, work, key string) []string {
 			writeFile(t, filepath.Join(work, "envx.local.env"),
-				"REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n"+
-					"ENVX_PRIVATE_KEY_APP='"+key+"'\n")
+				"REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n")
+			writeFile(t, filepath.Join(work, "envx.local.keys"), key+"\n")
 			return nil
 		}},
-		{"ENVX_LOCAL_ENV", func(t *testing.T, _, key string) []string {
-			path := filepath.Join(t.TempDir(), "machine.env")
-			writeFile(t, path, "REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n"+
-				"ENVX_PRIVATE_KEY_APP='"+key+"'\n")
-			return []string{"ENVX_LOCAL_ENV=" + path}
+		{"ENVX_LOCAL_ENV and ENVX_LOCAL_KEYS", func(t *testing.T, _, key string) []string {
+			dir := t.TempDir()
+			envPath := filepath.Join(dir, "machine.env")
+			keysPath := filepath.Join(dir, "machine.keys")
+			writeFile(t, envPath, "REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n")
+			writeFile(t, keysPath, key+"\n")
+			return []string{"ENVX_LOCAL_ENV=" + envPath, "ENVX_LOCAL_KEYS=" + keysPath}
 		}},
 	}
 	for _, tt := range tests {
@@ -196,9 +199,8 @@ func TestLocalEnvFile(t *testing.T) {
 			writeFile(t, filepath.Join(work, "env", "app.yaml"),
 				"API_KEY: secret://app/api_key\nURL: \"api.{{REGION}}\"\nDECLARED: ns\n")
 
-			localEnvPath := filepath.Join(work, "envx.local.env")
-			key := strings.TrimPrefix(privateKey, "ENVX_PRIVATE_KEY_APP=")
-			if err := os.Remove(localEnvPath); err != nil {
+			key := strings.TrimPrefix(privateKey, "ENVX_PRIVATE_KEY=")
+			if err := os.Remove(filepath.Join(work, "envx.local.keys")); err != nil {
 				t.Fatal(err)
 			}
 			env := tt.place(t, work, key)

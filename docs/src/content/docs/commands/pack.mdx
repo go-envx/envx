@@ -17,7 +17,7 @@ envx pack --out <dir>
 - `<project>/`: one directory per project, holding its base namespace files and only the selected environments' overlays.
 - `secrets.yaml`: the secrets store, filtered to the values those environments reference.
 
-Nothing is decrypted. The bundle leaves out the private key, the [local env file](../../concepts/local-env/), unselected environments' overlays, and public keys.
+Nothing is decrypted. The bundle leaves out the private keys, the [local env file](../../concepts/local-env/) and [local keys file](../../concepts/secrets-store/#private-key-lookup), unselected environments' overlays, and public keys.
 
 An existing, non-empty `--out` directory is refused so a bundle never merges into stale files. Pass `--force` to clear it and pack fresh.
 
@@ -108,7 +108,7 @@ The examples below pack this workspace:
 Run the bundle by pointing `--config` at its manifest and supplying the private key:
 
 ```sh
-ENVX_PRIVATE_KEY_PRODUCTION="$KEY" envx run api --env production \
+ENVX_PRIVATE_KEY="$KEY" envx run api --env production \
   --config ./dist/envx.yaml -- node server.js
 ```
 
@@ -140,7 +140,7 @@ CMD ["envx", "run", "--", "node", "dist/server.js"]
 `pack` trims the bundle's manifest to the environments and projects it carries, so `envx run` needs neither `--env` nor a `project` name.
 
 :::danger[Keep the private key out of the image]
-Never copy or bake the private key into the image. Inject `ENVX_PRIVATE_KEY_<GROUP>` at runtime instead, from your orchestrator or secret manager. See [Secrets store](../../concepts/secrets-store/#private-key-lookup).
+Never copy or bake the private key into the image. Inject `ENVX_PRIVATE_KEY` at runtime instead, from your orchestrator or secret manager. See [Secrets store](../../concepts/secrets-store/#private-key-lookup).
 :::
 
 ## Flags

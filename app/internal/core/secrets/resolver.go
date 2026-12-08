@@ -15,7 +15,7 @@ import (
 type Resolver struct {
 	// reader reads group snapshots on first use.
 	reader Reader
-	// keys resolves private keys on first use per group.
+	// keys resolves private keys on first use per keypair.
 	keys KeySource
 	// ciphers provides the target cipher and supported cryptographic engines.
 	ciphers *Ciphers
@@ -23,7 +23,7 @@ type Resolver struct {
 	reveal bool
 	// groups caches snapshots read during this operation.
 	groups map[string]Snapshot
-	// privateKeys caches key resolutions, including failures, by group.
+	// privateKeys caches key resolutions, including failures, by keypair id.
 	privateKeys map[string]keyLookup
 }
 
@@ -88,7 +88,7 @@ func (r *Resolver) Resolve(raw, environment string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	key, err := r.privateKey(ref.Group, snap.Group.PublicKey)
+	key, err := r.privateKey(ref.Group, opened.keypairID)
 	if err != nil {
 		return "", fmt.Errorf("resolving private key for group %q: %w", ref.Group, err)
 	}
@@ -115,12 +115,12 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	}
 
 	eval := value.Evaluation{Kind: value.Secret, Value: ref.String()}
-	secret, found := r.inspect(ref)
+	opened, found := r.inspect(ref)
 	if !found.IsZero() {
 		eval.Diagnostic = found
 		return eval
 	}
-	key, err := r.privateKey(ref.Group, secret.publicKey)
+	key, err := r.privateKey(ref.Group, opened.keypairID)
 	if err != nil {
 		eval.Diagnostic = r.keyFinding(err)
 		return eval
@@ -128,7 +128,7 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	if !r.reveal {
 		return eval
 	}
-	plaintext, err := secret.opened.decrypt(key)
+	plaintext, err := opened.decrypt(key)
 	if err != nil {
 		eval.Diagnostic = r.finding(
 			diagnostic.PrivateKeyIsInvalid,
@@ -141,43 +141,31 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	return eval
 }
 
-// inspectedSecret holds the decoded envelope details needed to resolve and
-// decrypt one secret reference.
-type inspectedSecret struct {
-	opened    openedEnvelope
-	publicKey string
-}
-
 // inspect locates a reference's envelope and resolves its decrypter, reporting
 // a finding for any record that cannot be decrypted with a supported cipher.
-func (r *Resolver) inspect(
-	ref Reference,
-) (inspectedSecret, diagnostic.Finding) {
+func (r *Resolver) inspect(ref Reference) (openedEnvelope, diagnostic.Finding) {
 	snap, err := r.group(ref.Group)
 	if err != nil {
-		return inspectedSecret{}, r.finding(
+		return openedEnvelope{}, r.finding(
 			diagnostic.SecretReferenceIsUnresolved, "the secrets store could not be read",
 		)
 	}
 	stored, ok := snap.Group.Values[ref.Key]
 	if !ok {
-		return inspectedSecret{}, r.finding(
+		return openedEnvelope{}, r.finding(
 			diagnostic.SecretReferenceNotFound, "no stored value for this reference",
 		)
 	}
 	opened, err := r.ciphers.openEnvelope(ref, stored, snap.Group.PublicKey)
 	if err != nil {
 		if envErr, ok := errors.AsType[*envelopeError](err); ok {
-			return inspectedSecret{}, r.finding(envErr.code, envErr.message)
+			return openedEnvelope{}, r.finding(envErr.code, envErr.message)
 		}
-		return inspectedSecret{}, r.finding(
+		return openedEnvelope{}, r.finding(
 			diagnostic.SecretReferenceIsUnresolved, err.Error(),
 		)
 	}
-	return inspectedSecret{
-		opened:    opened,
-		publicKey: snap.Group.PublicKey,
-	}, diagnostic.Finding{}
+	return opened, diagnostic.Finding{}
 }
 
 // group reads and caches one group snapshot.
@@ -193,13 +181,13 @@ func (r *Resolver) group(name string) (Snapshot, error) {
 	return snap, nil
 }
 
-// privateKey resolves and caches one group's private key or failure.
-func (r *Resolver) privateKey(group, publicKey string) (string, error) {
-	lookup, ok := r.privateKeys[group]
+// privateKey resolves and caches one keypair's private key or failure.
+func (r *Resolver) privateKey(group, id string) (string, error) {
+	lookup, ok := r.privateKeys[id]
 	if !ok {
-		key, err := r.keys.Resolve(group, publicKey)
+		key, err := r.keys.Resolve(group, id)
 		lookup = keyLookup{value: key.Value, err: err}
-		r.privateKeys[group] = lookup
+		r.privateKeys[id] = lookup
 	}
 	return lookup.value, lookup.err
 }

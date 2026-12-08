@@ -31,6 +31,9 @@ type Workspace struct {
 	ValidateSeverities map[string]string
 	// LocalEnvPath is the absolute machine-local variables file; it may not exist.
 	LocalEnvPath string
+	// LocalKeysPath is the absolute machine-local private keys file; it may not
+	// exist.
+	LocalKeysPath string
 }
 
 // Project defines one project's environment configuration within a workspace.

@@ -23,13 +23,13 @@ const (
 		order (groups without a public key are skipped); --all cannot be combined
 		with group arguments. Groups are rotated one at a time in order with
 		duplicates ignored; if one group fails (for example, its private key is
-		not available locally), it is restored to its previous key when possible
-		and rotation continues for the rest, exiting non-zero at the end. Each
+		not available locally), its previous keypair stays in use and rotation
+		continues for the rest, exiting non-zero at the end. Each
 		group's current private key must be available so existing values can be
 		decrypted and re-encrypted. New public keys are written to secrets.yaml
-		and new private keys to the configured local env file; when a group's
-		current key comes from a higher-priority process environment variable,
-		rotation into the local env file is refused. Private-key material is never
+		and new private keys are appended to the configured local keys file, which
+		keeps the previous keys; rotation is refused while ENVX_PRIVATE_KEY is set,
+		since it replaces that file. Private-key material is never
 		printed.
 	`
 	rotateExample = `

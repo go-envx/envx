@@ -18,7 +18,6 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/core/workspace"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 	"github.com/go-envx/envx/v2/app/internal/testutil"
 )
 
@@ -119,13 +118,13 @@ func TestNewEnvServiceReadsHostOnce(t *testing.T) {
 		t.Errorf("environment read %d times, want 1", count)
 	}
 
-	f, _ = countingFactory("ENVX_PRIVATE_KEY_APP=")
+	f, _ = countingFactory("ENVX_PRIVATE_KEY=")
 	service, err = f.NewEnvService(workspaceDir)
 	if err != nil {
 		t.Fatalf("NewEnvService: %v", err)
 	}
-	if _, err := service.Get(getParams); !errors.Is(err, secrets.ErrInvalidKey) {
-		t.Errorf("Get with empty key override error = %v, want ErrInvalidKey", err)
+	if _, err := service.Get(getParams); !errors.Is(err, secrets.ErrKeyNotAvailable) {
+		t.Errorf("Get with empty ENVX_PRIVATE_KEY error = %v, want ErrKeyNotAvailable", err)
 	}
 	getParams.Reveal = false
 	got, err = service.Get(getParams)
@@ -134,9 +133,9 @@ func TestNewEnvServiceReadsHostOnce(t *testing.T) {
 	}
 }
 
-// TestRotateKeypairAppendsToLocalEnv verifies rotating a keypair appends a new
-// ENVX_PRIVATE_KEY_<GROUP> entry to envx.local.env and decrypts with it.
-func TestRotateKeypairAppendsToLocalEnv(t *testing.T) {
+// TestRotateKeypairAppendsToLocalKeys verifies rotating a keypair appends the
+// new private key to envx.local.keys and decrypts with it.
+func TestRotateKeypairAppendsToLocalKeys(t *testing.T) {
 	t.Parallel()
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
@@ -172,9 +171,9 @@ func TestRotateKeypairAppendsToLocalEnv(t *testing.T) {
 	}
 }
 
-// localEnvWorkspace returns a workspace whose only private key lives in a local
-// env file next to it, with a secret and a {{REGION}} reference to resolve.
-func localEnvWorkspace(t *testing.T) (dir, key string) {
+// localKeysWorkspace returns a workspace with a secret and a {{REGION}}
+// reference to resolve, and its private key removed from envx.local.keys.
+func localKeysWorkspace(t *testing.T) (dir, key string) {
 	t.Helper()
 	dir = testutil.CopyDir(t, minimalWorkspace)
 	f, _ := countingFactory()
@@ -189,13 +188,17 @@ func localEnvWorkspace(t *testing.T) (dir, key string) {
 	if _, err := manager.SetSecret("app", "token", plaintext); err != nil {
 		t.Fatalf("SetSecret: %v", err)
 	}
-	localEnvPath := filepath.Join(dir, "envx.local.env")
-	vars, err := hostenv.ReadFile(localEnvPath)
+	keysPath := filepath.Join(dir, "envx.local.keys")
+	data, err := os.ReadFile(keysPath) //nolint:gosec // test-local path
 	if err != nil {
 		t.Fatal(err)
 	}
-	key = vars["ENVX_PRIVATE_KEY_APP"]
-	if err := os.Remove(localEnvPath); err != nil {
+	for line := range strings.Lines(string(data)) {
+		if !strings.HasPrefix(line, "#") {
+			key = strings.TrimSpace(line)
+		}
+	}
+	if err := os.Remove(keysPath); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(dir, "env", "app.yaml"),
@@ -203,14 +206,15 @@ func localEnvWorkspace(t *testing.T) (dir, key string) {
 	return dir, key
 }
 
-// TestLocalEnvFileFeedsGet verifies the local env file supplies {{VAR}}
-// values and the private key, and the process environment wins over it.
-func TestLocalEnvFileFeedsGet(t *testing.T) {
+// TestLocalFilesFeedGet verifies the local env file supplies {{VAR}} values,
+// the local keys file supplies the private key, and the process environment
+// wins over both.
+func TestLocalFilesFeedGet(t *testing.T) {
 	t.Parallel()
 
-	dir, key := localEnvWorkspace(t)
-	writeFile(t, filepath.Join(dir, "envx.local.env"),
-		"REGION=eu\nENVX_PRIVATE_KEY_APP='"+key+"'\n")
+	dir, key := localKeysWorkspace(t)
+	writeFile(t, filepath.Join(dir, "envx.local.env"), "REGION=eu\n")
+	writeFile(t, filepath.Join(dir, "envx.local.keys"), "# app\n"+key+"\n")
 
 	f, _ := countingFactory()
 	service, err := f.NewEnvService(dir)
@@ -224,27 +228,33 @@ func TestLocalEnvFileFeedsGet(t *testing.T) {
 		}
 	}
 
-	f, _ = countingFactory("REGION=us")
+	writeFile(t, filepath.Join(dir, "envx.local.keys"), "")
+	f, _ = countingFactory("REGION=us", "ENVX_PRIVATE_KEY="+key)
 	service, err = f.NewEnvService(dir)
 	if err != nil {
 		t.Fatalf("NewEnvService: %v", err)
 	}
-	got, err := service.Get(env.GetParams{Project: "app", Key: "url", Reveal: true})
-	if err != nil || got.Value != "api.us" {
-		t.Errorf("Get url = %q, %v; want api.us", got.Value, err)
+	for param, want := range map[string]string{"url": "api.us", "token": "s3cr3t"} {
+		got, err := service.Get(env.GetParams{Project: "app", Key: param, Reveal: true})
+		if err != nil || got.Value != want {
+			t.Errorf("process Get %s = %q, %v; want %q", param, got.Value, err, want)
+		}
 	}
 }
 
-// TestLocalEnvVarSelectsFile verifies ENVX_LOCAL_ENV selects a file outside the
-// workspace.
-func TestLocalEnvVarSelectsFile(t *testing.T) {
+// TestLocalFileVarsSelectFiles verifies ENVX_LOCAL_ENV and ENVX_LOCAL_KEYS
+// select files outside the workspace.
+func TestLocalFileVarsSelectFiles(t *testing.T) {
 	t.Parallel()
 
-	dir, key := localEnvWorkspace(t)
-	outside := filepath.Join(t.TempDir(), "machine.env")
-	writeFile(t, outside, "REGION=ap\nENVX_PRIVATE_KEY_APP='"+key+"'\n")
+	dir, key := localKeysWorkspace(t)
+	outside := t.TempDir()
+	localEnv := filepath.Join(outside, "machine.env")
+	localKeys := filepath.Join(outside, "machine.keys")
+	writeFile(t, localEnv, "REGION=ap\n")
+	writeFile(t, localKeys, key+"\n")
 
-	f, _ := countingFactory("ENVX_LOCAL_ENV=" + outside)
+	f, _ := countingFactory("ENVX_LOCAL_ENV="+localEnv, "ENVX_LOCAL_KEYS="+localKeys)
 	service, err := f.NewEnvService(dir)
 	if err != nil {
 		t.Fatalf("NewEnvService: %v", err)

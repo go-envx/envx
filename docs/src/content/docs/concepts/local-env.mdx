@@ -1,6 +1,6 @@
 ---
 title: Local env file
-description: Keep machine-local variables, such as private keys and provider tokens, in a file envx reads next to the process environment.
+description: Keep machine-local variables, such as provider tokens, in a file envx reads next to the process environment.
 sidebar:
   order: 4
 ---
@@ -10,7 +10,7 @@ import ExampleBox from '#components/ExampleBox.astro';
 The `envx.local.env` file holds variables that are intended for local usage rather than a shared deployment target. The values are read by `envx` as host variables, so a value in the file behaves like an exported variable you do not have to export.
 
 :::danger[Never commit `envx.local.env`]
-`envx.local.env` should only be used to hold local keys and values. Anyone who obtains it can read the contents, and removing it from git history does not undo the exposure. Keep it in `.gitignore`, and if it is ever committed or shared, rotate any affected keys.
+`envx.local.env` should only be used to hold local values such as provider tokens. Anyone who obtains it can read the contents, and removing it from git history does not undo the exposure. Keep it in `.gitignore`, and if it is ever committed or shared, rotate any affected tokens.
 :::
 
 ## Key concepts
@@ -19,11 +19,11 @@ The `envx.local.env` file holds variables that are intended for local usage rath
 - **Local development.** A single file applies to the local machine. A missing file is treated as empty. It is not recommended for CI jobs or production containers to have a `envx.local.env` file.
 - **Process precedence.** If a value is also defined in the process environment, the process environment takes precedence over the local env file.
 - **Fail fast on syntax errors.** A malformed file fails every command that reads host variables, and the error names the file.
+- **Private keys belong in their own file.** Keep private keys in the [local keys file](../secrets-store/#private-key-lookup), `envx.local.keys`. `ENVX_PRIVATE_KEY` and `ENVX_LOCAL_KEYS` set here are honored like any host variable, and an `ENVX_PRIVATE_KEY` here replaces `envx.local.keys`.
 
 ```dotenv title="envx.local.env"
 BWS_ACCESS_TOKEN=0.abc...
 DEV_EMAIL=dev@example.com
-ENVX_PRIVATE_KEY_DEVELOPMENT="<development-private-key>"
 ```
 
 ## Location
@@ -57,7 +57,6 @@ The examples below use this `api` workspace:
     ```dotenv title="envx.local.env"
     DEV_EMAIL=dev@example.com
     BWS_ACCESS_TOKEN=0.abc...
-    ENVX_PRIVATE_KEY_DEVELOPMENT="<development-private-key>"
     ```
   </Fragment>
   <Fragment slot="files">
@@ -106,7 +105,7 @@ DEV_EMAIL=hello@example.com envx explain api DEV_EMAIL
 
 ### Passing values with `run` and `emit`
 
-[`run`](../../commands/run/) and [`emit`](../../commands/emit/) only include a value from `envx.local.env` when a namespace declares the key. Variables defined only in `envx.local.env`, such as provider tokens or private keys, never reach the child process or emitted output (though `run` still passes through variables exported in your shell).
+[`run`](../../commands/run/) and [`emit`](../../commands/emit/) only include a value from `envx.local.env` when a namespace declares the key. Variables defined only in `envx.local.env`, such as provider tokens, never reach the child process or emitted output (though `run` still passes through variables exported in your shell).
 
 Declared keys receive their value from `envx.local.env`:
 
@@ -128,9 +127,6 @@ envx run api -- printenv API_TOKEN
 envx run api -- printenv BWS_ACCESS_TOKEN
 # (not set; printenv exits 1)
 
-envx run api -- printenv ENVX_PRIVATE_KEY_DEVELOPMENT
-# (not set; printenv exits 1)
-
-envx emit api --target dotenv | grep -E 'BWS_ACCESS_TOKEN|ENVX_PRIVATE_KEY_DEVELOPMENT'
+envx emit api --target dotenv | grep BWS_ACCESS_TOKEN
 # (no output; undeclared keys are excluded)
 ```

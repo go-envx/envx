@@ -17,6 +17,9 @@ const (
 	defaultSecretsFilename = "secrets.yaml"
 	// defaultLocalEnvFilename is the machine-local variables file beside the manifest.
 	defaultLocalEnvFilename = "envx.local.env"
+	// defaultLocalKeysFilename is the machine-local private keys file beside the
+	// manifest.
+	defaultLocalKeysFilename = "envx.local.keys"
 	// defaultCipher is the algorithm used when the manifest names none.
 	defaultCipher = "age-pq1"
 	// defaultProviderTimeout bounds each external provider call when unset.
@@ -33,6 +36,7 @@ type manifestYAML struct {
 	Secrets            secretsConfigYAML      `yaml:"secrets"`
 	ValidateSeverities map[string]string      `yaml:"validate"`
 	LocalEnvPath       string                 `yaml:"localEnvPath"`
+	LocalKeysPath      string                 `yaml:"localKeysPath"`
 }
 
 func (m manifestYAML) toWorkspace(path string, indent int) *workspace.Workspace {
@@ -54,6 +58,10 @@ func (m manifestYAML) toWorkspace(path string, indent int) *workspace.Workspace 
 	if localEnvPath == "" {
 		localEnvPath = defaultLocalEnvFilename
 	}
+	localKeysPath := m.LocalKeysPath
+	if localKeysPath == "" {
+		localKeysPath = defaultLocalKeysFilename
+	}
 
 	return &workspace.Workspace{
 		Path:               path,
@@ -65,6 +73,7 @@ func (m manifestYAML) toWorkspace(path string, indent int) *workspace.Workspace 
 		Secrets:            m.Secrets.toDomain(root),
 		ValidateSeverities: severities,
 		LocalEnvPath:       filex.ResolvePath(root, localEnvPath),
+		LocalKeysPath:      filex.ResolvePath(root, localKeysPath),
 	}
 }
 

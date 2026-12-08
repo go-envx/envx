@@ -4,10 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
@@ -74,8 +72,9 @@ func TestAuditScopeSkipsPrivateKeys(t *testing.T) {
 }
 
 // TestAuditValidatesKeypairsByGroupCipher verifies Audit validates keypairs
-// against their own public key's cipher and reports unsupported public keys
-// with a present private key as PrivateKeyInvalid without failing.
+// against their own public key's cipher and reports an unsupported public
+// key, which carries no keypair id to match, as PrivateKeyNotAvailable without
+// failing.
 func TestAuditValidatesKeypairsByGroupCipher(t *testing.T) {
 	t.Parallel()
 	f := newMultiCipherFixture(t, age.Algorithm)
@@ -85,12 +84,6 @@ func TestAuditValidatesKeypairsByGroupCipher(t *testing.T) {
 	f.keys.byPublic["mismatch"][otherPub] = f.keys.byPublic["legacy"][naclPub]
 	unsupportedPub := "rot13-public-key:abc"
 	f.store.put(secrets.Group{Name: "unsupported", PublicKey: unsupportedPub})
-	if err := f.keys.Retain("unsupported", crypt.Keypair{
-		PublicKey:  unsupportedPub,
-		PrivateKey: "rot13-private-key:xyz",
-	}, time.Now()); err != nil {
-		t.Fatalf("Retain: %v", err)
-	}
 
 	audit, err := f.service.Audit(secrets.AuditScope{Keypairs: true})
 	if err != nil {
@@ -115,7 +108,7 @@ func TestAuditValidatesKeypairsByGroupCipher(t *testing.T) {
 		{
 			Group:            "unsupported",
 			PublicKey:        unsupportedPub,
-			PrivateKeyStatus: secrets.PrivateKeyInvalid,
+			PrivateKeyStatus: secrets.PrivateKeyNotAvailable,
 		},
 	}
 	if !slices.Equal(audit.Keypairs, want) {

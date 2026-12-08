@@ -1,3 +1,4 @@
-// Package keyring stores private keys as ENVX_PRIVATE_KEY_<GROUP> entries in
-// the local env file and resolves them with process-environment precedence.
+// Package keyring resolves private keys from the ENVX_PRIVATE_KEY process
+// variable or the git-ignored local keys file (envx.local.keys), matching each
+// key by its keypair identifier, and appends new keys to that file.
 package keyring

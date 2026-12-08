@@ -62,3 +62,23 @@ func TestDefaultLocalEnvMatchesPattern(t *testing.T) {
 		t.Errorf("%q does not match %q", ws.LocalEnvPath, workspace.LocalFilePattern)
 	}
 }
+
+// TestLocalKeysPath verifies the default, which the local-file ignore pattern
+// covers, and the manifest key.
+func TestLocalKeysPath(t *testing.T) {
+	t.Parallel()
+
+	ws := loadLocalEnvPath(t, "")
+	if want := filepath.Join(ws.Root, "envx.local.keys"); ws.LocalKeysPath != want {
+		t.Errorf("default LocalKeysPath = %q, want %q", ws.LocalKeysPath, want)
+	}
+	name := filepath.Base(ws.LocalKeysPath)
+	if ok, _ := filepath.Match(workspace.LocalFilePattern, name); !ok {
+		t.Errorf("%q does not match %q", ws.LocalKeysPath, workspace.LocalFilePattern)
+	}
+
+	ws = loadLocalEnvPath(t, "localKeysPath: conf/local.keys\n")
+	if want := filepath.Join(ws.Root, "conf", "local.keys"); ws.LocalKeysPath != want {
+		t.Errorf("LocalKeysPath = %q, want %q", ws.LocalKeysPath, want)
+	}
+}

@@ -44,8 +44,6 @@ type memKeys struct {
 	overrides map[string]secrets.PrivateKey
 	// resolves counts Resolve calls.
 	resolves int
-	// restores counts Restore calls.
-	restores int
 	// retainErr, when set, fails every Retain.
 	retainErr error
 	// resolveErr, when set, fails every Resolve.
@@ -150,7 +148,7 @@ func (s *memStore) put(group secrets.Group) {
 func (k *memKeys) Location() string { return "mem://keys" }
 
 // Resolve implements secrets.KeySource, preferring overrides.
-func (k *memKeys) Resolve(group, publicKey string) (secrets.PrivateKey, error) {
+func (k *memKeys) Resolve(group, id string) (secrets.PrivateKey, error) {
 	k.resolves++
 	if k.resolveErr != nil {
 		return secrets.PrivateKey{}, k.resolveErr
@@ -158,10 +156,19 @@ func (k *memKeys) Resolve(group, publicKey string) (secrets.PrivateKey, error) {
 	if key, ok := k.overrides[group]; ok {
 		return key, nil
 	}
-	if key, ok := k.byPublic[group][publicKey]; ok {
-		return secrets.PrivateKey{Value: key, Origin: secrets.OriginStore}, nil
+	for publicKey, key := range k.byPublic[group] {
+		if keypairID(publicKey) == id {
+			return secrets.PrivateKey{Value: key, Origin: secrets.OriginStore}, nil
+		}
 	}
 	return secrets.PrivateKey{}, secrets.ErrKeyNotAvailable
+}
+
+// keypairID returns the identifier an envx public key carries.
+func keypairID(publicKey string) string {
+	_, rest, _ := strings.Cut(publicKey, "-public-key:")
+	id, _, _ := strings.Cut(rest, ":")
+	return id
 }
 
 // Retain implements secrets.Keys.
@@ -169,16 +176,6 @@ func (k *memKeys) Retain(group string, pair crypt.Keypair, at time.Time) error {
 	if k.retainErr != nil {
 		return k.retainErr
 	}
-	if k.byPublic[group] == nil {
-		k.byPublic[group] = make(map[string]string)
-	}
-	k.byPublic[group][pair.PublicKey] = pair.PrivateKey
-	return nil
-}
-
-// Restore implements secrets.Keys.
-func (k *memKeys) Restore(group string, pair crypt.Keypair, at time.Time) error {
-	k.restores++
 	if k.byPublic[group] == nil {
 		k.byPublic[group] = make(map[string]string)
 	}

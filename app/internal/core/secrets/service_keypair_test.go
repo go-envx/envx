@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
 )
@@ -124,8 +122,8 @@ func TestGenerateKeypairUsesTarget(t *testing.T) {
 }
 
 // TestInspectKeypairUsesGroupCipher verifies InspectKeypair validates groups
-// using their public key's cipher regardless of target, and treats an
-// unsupported public key as invalid when a private key is present.
+// using their public key's cipher regardless of target, and reports an
+// unsupported public key, which carries no keypair id, as not available.
 func TestInspectKeypairUsesGroupCipher(t *testing.T) {
 	t.Parallel()
 	f := newMultiCipherFixture(t, age.Algorithm)
@@ -153,18 +151,7 @@ func TestInspectKeypairUsesGroupCipher(t *testing.T) {
 	f.store.put(secrets.Group{Name: "unsupported", PublicKey: unsupportedPub})
 	meta, err = f.service.InspectKeypair("unsupported")
 	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyNotAvailable {
-		t.Errorf("unsupported missing key: %+v, %v", meta, err)
-	}
-
-	if err := f.keys.Retain("unsupported", crypt.Keypair{
-		PublicKey:  unsupportedPub,
-		PrivateKey: "rot13-private-key:xyz",
-	}, time.Now()); err != nil {
-		t.Fatalf("Retain: %v", err)
-	}
-	meta, err = f.service.InspectKeypair("unsupported")
-	if err != nil || meta.PrivateKeyStatus != secrets.PrivateKeyInvalid {
-		t.Errorf("unsupported present key: %+v, %v", meta, err)
+		t.Errorf("unsupported key: %+v, %v", meta, err)
 	}
 }
 

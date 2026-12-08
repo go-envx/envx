@@ -17,7 +17,7 @@ const (
 		Generate a keypair for GROUP using the workspace's configured
 		secrets.cipher by default, or the algorithm selected with --cipher.
 		Writes the public key to secrets.yaml and the private key to the
-		configured local env file. Existing groups are rejected; use
+		configured local keys file. Existing groups are rejected; use
 		'envx keypair rotate' to replace an existing keypair.
 	`
 	generateExample = `
