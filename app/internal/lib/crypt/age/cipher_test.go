@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -67,20 +68,20 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Keypair() error = %v", err)
 	}
-	if !strings.HasPrefix(pair.PublicKey, "age-pq1-public-key:age1pq1") {
-		t.Fatalf("PublicKey = %q, want age-pq1-public-key:age1pq1... prefix", pair.PublicKey)
+	pub := regexp.MustCompile(`^age-pq1-public-key:([0-9a-f]{8}):(age1pq1\S+)$`).
+		FindStringSubmatch(pair.PublicKey)
+	if pub == nil {
+		t.Fatalf("PublicKey = %q, want age-pq1-public-key:<id>:age1pq1...", pair.PublicKey)
 	}
-	if pair.PublicKeyPrefix != "age-pq1-public-key:age1pq1" {
-		t.Fatalf(
-			"PublicKeyPrefix = %q, want %q",
-			pair.PublicKeyPrefix,
-			"age-pq1-public-key:age1pq1",
-		)
+	if want := crypt.KeyID(pub[2]); pub[1] != want {
+		t.Fatalf("public key id = %q, want %q", pub[1], want)
 	}
-	if !strings.HasPrefix(pair.PrivateKey, "age-pq1-private-key:AGE-SECRET-KEY-PQ-1") {
+	if !strings.HasPrefix(
+		pair.PrivateKey, "age-pq1-private-key:"+pub[1]+":AGE-SECRET-KEY-PQ-1",
+	) {
 		t.Fatalf(
-			"PrivateKey = %q, want age-pq1-private-key:AGE-SECRET-KEY-PQ-1... prefix",
-			pair.PrivateKey,
+			"PrivateKey = %q, want age-pq1-private-key:%s:AGE-SECRET-KEY-PQ-1...",
+			pair.PrivateKey, pub[1],
 		)
 	}
 
@@ -116,9 +117,6 @@ func TestAgeNativeKeypairRoundTrip(t *testing.T) {
 	if !strings.HasPrefix(pair.PublicKey, "age1pq1") ||
 		strings.HasPrefix(pair.PublicKey, "age-pq1-public-key:") {
 		t.Fatalf("PublicKey = %q, want native age1pq1... key", pair.PublicKey)
-	}
-	if pair.PublicKeyPrefix != "age1pq1" {
-		t.Fatalf("PublicKeyPrefix = %q, want %q", pair.PublicKeyPrefix, "age1pq1")
 	}
 	if !strings.HasPrefix(pair.PrivateKey, "AGE-SECRET-KEY-PQ-1") ||
 		strings.HasPrefix(pair.PrivateKey, "age-pq1-private-key:") {
@@ -253,6 +251,26 @@ func TestAgeValidateKeypairErrors(t *testing.T) {
 			publicKey:  pair.PublicKey,
 			privateKey: other.PrivateKey,
 		},
+		{
+			name:       "missing key id",
+			publicKey:  strings.Replace(pair.PublicKey, ":", "", 1),
+			privateKey: pair.PrivateKey,
+		},
+		{
+			name:       "tampered public key id",
+			publicKey:  retag(pair.PublicKey, "00000000"),
+			privateKey: pair.PrivateKey,
+		},
+		{
+			name:       "tampered private key id",
+			publicKey:  pair.PublicKey,
+			privateKey: retag(pair.PrivateKey, "00000000"),
+		},
+		{
+			name:       "private key carrying another keypair's id",
+			publicKey:  other.PublicKey,
+			privateKey: retag(pair.PrivateKey, keyID(other.PublicKey)),
+		},
 	}
 
 	for _, tc := range tests {
@@ -314,8 +332,11 @@ func TestAgeRejectsClassicX25519Keys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateX25519Identity() error = %v", err)
 	}
-	classicPub := "age-pq1-public-key:" + classic.Recipient().String()
-	classicPriv := "age-pq1-private-key:" + classic.String()
+	classicID := crypt.KeyID(classic.Recipient().String())
+	classicPub := crypt.WithKeyID(
+		"age-pq1-public-key:", classicID, classic.Recipient().String(),
+	)
+	classicPriv := crypt.WithKeyID("age-pq1-private-key:", classicID, classic.String())
 
 	hybrid, err := c.Keypair()
 	if err != nil {
@@ -345,4 +366,16 @@ func TestAgeRejectsClassicX25519Keys(t *testing.T) {
 	) {
 		t.Fatalf("Decrypt(classic) error = %v, want ErrInvalidKey", err)
 	}
+}
+
+// keyID returns the identifier embedded in an envx key.
+func keyID(key string) string {
+	_, rest, _ := strings.Cut(key, ":")
+	id, _, _ := strings.Cut(rest, ":")
+	return id
+}
+
+// retag replaces the identifier embedded in an envx key.
+func retag(key, id string) string {
+	return strings.Replace(key, ":"+keyID(key)+":", ":"+id+":", 1)
 }

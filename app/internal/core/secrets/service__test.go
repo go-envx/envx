@@ -3,6 +3,7 @@ package secrets_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
@@ -81,7 +82,7 @@ func (f *fixture) seedGroup(
 	if err != nil {
 		t.Fatalf("Keypair(%s): %v", cipher.Algorithm(), err)
 	}
-	if err := f.keys.Retain(group, pair); err != nil {
+	if err := f.keys.Retain(group, pair, time.Now()); err != nil {
 		t.Fatalf("Retain(%s): %v", group, err)
 	}
 	f.store.put(secrets.Group{Name: group, PublicKey: pair.PublicKey})

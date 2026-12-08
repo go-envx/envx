@@ -36,11 +36,6 @@ func (Cipher) OwnsPublicKey(publicKey string) bool {
 	return strings.HasPrefix(publicKey, publicKeyPrefix)
 }
 
-// PublicKeyPrefix returns the fixed prefix preceding the variable public key body.
-func (Cipher) PublicKeyPrefix() string {
-	return publicKeyPrefix
-}
-
 // NativeKeypair creates a Curve25519 keypair and returns the 32-byte public and
 // 32-byte private keys in standard padded base64 without envx prefixes.
 func (Cipher) NativeKeypair() (crypt.Keypair, error) {
@@ -55,7 +50,8 @@ func (Cipher) NativeKeypair() (crypt.Keypair, error) {
 	}, nil
 }
 
-// Keypair creates a NaCl Box keypair and returns self-identifying textual keys.
+// Keypair creates a NaCl Box keypair and returns self-identifying textual keys,
+// each carrying the keypair's identifier.
 func (c Cipher) Keypair() (crypt.Keypair, error) {
 	native, err := c.NativeKeypair()
 	if err != nil {
@@ -75,11 +71,14 @@ func (c Cipher) Keypair() (crypt.Keypair, error) {
 	privKeyMaterial = append(privKeyMaterial, pub...)
 	privKeyMaterial = append(privKeyMaterial, priv...)
 
+	id := crypt.KeyID(native.PublicKey)
 	return crypt.Keypair{
-		PublicKey:       publicKeyPrefix + base64.RawURLEncoding.EncodeToString(pub),
-		PublicKeyPrefix: publicKeyPrefix,
-		PrivateKey: privateKeyPrefix +
-			base64.RawURLEncoding.EncodeToString(privKeyMaterial),
+		PublicKey: crypt.WithKeyID(
+			publicKeyPrefix, id, base64.RawURLEncoding.EncodeToString(pub),
+		),
+		PrivateKey: crypt.WithKeyID(
+			privateKeyPrefix, id, base64.RawURLEncoding.EncodeToString(privKeyMaterial),
+		),
 	}, nil
 }
 
@@ -147,9 +146,10 @@ func (Cipher) Decrypt(ciphertext []byte, privateKey string) (string, error) {
 	return string(plaintext), nil
 }
 
-// decodeKey decodes a marked key and validates its exact byte length.
+// decodeKey decodes a marked key, validates its exact byte length, and checks
+// its identifier against the public key in its first keySize bytes.
 func decodeKey(key, prefix, kind string, expectedLen int) ([]byte, error) {
-	encoded, found := strings.CutPrefix(key, prefix)
+	id, encoded, found := crypt.CutKeyID(key, prefix)
 	if !found {
 		return nil, fmt.Errorf(
 			"%w: not a NaCl Box %s key", crypt.ErrInvalidKey, kind,
@@ -161,6 +161,10 @@ func decodeKey(key, prefix, kind string, expectedLen int) ([]byte, error) {
 		return nil, fmt.Errorf(
 			"%w: malformed NaCl Box %s key", crypt.ErrInvalidKey, kind,
 		)
+	}
+	nativePublicKey := base64.StdEncoding.EncodeToString(keyMaterial[:keySize])
+	if err := crypt.CheckKeyID(id, nativePublicKey); err != nil {
+		return nil, err
 	}
 	return keyMaterial, nil
 }

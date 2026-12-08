@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 	"github.com/go-envx/envx/v2/app/internal/core/secrets/keyring"
@@ -320,6 +321,8 @@ type recordingKeys struct {
 	inner          secrets.Keys
 	retained       []crypt.Keypair
 	restored       []crypt.Keypair
+	retainedAt     []time.Time
+	restoredAt     []time.Time
 	afterRetainErr error
 	restoreErr     error
 	onVerify       func() (secrets.PrivateKey, error)
@@ -337,25 +340,27 @@ func (k *recordingKeys) Resolve(group, publicKey string) (secrets.PrivateKey, er
 	return k.inner.Resolve(group, publicKey)
 }
 
-func (k *recordingKeys) Retain(group string, pair crypt.Keypair) error {
-	if err := k.inner.Retain(group, pair); err != nil {
+func (k *recordingKeys) Retain(group string, pair crypt.Keypair, at time.Time) error {
+	if err := k.inner.Retain(group, pair, at); err != nil {
 		return err
 	}
 	k.retained = append(k.retained, pair)
+	k.retainedAt = append(k.retainedAt, at)
 	if k.afterRetainErr != nil {
 		return k.afterRetainErr
 	}
 	return nil
 }
 
-func (k *recordingKeys) Restore(group string, pair crypt.Keypair) error {
+func (k *recordingKeys) Restore(group string, pair crypt.Keypair, at time.Time) error {
 	if k.restoreErr != nil {
 		return k.restoreErr
 	}
-	if err := k.inner.Restore(group, pair); err != nil {
+	if err := k.inner.Restore(group, pair, at); err != nil {
 		return err
 	}
 	k.restored = append(k.restored, pair)
+	k.restoredAt = append(k.restoredAt, at)
 	return nil
 }
 
@@ -396,16 +401,23 @@ func newKeyringRotationFixture(t *testing.T) (
 
 // TestRotateRestoresOldKeyWhenCommitFailsWithoutWriting verifies that when
 // Commit fails without replacing secrets.yaml, the old private key is appended
-// back as active with a matching preview and the group remains decryptable.
+// back as active and the group remains decryptable.
 func TestRotateRestoresOldKeyWhenCommitFailsWithoutWriting(t *testing.T) {
 	t.Parallel()
-	svc, store, _, envPath, oldPublic := newKeyringRotationFixture(t)
+	svc, store, keys, envPath, oldPublic := newKeyringRotationFixture(t)
 	commitErr := errors.New("permission denied")
 	store.commitErr = commitErr
 
 	_, err := svc.RotateKeypair("api", "")
 	if err == nil {
 		t.Fatal("RotateKeypair succeeded, want error")
+	}
+	if len(keys.retainedAt) == 0 || len(keys.restoredAt) != 1 ||
+		!keys.restoredAt[0].Equal(keys.retainedAt[len(keys.retainedAt)-1]) {
+		t.Errorf(
+			"restore time %v, want exactly the abandoned key's retain time (retained %v)",
+			keys.restoredAt, keys.retainedAt,
+		)
 	}
 	if !errors.Is(err, commitErr) {
 		t.Errorf("error = %v, want wrapped %v", err, commitErr)
@@ -428,12 +440,12 @@ func TestRotateRestoresOldKeyWhenCommitFailsWithoutWriting(t *testing.T) {
 	}
 	content := string(raw)
 	createdRe := regexp.MustCompile(
-		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
-			`with public key (\S+)$`,
+		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\n` +
+			`ENVX_PRIVATE_KEY_API=(\S+)$`,
 	)
 	restoredRe := regexp.MustCompile(
 		`(?m)^# restored at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
-			`after a failed rotation, public key (\S+)$`,
+			`after a failed rotation\nENVX_PRIVATE_KEY_API=(\S+)$`,
 	)
 	createdMatch := createdRe.FindStringSubmatch(content)
 	restoredMatch := restoredRe.FindStringSubmatch(content)
@@ -442,7 +454,7 @@ func TestRotateRestoresOldKeyWhenCommitFailsWithoutWriting(t *testing.T) {
 	}
 	if restoredMatch[1] != createdMatch[1] {
 		t.Errorf(
-			"restored preview = %q, want match for created preview %q",
+			"restored key = %q, want original key %q",
 			restoredMatch[1], createdMatch[1],
 		)
 	}
@@ -860,10 +872,10 @@ func TestRotateRejectsUnknownAlgorithm(t *testing.T) {
 	}
 }
 
-// TestRotateCrossCipherRestorePreservesOldPreview verifies that when a
-// cross-cipher rotation fails at Commit, the restored entry uses the old
-// cipher's public key preview and leaves the group decryptable.
-func TestRotateCrossCipherRestorePreservesOldPreview(t *testing.T) {
+// TestRotateCrossCipherRestorePreservesOldKey verifies that when a
+// cross-cipher rotation fails at Commit, the old cipher's private key is
+// restored and the group stays decryptable.
+func TestRotateCrossCipherRestorePreservesOldKey(t *testing.T) {
 	t.Parallel()
 	envPath := filepath.Join(t.TempDir(), "envx.local.env")
 	repo, err := keyring.New(envPath, nil)
@@ -908,12 +920,12 @@ func TestRotateCrossCipherRestorePreservesOldPreview(t *testing.T) {
 	}
 	content := string(raw)
 	createdRe := regexp.MustCompile(
-		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
-			`with public key (\S+)$`,
+		`(?m)^# created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\n` +
+			`ENVX_PRIVATE_KEY_API=(\S+)$`,
 	)
 	restoredRe := regexp.MustCompile(
 		`(?m)^# restored at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ` +
-			`after a failed rotation, public key (\S+)$`,
+			`after a failed rotation\nENVX_PRIVATE_KEY_API=(\S+)$`,
 	)
 	createdMatch := createdRe.FindStringSubmatch(content)
 	restoredMatch := restoredRe.FindStringSubmatch(content)
@@ -922,7 +934,7 @@ func TestRotateCrossCipherRestorePreservesOldPreview(t *testing.T) {
 	}
 	if restoredMatch[1] != createdMatch[1] {
 		t.Errorf(
-			"restored preview = %q, want match for created preview %q",
+			"restored key = %q, want original key %q",
 			restoredMatch[1], createdMatch[1],
 		)
 	}
@@ -1425,4 +1437,39 @@ func TestRotateAllKeypairsEmptyAndErrors(t *testing.T) {
 			t.Errorf("commits changed: %d -> %d", commitsBefore, f.store.commits)
 		}
 	})
+}
+
+// TestRotateKeypairsStampsEveryGroupWithOneTime verifies every entry written by
+// one RotateKeypairs call carries the same timestamp, so a multi-group rotation
+// is identifiable as a single run in the local env file.
+func TestRotateKeypairsStampsEveryGroupWithOneTime(t *testing.T) {
+	t.Parallel()
+	keys := &recordingKeys{inner: newMemKeys()}
+	ciphers, err := secrets.NewCiphers(age.Algorithm, age.Cipher{})
+	if err != nil {
+		t.Fatalf("NewCiphers: %v", err)
+	}
+	svc, err := secrets.New(newMemStore(), keys, ciphers)
+	if err != nil {
+		t.Fatalf("secrets.New: %v", err)
+	}
+	groups := []string{"alpha", "beta", "gamma"}
+	for _, g := range groups {
+		if _, err := svc.GenerateKeypair(g, ""); err != nil {
+			t.Fatalf("GenerateKeypair(%s): %v", g, err)
+		}
+	}
+	keys.retainedAt = nil
+
+	if _, err := svc.RotateKeypairs(groups, ""); err != nil {
+		t.Fatalf("RotateKeypairs: %v", err)
+	}
+	if len(keys.retainedAt) != len(groups) {
+		t.Fatalf("retained %d entries, want %d", len(keys.retainedAt), len(groups))
+	}
+	for i, at := range keys.retainedAt {
+		if !at.Equal(keys.retainedAt[0]) {
+			t.Errorf("entry %d stamped %v, want %v", i, at, keys.retainedAt[0])
+		}
+	}
 }

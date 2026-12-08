@@ -1,6 +1,10 @@
 package secrets
 
-import "github.com/go-envx/envx/v2/app/internal/lib/crypt"
+import (
+	"time"
+
+	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+)
 
 // Reader reads one group snapshot.
 type Reader interface {
@@ -25,12 +29,14 @@ type KeySource interface {
 	Resolve(group, publicKey string) (PrivateKey, error)
 }
 
-// Keys resolves and durably retains private keys.
+// Keys resolves and durably retains private keys. at stamps the written entry;
+// a rotation passes one at to both Retain and Restore so a restored entry
+// carries the exact timestamp of the key it replaces.
 type Keys interface {
 	KeySource
 	Location() string
-	Retain(group string, pair crypt.Keypair) error
-	Restore(group string, pair crypt.Keypair) error
+	Retain(group string, pair crypt.Keypair, at time.Time) error
+	Restore(group string, pair crypt.Keypair, at time.Time) error
 }
 
 // Decrypter decrypts native ciphertext for one algorithm.
@@ -43,7 +49,6 @@ type Decrypter interface {
 type Cipher interface {
 	Decrypter
 	OwnsPublicKey(publicKey string) bool
-	PublicKeyPrefix() string
 	Keypair() (crypt.Keypair, error)
 	NativeKeypair() (crypt.Keypair, error)
 	ValidateKeypair(publicKey, privateKey string) error

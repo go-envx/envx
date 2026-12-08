@@ -3,6 +3,7 @@ package secrets
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
 )
@@ -41,6 +42,7 @@ type GenerateKeypairResult struct {
 func (s *Service) GenerateKeypair(
 	group, algorithm string,
 ) (GenerateKeypairResult, error) {
+	at := time.Now()
 	group, err := NormalizeGroup(group)
 	if err != nil {
 		return GenerateKeypairResult{}, err
@@ -62,7 +64,7 @@ func (s *Service) GenerateKeypair(
 	if err != nil {
 		return GenerateKeypairResult{}, err
 	}
-	if err := s.keys.Retain(group, pair); err != nil {
+	if err := s.keys.Retain(group, pair, at); err != nil {
 		return GenerateKeypairResult{}, fmt.Errorf(
 			"writing private key for group %q: %w", group, err,
 		)

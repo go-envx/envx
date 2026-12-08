@@ -24,9 +24,8 @@ const (
 	// EnvPrefix prefixes group-specific private-key variables.
 	EnvPrefix = "ENVX_PRIVATE_KEY"
 
-	defaultFilename     = "envx.local.env"
-	timestampLayout     = "2006-01-02 15:04:05"
-	publicKeyPreviewLen = 8
+	defaultFilename = "envx.local.env"
+	timestampLayout = "2006-01-02 15:04:05"
 )
 
 // Repository resolves private keys from the process environment and the local
@@ -113,26 +112,22 @@ func (r *Repository) Resolve(group, _ string) (secrets.PrivateKey, error) {
 	return secrets.PrivateKey{Value: value, Origin: secrets.OriginStore}, nil
 }
 
-// Retain durably appends a group's ENVX_PRIVATE_KEY_<GROUP> entry and creation
-// comment to the local env file without rewriting existing lines. The file is
-// Git-ignored before any key material is written and is kept owner-only.
-func (r *Repository) Retain(group string, pair crypt.Keypair) error {
-	comment := fmt.Sprintf(
-		"# created at %s with public key %s",
-		time.Now().UTC().Format(timestampLayout),
-		truncatePublicKey(pair),
-	)
+// Retain durably appends a group's ENVX_PRIVATE_KEY_<GROUP> entry and a
+// creation comment stamped with at to the local env file without rewriting
+// existing lines. The file is Git-ignored before any key material is written
+// and is kept owner-only.
+func (r *Repository) Retain(group string, pair crypt.Keypair, at time.Time) error {
+	comment := "# created at " + at.UTC().Format(timestampLayout)
 	return r.appendKey(group, pair, comment)
 }
 
 // Restore durably appends a group's previous ENVX_PRIVATE_KEY_<GROUP> entry
-// and restoration comment to the local env file so it becomes the active key
-// again without rewriting existing lines.
-func (r *Repository) Restore(group string, pair crypt.Keypair) error {
+// and a restoration comment stamped with at to the local env file so it
+// becomes the active key again without rewriting existing lines.
+func (r *Repository) Restore(group string, pair crypt.Keypair, at time.Time) error {
 	comment := fmt.Sprintf(
-		"# restored at %s after a failed rotation, public key %s",
-		time.Now().UTC().Format(timestampLayout),
-		truncatePublicKey(pair),
+		"# restored at %s after a failed rotation",
+		at.UTC().Format(timestampLayout),
 	)
 	return r.appendKey(group, pair, comment)
 }
@@ -243,25 +238,4 @@ func appendPrivate(path, text string, created bool) (err error) {
 // unavailable reports a group with no private key in any source.
 func unavailable(group string) error {
 	return fmt.Errorf("%w for group %q", secrets.ErrKeyNotAvailable, group)
-}
-
-// truncatePublicKey formats a public key for the creation comment as its
-// prefix plus up to 8 characters (with "..." when truncated).
-func truncatePublicKey(pair crypt.Keypair) string {
-	prefix := pair.PublicKeyPrefix
-	if prefix == "" {
-		if idx := strings.IndexByte(pair.PublicKey, ':'); idx >= 0 {
-			prefix = pair.PublicKey[:idx+1]
-		}
-	}
-	rest, ok := strings.CutPrefix(pair.PublicKey, prefix)
-	if !ok {
-		prefix = ""
-		rest = pair.PublicKey
-	}
-	runes := []rune(rest)
-	if len(runes) <= publicKeyPreviewLen {
-		return prefix + rest
-	}
-	return prefix + string(runes[:publicKeyPreviewLen]) + "..."
 }

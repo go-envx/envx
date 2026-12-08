@@ -66,6 +66,16 @@ func TestNaClBoxEncryptDecryptRoundTrip(t *testing.T) {
 		t.Fatalf("Keypair() error = %v", err)
 	}
 
+	pub, ok := strings.CutPrefix(pair.PublicKey, "nacl-box-public-key:")
+	id, body, _ := strings.Cut(pub, ":")
+	raw, err := base64.RawURLEncoding.DecodeString(body)
+	if !ok || err != nil || id != crypt.KeyID(base64.StdEncoding.EncodeToString(raw)) {
+		t.Fatalf("PublicKey = %q, want nacl-box-public-key:<id>:<key>", pair.PublicKey)
+	}
+	if !strings.HasPrefix(pair.PrivateKey, "nacl-box-private-key:"+id+":") {
+		t.Fatalf("PrivateKey does not carry public key id %q", id)
+	}
+
 	if err := c.ValidateKeypair(pair.PublicKey, pair.PrivateKey); err != nil {
 		t.Fatalf("ValidateKeypair() error = %v", err)
 	}
@@ -208,12 +218,12 @@ func TestNaClBoxValidateKeypairErrors(t *testing.T) {
 		},
 		{
 			name:       "malformed public key base64",
-			publicKey:  "nacl-box-public-key:???",
+			publicKey:  "nacl-box-public-key:00000000:???",
 			privateKey: pair.PrivateKey,
 		},
 		{
 			name:       "short public key",
-			publicKey:  "nacl-box-public-key:AQID",
+			publicKey:  "nacl-box-public-key:00000000:AQID",
 			privateKey: pair.PrivateKey,
 		},
 		{
@@ -224,17 +234,37 @@ func TestNaClBoxValidateKeypairErrors(t *testing.T) {
 		{
 			name:       "malformed private key base64",
 			publicKey:  pair.PublicKey,
-			privateKey: "nacl-box-private-key:???",
+			privateKey: "nacl-box-private-key:00000000:???",
 		},
 		{
 			name:       "short private key",
 			publicKey:  pair.PublicKey,
-			privateKey: "nacl-box-private-key:AQID",
+			privateKey: "nacl-box-private-key:00000000:AQID",
 		},
 		{
 			name:       "mismatched keys",
 			publicKey:  pair.PublicKey,
 			privateKey: other.PrivateKey,
+		},
+		{
+			name:       "missing key id",
+			publicKey:  strings.Replace(pair.PublicKey, ":"+keyID(pair.PublicKey)+":", ":", 1),
+			privateKey: pair.PrivateKey,
+		},
+		{
+			name:       "tampered public key id",
+			publicKey:  retag(pair.PublicKey, "00000000"),
+			privateKey: pair.PrivateKey,
+		},
+		{
+			name:       "tampered private key id",
+			publicKey:  pair.PublicKey,
+			privateKey: retag(pair.PrivateKey, "00000000"),
+		},
+		{
+			name:       "private key carrying another keypair's id",
+			publicKey:  other.PublicKey,
+			privateKey: retag(pair.PrivateKey, keyID(other.PublicKey)),
 		},
 	}
 
@@ -263,7 +293,7 @@ func TestNaClBoxEncryptInvalidKey(t *testing.T) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
 	}
 
-	if _, err := c.Encrypt("plaintext", "nacl-box-public-key:short"); !errors.Is(
+	if _, err := c.Encrypt("plaintext", "nacl-box-public-key:00000000:short"); !errors.Is(
 		err, crypt.ErrInvalidKey,
 	) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
@@ -281,9 +311,20 @@ func TestNaClBoxDecryptInvalidKey(t *testing.T) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
 	}
 
-	if _, err := c.Decrypt([]byte("data"), "nacl-box-private-key:short"); !errors.Is(
-		err, crypt.ErrInvalidKey,
-	) {
+	_, err := c.Decrypt([]byte("data"), "nacl-box-private-key:00000000:short")
+	if !errors.Is(err, crypt.ErrInvalidKey) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
 	}
+}
+
+// keyID returns the identifier embedded in an envx key.
+func keyID(key string) string {
+	_, rest, _ := strings.Cut(key, ":")
+	id, _, _ := strings.Cut(rest, ":")
+	return id
+}
+
+// retag replaces the identifier embedded in an envx key.
+func retag(key, id string) string {
+	return strings.Replace(key, ":"+keyID(key)+":", ":"+id+":", 1)
 }

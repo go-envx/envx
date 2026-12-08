@@ -3,6 +3,7 @@ package secrets_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/secrets"
 	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
@@ -86,7 +87,7 @@ func TestAuditValidatesKeypairsByGroupCipher(t *testing.T) {
 	if err := f.keys.Retain("unsupported", crypt.Keypair{
 		PublicKey:  unsupportedPub,
 		PrivateKey: "rot13-private-key:xyz",
-	}); err != nil {
+	}, time.Now()); err != nil {
 		t.Fatalf("Retain: %v", err)
 	}
 

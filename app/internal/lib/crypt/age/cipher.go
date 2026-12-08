@@ -17,9 +17,8 @@ import (
 const Algorithm = "age-pq1"
 
 const (
-	publicKeyPrefix       = "age-pq1-public-key:"
-	nativePublicKeyPrefix = "age1pq1"
-	privateKeyPrefix      = "age-pq1-private-key:"
+	publicKeyPrefix  = "age-pq1-public-key:"
+	privateKeyPrefix = "age-pq1-private-key:"
 )
 
 // Cipher implements cryptographic operations with age hybrid post-quantum
@@ -37,11 +36,6 @@ func (Cipher) OwnsPublicKey(publicKey string) bool {
 	return strings.HasPrefix(publicKey, publicKeyPrefix)
 }
 
-// PublicKeyPrefix returns the fixed prefix preceding the variable public key body.
-func (Cipher) PublicKeyPrefix() string {
-	return publicKeyPrefix + nativePublicKeyPrefix
-}
-
 // NativeKeypair creates an age hybrid post-quantum (ML-KEM-768 + X25519)
 // identity and returns its native age key forms without envx prefixes.
 func (Cipher) NativeKeypair() (crypt.Keypair, error) {
@@ -51,47 +45,36 @@ func (Cipher) NativeKeypair() (crypt.Keypair, error) {
 	}
 
 	return crypt.Keypair{
-		PublicKey:       identity.Recipient().String(),
-		PublicKeyPrefix: nativePublicKeyPrefix,
-		PrivateKey:      identity.String(),
+		PublicKey:  identity.Recipient().String(),
+		PrivateKey: identity.String(),
 	}, nil
 }
 
 // Keypair creates an age hybrid post-quantum (ML-KEM-768 + X25519) identity
-// and returns its textual key forms.
+// and returns its textual key forms, each carrying the keypair's identifier.
 func (c Cipher) Keypair() (crypt.Keypair, error) {
 	native, err := c.NativeKeypair()
 	if err != nil {
 		return crypt.Keypair{}, err
 	}
 
+	id := crypt.KeyID(native.PublicKey)
 	return crypt.Keypair{
-		PublicKey:       publicKeyPrefix + native.PublicKey,
-		PublicKeyPrefix: c.PublicKeyPrefix(),
-		PrivateKey:      privateKeyPrefix + native.PrivateKey,
+		PublicKey:  crypt.WithKeyID(publicKeyPrefix, id, native.PublicKey),
+		PrivateKey: crypt.WithKeyID(privateKeyPrefix, id, native.PrivateKey),
 	}, nil
 }
 
 // ValidateKeypair checks that both age keys are valid and represent one identity.
 func (Cipher) ValidateKeypair(publicKey, privateKey string) error {
-	nativePublicKey, found := strings.CutPrefix(publicKey, publicKeyPrefix)
-	if !found {
-		return fmt.Errorf("%w: not an age-pq1 public key", crypt.ErrInvalidKey)
-	}
-	recipient, err := agepkg.ParseHybridRecipient(nativePublicKey)
+	recipient, err := parseRecipient(publicKey)
 	if err != nil {
-		return fmt.Errorf("%w: parse age-pq1 public key: %w", crypt.ErrInvalidKey, err)
+		return err
 	}
-
-	nativePrivateKey, found := strings.CutPrefix(privateKey, privateKeyPrefix)
-	if !found {
-		return fmt.Errorf("%w: not an age-pq1 private key", crypt.ErrInvalidKey)
-	}
-	identity, err := agepkg.ParseHybridIdentity(nativePrivateKey)
+	identity, err := parseIdentity(privateKey)
 	if err != nil {
-		return fmt.Errorf("%w: parse age-pq1 private key: %w", crypt.ErrInvalidKey, err)
+		return err
 	}
-
 	if recipient.String() != identity.Recipient().String() {
 		return fmt.Errorf(
 			"%w: age-pq1 public and private keys do not match", crypt.ErrInvalidKey,
@@ -103,13 +86,9 @@ func (Cipher) ValidateKeypair(publicKey, privateKey string) error {
 // Encrypt encrypts plaintext for an age hybrid post-quantum (ML-KEM-768 + X25519)
 // recipient and returns native age ciphertext bytes.
 func (Cipher) Encrypt(plaintext, publicKey string) ([]byte, error) {
-	nativePublicKey, found := strings.CutPrefix(publicKey, publicKeyPrefix)
-	if !found {
-		return nil, fmt.Errorf("%w: not an age-pq1 public key", crypt.ErrInvalidKey)
-	}
-	recipient, err := agepkg.ParseHybridRecipient(nativePublicKey)
+	recipient, err := parseRecipient(publicKey)
 	if err != nil {
-		return nil, fmt.Errorf("%w: parse age-pq1 public key: %w", crypt.ErrInvalidKey, err)
+		return nil, err
 	}
 
 	var ciphertext bytes.Buffer
@@ -132,13 +111,9 @@ func (Cipher) Encrypt(plaintext, publicKey string) ([]byte, error) {
 // Decrypt decrypts native age ciphertext bytes with an age hybrid post-quantum
 // (ML-KEM-768 + X25519) identity.
 func (Cipher) Decrypt(ciphertext []byte, privateKey string) (string, error) {
-	nativePrivateKey, found := strings.CutPrefix(privateKey, privateKeyPrefix)
-	if !found {
-		return "", fmt.Errorf("%w: not an age-pq1 private key", crypt.ErrInvalidKey)
-	}
-	identity, err := agepkg.ParseHybridIdentity(nativePrivateKey)
+	identity, err := parseIdentity(privateKey)
 	if err != nil {
-		return "", fmt.Errorf("%w: parse age-pq1 private key: %w", crypt.ErrInvalidKey, err)
+		return "", err
 	}
 
 	decryptedReader, err := agepkg.Decrypt(bytes.NewReader(ciphertext), identity)
@@ -151,4 +126,36 @@ func (Cipher) Decrypt(ciphertext []byte, privateKey string) (string, error) {
 		return "", fmt.Errorf("%w: read age plaintext: %w", crypt.ErrDecrypt, err)
 	}
 	return string(plaintext), nil
+}
+
+// parseRecipient parses an envx age-pq1 public key and checks its identifier.
+func parseRecipient(publicKey string) (*agepkg.HybridRecipient, error) {
+	id, native, ok := crypt.CutKeyID(publicKey, publicKeyPrefix)
+	if !ok {
+		return nil, fmt.Errorf("%w: not an age-pq1 public key", crypt.ErrInvalidKey)
+	}
+	recipient, err := agepkg.ParseHybridRecipient(native)
+	if err != nil {
+		return nil, fmt.Errorf("%w: parse age-pq1 public key: %w", crypt.ErrInvalidKey, err)
+	}
+	if err := crypt.CheckKeyID(id, recipient.String()); err != nil {
+		return nil, err
+	}
+	return recipient, nil
+}
+
+// parseIdentity parses an envx age-pq1 private key and checks its identifier.
+func parseIdentity(privateKey string) (*agepkg.HybridIdentity, error) {
+	id, native, ok := crypt.CutKeyID(privateKey, privateKeyPrefix)
+	if !ok {
+		return nil, fmt.Errorf("%w: not an age-pq1 private key", crypt.ErrInvalidKey)
+	}
+	identity, err := agepkg.ParseHybridIdentity(native)
+	if err != nil {
+		return nil, fmt.Errorf("%w: parse age-pq1 private key: %w", crypt.ErrInvalidKey, err)
+	}
+	if err := crypt.CheckKeyID(id, identity.Recipient().String()); err != nil {
+		return nil, err
+	}
+	return identity, nil
 }
