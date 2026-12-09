@@ -1,0 +1,39 @@
+{
+  "name": "@go-envx/envx",
+  "version": "0.0.0",
+  "description": "Composable environment management for multi-project workspaces.",
+  "keywords": [
+    "env",
+    "environment",
+    "environment-variables",
+    "dotenv",
+    "secrets",
+    "encryption",
+    "monorepo",
+    "cli"
+  ],
+  "homepage": "https://go-envx.github.io/envx/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/go-envx/envx.git"
+  },
+  "license": "MIT",
+  "bin": {
+    "envx": "bin/envx.js"
+  },
+  "files": [
+    "bin/envx.js",
+    "lib/install.js",
+    "README.md"
+  ],
+  "scripts": {
+    "postinstall": "node lib/install.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
