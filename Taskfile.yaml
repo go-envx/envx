@@ -25,11 +25,6 @@ tasks:
     cmds:
       - pnpm exec smili git clean
 
-  gh-login:
-    desc: Authenticate the GitHub CLI (skips if already signed in)
-    cmds:
-      - pnpm exec smili gh login
-
   check:
     desc: Lint and format files across the repository with Biome
     cmds:

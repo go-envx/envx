@@ -3,31 +3,48 @@ title: Installation
 description: Install the envx CLI.
 ---
 
-envx is a single self-contained binary. Choose whichever method fits your setup.
+envx is a single self-contained binary with no runtime dependencies. Install it with one of the methods below, then run `envx --version` to confirm it is on your `PATH`.
 
-## Go
+## Install script
 
-Install the latest release with the Go toolchain:
+The install script is the recommended method. It downloads the latest release, verifies its SHA-256 checksum, and installs `envx` for your platform.
 
-```sh
-go install github.com/go-envx/envx/v2/app/cmd/envx@latest
-```
-
-## Binary
-
-Download a prebuilt binary for your platform from the [releases page](https://github.com/go-envx/envx/releases), extract it, and place `envx` on your `PATH`.
-
-## From source
-
-Clone the repository and build it with [Task](https://taskfile.dev/):
+### macOS and Linux
 
 ```sh
-git clone https://github.com/go-envx/envx.git
-cd envx
-task envx:install
+curl -fsSL https://go-envx.github.io/envx/install.sh | bash
 ```
 
-## Mise
+The binary is installed to `~/.local/bin`. If that directory is not on your `PATH`, the script prints the line to add to your shell profile.
+
+### Windows
+
+```powershell
+irm https://go-envx.github.io/envx/install.ps1 | iex
+```
+
+The binary is installed to `%LOCALAPPDATA%\Programs\envx`.
+
+### Options
+
+Both scripts read these environment variables:
+
+| Variable           | Description                                          | Default                                                       |
+| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------- |
+| `ENVX_VERSION`     | Version to install (for example, `2.0.0`).           | Latest release                                                |
+| `ENVX_INSTALL_DIR` | Directory to install the binary to.                  | `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\envx`)      |
+
+## Package managers
+
+### npm
+
+```sh
+npm install -g @go-envx/envx
+```
+
+The prebuilt native binary for your platform (x64 or arm64) is downloaded and verified during install.
+
+### Mise
 
 [mise](https://mise.jdx.dev/) installs the latest GitHub release and puts it on your `PATH`:
 
@@ -35,20 +52,55 @@ task envx:install
 mise use -g github:go-envx/envx
 ```
 
-## Docker
+Or add it to a project's `mise.toml`:
+
+```toml title="mise.toml"
+[tools]
+"github:go-envx/envx" = "latest"
+```
+
+Replace `"latest"` with a specific version (for example, `"2.0.0"`) to pin it.
+
+## Docker Container
 
 envx publishes a minimal `scratch` image to the GitHub Container Registry (`ghcr.io/go-envx/envx`) that contains only the binary. Copy it into your own image with a build stage instead of downloading and verifying a release archive yourself:
 
 ```dockerfile
-COPY --from=ghcr.io/go-envx/envx:2.0.0 /envx /usr/local/bin/envx
+COPY --from=ghcr.io/go-envx/envx:latest /envx /usr/local/bin/envx
 ```
 
-Pin to an exact version for reproducible builds. The rolling `latest`, `2`, and `2.0` tags are also published.
+For reproducible builds, replace `latest` with an exact version such as `2.0.0`. The rolling `2` and `2.0` tags are also published.
 
-## Verify
+## Download Binaries
 
-Confirm the install:
+Every [GitHub release](https://github.com/go-envx/envx/releases) includes prebuilt archives and a `checksums.txt` file. Archives are named `envx_<version>_<os>_<arch>`, where `<os>` is `linux`, `darwin`, or `windows` and `<arch>` is `amd64` or `arm64`. Windows archives are `.zip`; all others are `.tar.gz`.
+
+Download the archive for your platform, check it against `checksums.txt`, extract it, and move `envx` (`envx.exe` on Windows) to a directory on your `PATH`.
+
+If macOS blocks a binary downloaded with a browser, remove the quarantine attribute with `xattr -d com.apple.quarantine /path/to/envx`.
+
+## Build from source
+
+Both methods compile envx with your local [Go](https://go.dev/) toolchain (Go 1.26 or later). Builds made this way do not carry release metadata, so `envx --version` reports `0.0.0-dev`. Use a prebuilt release if you need the version reported correctly, for example in bug reports.
+
+### Go
 
 ```sh
-envx --version
+go install github.com/go-envx/envx/v2/app/cmd/envx@latest
 ```
+
+The binary is placed in `$(go env GOPATH)/bin`, which must be on your `PATH`. Replace `@latest` with a version tag (for example, `@v2.0.0`) to pin it.
+
+### Manual
+
+Clone the repository to run unreleased changes or to contribute. You also need [Git](https://git-scm.com/).
+
+```sh
+git clone https://github.com/go-envx/envx.git
+cd envx
+go install ./app/cmd/envx
+```
+
+To build into a specific location instead, use `go build -o <path>/envx ./app/cmd/envx`.
+
+If you also have [Task](https://taskfile.dev/) installed (or run `mise install` in the repository to get the pinned toolchain), run `task envx:install` to build into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\envx`).

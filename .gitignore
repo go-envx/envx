@@ -9,6 +9,9 @@
 
 # Build
 **/bin/
+!npm/bin/
+npm/bin/*
+!npm/bin/envx.js
 **/build/
 **/coverage/
 **/dist/

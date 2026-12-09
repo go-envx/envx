@@ -22,6 +22,8 @@ jobs:
     outputs:
       app: ${{ steps.filter.outputs.app }}
       docs: ${{ steps.filter.outputs.docs }}
+      install: ${{ steps.filter.outputs.install }}
+      npm: ${{ steps.filter.outputs.npm }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,6 +41,11 @@ jobs:
               - '!app/**/*.md'
             docs:
               - 'docs/**'
+            install:
+              - 'docs/public/install.sh'
+              - 'docs/public/install.ps1'
+            npm:
+              - 'npm/**'
 
   # ─────────────────────────────────────────────────────────────
   # Validate PR title follows Conventional Commits
@@ -214,12 +221,80 @@ jobs:
         run: task ci
 
   # ─────────────────────────────────────────────────────────────
+  # Install — Test install.sh and install.ps1 on all supported OS
+  # ─────────────────────────────────────────────────────────────
+  install-test:
+    name: Install — Test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.install == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test install.sh
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          bash -n docs/public/install.sh
+          ENVX_INSTALL_DIR="${RUNNER_TEMP}/envx-test" bash docs/public/install.sh
+          "${RUNNER_TEMP}/envx-test/envx" --version
+
+      - name: Test install.ps1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:ENVX_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'envx-test'
+          .\docs\public\install.ps1
+          & (Join-Path $env:ENVX_INSTALL_DIR 'envx.exe') --version
+
+  # ─────────────────────────────────────────────────────────────
+  # npm — Run unit tests and dry-run package publish
+  # ─────────────────────────────────────────────────────────────
+  npm-test:
+    name: npm — Test
+    needs: changes
+    if: needs.changes.outputs.npm == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install_args: node
+
+      - name: Run npm tests
+        run: |
+          node --test npm/test.mjs
+          npm pack ./npm --dry-run
+
+  # ─────────────────────────────────────────────────────────────
   # Gate: All checks passed
   # ─────────────────────────────────────────────────────────────
   ci-gate:
     name: 🚧 CI Passed
     needs:
-      [commitlint, changes, root-check, app-check, app-test, app-build, docs-check]
+      [
+        commitlint,
+        changes,
+        root-check,
+        app-check,
+        app-test,
+        app-build,
+        docs-check,
+        install-test,
+        npm-test,
+      ]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -232,7 +307,9 @@ jobs:
              [[ "${{ needs.app-check.result }}" =~ $pass_re ]] && \
              [[ "${{ needs.app-test.result }}" =~ $pass_re ]] && \
              [[ "${{ needs.app-build.result }}" =~ $pass_re ]] && \
-             [[ "${{ needs.docs-check.result }}" =~ $pass_re ]]; then
+             [[ "${{ needs.docs-check.result }}" =~ $pass_re ]] && \
+             [[ "${{ needs.install-test.result }}" =~ $pass_re ]] && \
+             [[ "${{ needs.npm-test.result }}" =~ $pass_re ]]; then
             echo "All checks passed (or were skipped)"
             exit 0
           fi

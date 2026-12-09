@@ -114,6 +114,38 @@ jobs:
           push-to-registry: true
 
   # ─────────────────────────────────────────────────────────────
+  # Publish @go-envx/envx to npm:
+  #   • requires one-time Trusted Publisher (OIDC) setup on npmjs.com for
+  #     @go-envx/envx (repo: go-envx/envx, workflow: release-publish.yaml)
+  # ─────────────────────────────────────────────────────────────
+  publish-npm:
+    name: Publish npm
+    if: ${{ startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # OIDC token for npm Trusted Publishing + provenance
+    steps:
+      - name: Checkout the released tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Setup Node.js
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install_args: node
+
+      - name: Publish @go-envx/envx
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG#v}"
+          cp LICENSE npm/LICENSE
+          npm --prefix npm version "${VERSION}" --no-git-tag-version --allow-same-version
+          npm publish ./npm
+
+  # ─────────────────────────────────────────────────────────────
   # Deploy the documentation site:
   #   • publish to GitHub Pages
   # ─────────────────────────────────────────────────────────────

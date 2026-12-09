@@ -13,10 +13,10 @@
   },
   // Features to add to the dev container (https://containers.dev/features)
   "features": {
-    "ghcr.io/devcontainers-extra/features/mise": {}
+    "ghcr.io/devcontainers-extra/features/mise:1.0.0": {}
   },
   // Lifecycle scripts (https://containers.dev/implementors/json_reference/#lifecycle-scripts)
-  "postStartCommand": "mise install --yes && mise exec -- task install",
+  "postStartCommand": "mise install --yes && (mise exec -- task install || echo 'WARN: task install failed; run it manually')",
   "waitFor": "postStartCommand",
   // IDE Customizations
   "customizations": {
