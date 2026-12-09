@@ -9,7 +9,7 @@ const {
   parseChecksum,
   resolvePlatform,
   verifySha256,
-} = require('./envx/lib/install.js')
+} = require('./lib/install.js')
 
 test('resolvePlatform maps supported targets and rejects unsupported ones', () => {
   assert.deepEqual(resolvePlatform('linux', 'x64'), {

@@ -276,7 +276,7 @@ jobs:
       - name: Run npm tests
         run: |
           node --test npm/test.mjs
-          npm publish ./npm/envx --dry-run
+          npm publish ./npm --dry-run
 
   # ─────────────────────────────────────────────────────────────
   # Gate: All checks passed
