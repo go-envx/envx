@@ -16,4 +16,4 @@
 
 ---
 
-Real projects rarely have one `.env` file. They have shared configs, per-app settings, and different values per environment. envx replaces that sprawl with a single, declarative model: one manifest (`envx.yaml`) declares your environments and projects, and each project composes its environment by splitting config into natural namespaces and layering per-environment overrides on top of base defaults, resolved with full visibility into where every value comes from.
+Real projects rarely have one `.env` file. They have shared configs, per-app settings, and different values per environment. envx replaces that sprawl with a single, declarative model: one manifest (`envx.yaml`) declares your environments and projects, and each project composes its environment by splitting config into natural namespaces and layering per-environment overrides on top of base defaults, with secrets kept encrypted or pulled from your vault, all resolved with full visibility into where every value comes from.
