@@ -29,3 +29,280 @@
   font-weight: 600;
   color: var(--sl-color-gray-2);
 }
+
+/* --------------------------------------------------------------------------
+ * Landing page (scoped to :root[data-has-hero] and .landing-* classes)
+ * -------------------------------------------------------------------------- */
+
+:root[data-has-hero] .main-frame {
+  background-image:
+    radial-gradient(60rem 32rem at 82% -4%, rgba(56, 189, 248, 0.13), transparent 65%),
+    radial-gradient(48rem 28rem at 14% 6%, rgba(46, 107, 230, 0.1), transparent 60%),
+    radial-gradient(28rem 20rem at 76% 18%, rgba(245, 158, 11, 0.07), transparent 65%);
+}
+
+:root[data-has-hero][data-theme="light"] .main-frame {
+  background-image:
+    radial-gradient(60rem 32rem at 82% -4%, rgba(56, 189, 248, 0.09), transparent 65%),
+    radial-gradient(48rem 28rem at 14% 6%, rgba(46, 107, 230, 0.06), transparent 60%),
+    radial-gradient(28rem 20rem at 76% 18%, rgba(245, 158, 11, 0.05), transparent 65%);
+}
+
+:root[data-has-hero] .hero h1 {
+  letter-spacing: -0.025em;
+}
+
+:root[data-has-hero] .hero > img {
+  filter: drop-shadow(0 18px 36px rgba(14, 116, 144, 0.25));
+}
+
+:root[data-has-hero][data-theme="light"] .hero > img {
+  filter: drop-shadow(0 14px 28px rgba(14, 116, 144, 0.15));
+}
+
+@media (min-width: 50rem) {
+  :root[data-has-hero] .hero {
+    padding-block: clamp(2rem, 5vw, 4.25rem);
+  }
+}
+
+.landing-section {
+  margin-block-start: clamp(3.5rem, 6vw, 5.5rem);
+}
+
+.landing-section--first {
+  margin-block-start: clamp(1rem, 3vw, 2rem);
+}
+
+.landing-eyebrow {
+  margin: 0;
+  font-size: var(--sl-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sl-color-text-accent);
+}
+
+.landing-heading {
+  margin: 0.35rem 0 0;
+  font-size: clamp(var(--sl-text-2xl), 2.5vw, var(--sl-text-3xl));
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--sl-color-white);
+}
+
+.landing-lead {
+  margin: 0.65rem 0 0;
+  max-width: 62ch;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-base);
+  line-height: 1.6;
+}
+
+/* Side-by-side Config + CLI showcase */
+.landing-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.landing-split > * {
+  margin-top: 0;
+}
+
+@media (min-width: 56rem) {
+  .landing-split {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+
+.landing-panel {
+  min-width: 0;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+  background: var(--sl-color-gray-6);
+  padding: 1rem 1.125rem;
+}
+
+:root[data-theme="light"] .landing-panel {
+  background: var(--sl-color-gray-7);
+}
+
+.landing-panel-label {
+  margin: 0 0 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: var(--sl-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+
+.landing-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-text-accent);
+  font-family: var(--__sl-font-mono);
+  letter-spacing: 0;
+}
+
+/* 4-tile feature row under the hero */
+.landing-pillars {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+@media (min-width: 44rem) {
+  .landing-pillars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 60rem) {
+  .landing-pillars {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.landing-pillar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+  background: var(--sl-color-gray-6);
+  padding: 1.15rem 1.2rem;
+}
+
+.landing-pillar:hover {
+  border-color: var(--sl-color-gray-4);
+}
+
+:root[data-theme="light"] .landing-pillar {
+  background: var(--sl-color-black);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-pillar {
+    transition: border-color 0.15s ease;
+  }
+}
+
+.landing-pillar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-text-accent);
+}
+
+.landing-pillar h3 {
+  margin: 0;
+  font-size: var(--sl-text-base);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--sl-color-white);
+}
+
+.landing-pillar p {
+  margin: 0;
+  color: var(--sl-color-gray-2);
+  font-size: var(--sl-text-sm);
+  line-height: 1.6;
+}
+
+.landing-pillar code {
+  background: var(--sl-color-bg-inline-code);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+  font-size: 0.85em;
+  font-family: var(--__sl-font-mono);
+}
+
+.landing-pillar-links {
+  margin: 0;
+  margin-top: auto;
+  padding-top: 0.35rem;
+  padding-inline: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.landing-pillar-links--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+}
+
+.landing-pillar-links a {
+  color: var(--sl-color-text-accent);
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* How it works, step 1: install band */
+.landing-install {
+  margin-top: 1.5rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+  background: var(--sl-color-gray-6);
+  padding: 1.25rem 1.4rem;
+}
+
+:root[data-theme="light"] .landing-install {
+  background: var(--sl-color-gray-7);
+}
+
+.landing-install-meta {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--sl-color-gray-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}
+
+.landing-install-meta code {
+  background: var(--sl-color-bg-inline-code);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+  font-size: 0.85em;
+  font-family: var(--__sl-font-mono);
+}
+
+.landing-install-meta a {
+  color: var(--sl-color-text-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+:is(.landing-install-meta a, .landing-pillar-links a):hover {
+  text-decoration: underline;
+}
+
+:is(.landing-install-meta a, .landing-pillar-links a):focus-visible {
+  outline: 2px solid var(--sl-color-accent-high, var(--sl-color-white));
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
