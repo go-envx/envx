@@ -7,6 +7,9 @@ includes:
   docs:
     taskfile: ./docs/Taskfile.yaml
     dir: ./docs
+  npm:
+    taskfile: ./npm/Taskfile.yaml
+    dir: ./npm
 
 tasks:
   install:
@@ -20,11 +23,6 @@ tasks:
       - mise use --global 1password-cli@latest
       - mise use --global bitwarden-secrets-manager@latest
 
-  git-clean:
-    desc: Remove local branches whose remote was deleted (interactive)
-    cmds:
-      - pnpm exec smili git clean
-
   check:
     desc: Lint and format files across the repository with Biome
     cmds:
@@ -34,3 +32,8 @@ tasks:
     desc: Run Biome CI checks across the repository
     cmds:
       - pnpm exec biome ci .
+
+  clean:
+    desc: Remove build output
+    cmds:
+      - rm -rf dist

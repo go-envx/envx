@@ -1,102 +1,155 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+# Installs envx on macOS and Linux from its GitHub Releases:
+#
+#   curl -fsSL https://go-envx.github.io/envx/install.sh | sh
+#
+# Pass a version to install that release instead of the latest:
+#
+#   curl -fsSL https://go-envx.github.io/envx/install.sh | sh -s -- 2.0.1
+#
+# Environment variables:
+#   ENVX_VERSION      Version to install (default: latest)
+#   ENVX_INSTALL_DIR  Directory to install envx into (default: ~/.local/bin)
+#   ENVX_DOWNLOAD_URL Where to download the archives from instead of the
+#                     release (for testing a local build; needs a version)
+#
+# Running it again updates envx in place.
+
+set -eu
 
 REPO="go-envx/envx"
-INSTALL_DIR="${ENVX_INSTALL_DIR:-$HOME/.local/bin}"
-TMPDIR_WORK=""
+
+say() {
+  printf '%s\n' "$*"
+}
 
 fail() {
-  echo "Error: $*" >&2
+  printf 'envx install: %s\n' "$*" >&2
   exit 1
+}
+
+has() {
+  command -v "$1" > /dev/null 2>&1
+}
+
+# download URL FILE
+download() {
+  if has curl; then
+    curl -fsSL --retry 3 -o "$2" "$1"
+  elif has wget; then
+    wget -q -O "$2" "$1"
+  else
+    fail "curl or wget is required"
+  fi
+}
+
+# Resolves "latest" by following GitHub's redirect from releases/latest to the
+# release's tag page, which avoids the API's rate limits.
+latest_version() {
+  if has curl; then
+    url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+      "https://github.com/${REPO}/releases/latest")" || url=""
+  else
+    url="$(wget -S --spider "https://github.com/${REPO}/releases/latest" 2>&1 |
+      sed -n 's/^ *[Ll]ocation: *\([^ ]*\).*/\1/p' | tail -n 1 | tr -d '\r')" || url=""
+  fi
+  case "$url" in
+    */releases/tag/v*) printf '%s' "${url##*/tag/v}" ;;
+    *) fail "could not find the latest release of ${REPO}" ;;
+  esac
 }
 
 detect_os() {
   case "$(uname -s)" in
-    Linux) echo "linux" ;;
-    Darwin) echo "darwin" ;;
-    *) fail "Unsupported operating system: $(uname -s). Use Windows PowerShell installer or download from https://github.com/${REPO}/releases." ;;
+    Linux) printf 'linux' ;;
+    Darwin) printf 'darwin' ;;
+    MINGW* | MSYS* | CYGWIN*)
+      fail "on Windows, use install.ps1 instead: see https://go-envx.github.io/envx/guide/installation/"
+      ;;
+    *) fail "unsupported operating system: $(uname -s)" ;;
   esac
 }
 
 detect_arch() {
-  case "$(uname -m)" in
-    x86_64 | amd64) echo "amd64" ;;
-    arm64 | aarch64) echo "arm64" ;;
-    *) fail "Unsupported architecture: $(uname -m)." ;;
+  arch="$(uname -m)"
+  # An x86_64 shell on Apple silicon runs under Rosetta; the native build is
+  # the better fit.
+  if [ "$arch" = "x86_64" ] && [ "$(uname -s)" = "Darwin" ] &&
+    [ "$(sysctl -n sysctl.proc_translated 2> /dev/null)" = "1" ]; then
+    arch="arm64"
+  fi
+  case "$arch" in
+    x86_64 | amd64) printf 'amd64' ;;
+    aarch64 | arm64) printf 'arm64' ;;
+    *) fail "unsupported architecture: ${arch}" ;;
   esac
 }
 
-resolve_tag() {
-  if [ -n "${ENVX_VERSION:-}" ]; then
-    echo "v${ENVX_VERSION#v}"
-    return
-  fi
-
-  local effective_url
-  effective_url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")" ||
-    fail "Failed to resolve latest release from GitHub."
-
-  local tag="${effective_url##*/tag/}"
-  if [ -z "$tag" ] || [ "$tag" = "$effective_url" ] || [[ "$tag" != v* ]]; then
-    fail "Could not determine latest release tag from URL: ${effective_url}"
-  fi
-  echo "$tag"
-}
-
-sha256_file() {
-  local file="$1"
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$file" | awk '{ print $1 }'
-  elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$file" | awk '{ print $1 }'
+sha256() {
+  if has sha256sum; then
+    sha256sum "$1" | awk '{print $1}'
+  elif has shasum; then
+    shasum -a 256 "$1" | awk '{print $1}'
   else
-    fail "Neither sha256sum nor shasum is installed; cannot verify download checksum."
+    fail "sha256sum or shasum is required to verify the download"
   fi
 }
 
 main() {
-  command -v curl >/dev/null 2>&1 || fail "curl is required."
-  command -v tar >/dev/null 2>&1 || fail "tar is required."
+  version="${1:-${ENVX_VERSION:-latest}}"
+  install_dir="${ENVX_INSTALL_DIR:-${HOME}/.local/bin}"
 
-  local os arch tag version archive base_url expected actual
   os="$(detect_os)"
   arch="$(detect_arch)"
-  tag="$(resolve_tag)"
-  version="${tag#v}"
+  if [ "$version" = "latest" ]; then
+    [ -z "${ENVX_DOWNLOAD_URL:-}" ] ||
+      fail "ENVX_DOWNLOAD_URL needs a version, not latest"
+    version="$(latest_version)"
+  fi
+  version="${version#v}"
+  case "$version" in
+    "" | *[!A-Za-z0-9.+-]*) fail "invalid version: ${version}" ;;
+  esac
+
   archive="envx_${version}_${os}_${arch}.tar.gz"
-  base_url="https://github.com/${REPO}/releases/download/${tag}"
+  base_url="${ENVX_DOWNLOAD_URL:-https://github.com/${REPO}/releases/download/v${version}}"
 
-  TMPDIR_WORK="$(mktemp -d)"
-  trap 'rm -rf "${TMPDIR_WORK:-}"' EXIT
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT INT TERM
 
-  echo "Downloading envx ${tag} (${os}/${arch})..."
-  curl -fsSL "${base_url}/${archive}" -o "${TMPDIR_WORK}/${archive}"
-  curl -fsSL "${base_url}/checksums.txt" -o "${TMPDIR_WORK}/checksums.txt"
+  say "Downloading envx ${version} (${os}/${arch})..."
+  download "${base_url}/${archive}" "${tmp}/${archive}" ||
+    fail "could not download ${base_url}/${archive}"
+  download "${base_url}/checksums.txt" "${tmp}/checksums.txt" ||
+    fail "could not download ${base_url}/checksums.txt"
 
-  expected="$(awk -v f="$archive" '$2 == f { print $1 }' "${TMPDIR_WORK}/checksums.txt" | tr -d '\r')"
-  if [ -z "$expected" ]; then
-    fail "Checksum entry for ${archive} not found in checksums.txt."
-  fi
+  expected="$(awk -v f="$archive" '$2 == f { print $1 }' "${tmp}/checksums.txt" | tr -d '\r')"
+  [ -n "$expected" ] || fail "no checksum for ${archive} in checksums.txt"
+  actual="$(sha256 "${tmp}/${archive}")"
+  [ "$expected" = "$actual" ] ||
+    fail "checksum mismatch for ${archive} (expected ${expected}, got ${actual})"
 
-  actual="$(sha256_file "${TMPDIR_WORK}/${archive}")"
-  if [ "$expected" != "$actual" ]; then
-    fail "Checksum verification failed for ${archive} (expected ${expected}, got ${actual})."
-  fi
+  tar -xzf "${tmp}/${archive}" -C "$tmp" envx
+  mkdir -p "$install_dir"
+  # Install through a temporary name and rename, so a running envx is
+  # replaced rather than overwritten mid-run.
+  cp "${tmp}/envx" "${install_dir}/.envx.new"
+  chmod 0755 "${install_dir}/.envx.new"
+  mv -f "${install_dir}/.envx.new" "${install_dir}/envx"
 
-  tar -xzf "${TMPDIR_WORK}/${archive}" -C "$TMPDIR_WORK" envx
-  mkdir -p "$INSTALL_DIR"
-  if command -v install >/dev/null 2>&1; then
-    install -m 755 "${TMPDIR_WORK}/envx" "${INSTALL_DIR}/envx"
-  else
-    cp "${TMPDIR_WORK}/envx" "${INSTALL_DIR}/envx"
-    chmod +x "${INSTALL_DIR}/envx"
-  fi
+  say "Installed envx v${version} to ${install_dir}/envx"
 
-  echo "Installed envx ${tag} to ${INSTALL_DIR}/envx"
-  if [[ ":${PATH}:" != *":${INSTALL_DIR}:"* ]]; then
-    echo "Add ${INSTALL_DIR} to your PATH to run 'envx' from anywhere:"
-    echo "  export PATH=\"${INSTALL_DIR}:\$PATH\""
-  fi
+  case ":${PATH}:" in
+    *":${install_dir}:"*) ;;
+    *)
+      say ""
+      say "${install_dir} is not on your PATH. To add it, put this line in your"
+      say "shell startup file (such as ~/.bashrc or ~/.zshrc), then open a new shell:"
+      say ""
+      say "  export PATH=\"${install_dir}:\$PATH\""
+      ;;
+  esac
 }
 
+# Everything runs from here, so a partly downloaded script does nothing.
 main "$@"

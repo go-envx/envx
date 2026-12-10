@@ -1,0 +1,15 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build every platform's binary and the npm packages into dist/, as a release does
+    # GoReleaser needs the root go.mod, and build.mjs reads dist/ from the working directory.
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - goreleaser release --snapshot --clean --skip=publish
+      - node npm/build.mjs --version 0.0.0-dev
+
+  test:
+    desc: Run the npm launcher tests
+    cmds:
+      - node --test *.test.mjs

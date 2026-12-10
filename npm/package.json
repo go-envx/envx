@@ -1,6 +1,6 @@
 {
   "name": "@go-envx/envx",
-  "version": "0.0.0",
+  "version": "0.0.0-dev",
   "description": "Composable environment management for multi-project workspaces.",
   "keywords": [
     "env",
@@ -19,16 +19,13 @@
   },
   "license": "MIT",
   "bin": {
-    "envx": "bin/envx.js"
+    "envx": "envx.js"
   },
   "files": [
-    "bin/envx.js",
-    "lib/install.js",
-    "README.md"
+    "envx.js",
+    "README.md",
+    "LICENSE"
   ],
-  "scripts": {
-    "postinstall": "node lib/install.js"
-  },
   "engines": {
     "node": ">=18"
   },
