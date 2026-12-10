@@ -1,0 +1,258 @@
+# Manual release workflow, from main only. It doesn't run CI: the ruleset on
+# main requires CI to pass on an up-to-date branch before merging, so every
+# commit there has already passed it. Run CI by hand first for a fresh check.
+# 1. Checks that the run is on main.
+# 2. Resolves SemVer & drafts the GitHub Release via release-drafter (unpublished),
+#    builds every target with GoReleaser, attaches the archives to the draft, and
+#    dry-runs the npm packages.
+# 3. Waits for `production` Environment approval, attests the archives, pushes
+#    and attests the multi-arch GHCR container image, publishes the npm packages
+#    via OIDC, and only then marks the GitHub Release as published (immutable).
+# 4. Deploys the website, with its install scripts, to GitHub Pages via
+#    pages.yaml.
+name: Release
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # ─────────────────────────────────────────────────────────────
+  # Resolve SemVer, draft the GitHub Release, and build everything
+  # ─────────────────────────────────────────────────────────────
+  prepare:
+    name: Prepare Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      version: ${{ steps.drafter.outputs.resolved_version }}
+      release_id: ${{ steps.drafter.outputs.id }}
+    steps:
+      # Commits reach main only after CI passed, which is why this workflow
+      # doesn't run CI. Other branches have no such guarantee.
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases run from main only (this run is on ${GITHUB_REF_NAME})."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Draft GitHub Release
+        id: drafter
+        uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          config-name: release-drafter.yaml
+          publish: false
+          commitish: ${{ github.sha }}
+
+      - name: Export version
+        env:
+          RESOLVED_VERSION: ${{ steps.drafter.outputs.resolved_version }}
+        run: echo "VERSION=${RESOLVED_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Setup tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: go node goreleaser
+
+      # GoReleaser reads the version from a tag. This one stays local: GitHub
+      # creates the real tag when the draft release is published.
+      - name: Create local release tag
+        run: git tag "v${VERSION}"
+
+      - name: Build binaries & archives
+        run: goreleaser release --clean --skip=publish
+        env:
+          GORELEASER_CURRENT_TAG: v${{ env.VERSION }}
+
+      - name: Build npm packages
+        run: node npm/build.mjs --version "${VERSION}"
+
+      - name: Publish dry run
+        run: |
+          for dir in dist/npm/*/; do
+            npm publish "${dir}" --dry-run --ignore-scripts
+          done
+
+      - name: Attach archives to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "v${VERSION}" --clobber \
+            dist/*.tar.gz dist/*.zip dist/checksums.txt
+
+      # Tar first: artifacts don't keep the binaries' executable bit.
+      - name: Bundle release files
+        run: tar -cf release.tar dist/*.tar.gz dist/*.zip dist/checksums.txt dist/npm
+
+      - name: Upload release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  # ─────────────────────────────────────────────────────────────
+  # Attest, push GHCR image, publish to npm via OIDC, and finalize
+  # the GitHub Release
+  # ─────────────────────────────────────────────────────────────
+  publish:
+    name: Publish Release
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: production # must match the environment set on the npm trusted publishers
+    permissions:
+      contents: read
+      packages: write # push the container image & attestations to GHCR
+      id-token: write # OIDC trusted publishing, npm provenance, and attestations
+      attestations: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      # Publishing the draft creates its tag, and only the app may create
+      # release tags (see the "Restrict new release tags" ruleset). Created
+      # first, so a broken app setup fails before anything is published.
+      - name: Create app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      # Only for mise.toml/mise.lock and app/Dockerfile; everything published
+      # comes from the artifact. No credentials are left on disk.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Unpack release files
+        run: tar -xf release.tar
+
+      - name: Attest archive provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt
+
+      # Reuse the exact Linux binaries from the release artifact instead of
+      # rebuilding, so the container image matches checksums.txt.
+      - name: Prepare container build context
+        run: |
+          CTX_DIR="${RUNNER_TEMP}/docker-ctx"
+          mkdir -p "${CTX_DIR}/linux/amd64" "${CTX_DIR}/linux/arm64"
+          (
+            cd dist
+            expected="$(grep -E "^[0-9a-f]{64}  envx_${VERSION//./\\.}_linux_(amd64|arm64)\.tar\.gz$" checksums.txt)"
+            if [ "$(printf '%s\n' "${expected}" | wc -l)" -ne 2 ]; then
+              echo "::error::Expected 2 Linux archive entries in checksums.txt"
+              exit 1
+            fi
+            printf '%s\n' "${expected}" | sha256sum -c -
+            tar -xzf "envx_${VERSION}_linux_amd64.tar.gz" -C "${CTX_DIR}/linux/amd64" envx
+            tar -xzf "envx_${VERSION}_linux_arm64.tar.gz" -C "${CTX_DIR}/linux/arm64" envx
+          )
+          cp app/Dockerfile "${CTX_DIR}/Dockerfile"
+          echo "DOCKER_CTX=${CTX_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract container metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}},value=v${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ env.VERSION }}
+            type=semver,pattern={{major}},value=v${{ env.VERSION }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=envx
+            org.opencontainers.image.description=Composable environment management for multi-project workspaces.
+            org.opencontainers.image.licenses=MIT
+
+      - name: Build & push container image
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ env.DOCKER_CTX }}
+          file: ${{ env.DOCKER_CTX }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Attest container image provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+
+      # The Node pinned in mise.toml bundles an npm that supports trusted
+      # publishing (OIDC, npm >= 11.5.1), so npm is not upgraded separately.
+      - name: Setup tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: node
+
+      # Platform packages go first so @go-envx/envx never points at missing
+      # versions. Versions already on npm are skipped, so a failed run can be
+      # retried.
+      - name: Publish to npm
+        run: |
+          for dir in dist/npm/envx-*/ dist/npm/envx/; do
+            name="$(node -p "require('./${dir}package.json').name")"
+            if npm view "${name}@${VERSION}" version > /dev/null 2>&1; then
+              echo "${name}@${VERSION} is already published; skipping."
+            else
+              npm publish "${dir}" --ignore-scripts
+            fi
+          done
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+        run: gh api -X PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" -F draft=false
+
+  # ─────────────────────────────────────────────────────────────
+  # Deploy the website and install scripts for the new release
+  # ─────────────────────────────────────────────────────────────
+  pages:
+    name: Deploy Website
+    needs: publish
+    uses: ./.github/workflows/pages.yaml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

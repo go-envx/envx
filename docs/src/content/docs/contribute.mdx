@@ -30,4 +30,4 @@ The CLI's architecture, directory layout, package dependencies, and the exact st
 
 - Prefer `task` over raw commands; check `task --list` first.
 - `check` tasks auto-format, then lint. Run the relevant `check` before opening a pull request.
-- Pull request titles use `feat`, `fix`, `docs`, or `chore` (append `!` before `:` on any type, such as `feat!:` or `chore!:`, for breaking changes instead of `BREAKING CHANGE` in the body) — CI validates this and syncs the `feature`, `fix`, `documentation`, `chore`, and `breaking` labels automatically.
+- Pull request titles must follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat`, `fix`, `perf`, `revert`, `chore`, `build`, `ci`, `docs`, `refactor`, `style`, or `test`; append `!` before `:` such as `feat!:` or `chore!:` for breaking changes) — CI validates this via the Commit Lint check.

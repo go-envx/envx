@@ -1,0 +1,65 @@
+# Builds the documentation site (docs/) and deploys it to GitHub Pages:
+# https://go-envx.github.io/envx/
+#
+# The Release workflow runs it once a release is published, so the site and the
+# install scripts it serves match the released binaries. Run it by hand to
+# publish site-only changes from main between releases.
+name: Pages
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build Website
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      # Scoped by run attempt so "Re-run failed jobs" reuses this attempt's
+      # artifact while "Re-run all jobs" uploads under a fresh name.
+      artifact_name: github-pages-${{ github.run_attempt }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup tools
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: node pnpm task
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build website
+        run: task docs:build
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: docs/dist
+
+  deploy:
+    name: Deploy Website
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write # deploy to GitHub Pages
+      id-token: write # verify the deployment's origin
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}

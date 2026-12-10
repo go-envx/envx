@@ -1,0 +1,48 @@
+name: Pull Request (PR)
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  # ─────────────────────────────────────────────────────────────
+  # Validate PR title follows Conventional Commits
+  # ─────────────────────────────────────────────────────────────
+  commitlint:
+    name: Commit Lint
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      # PRs are squash merged with the PR title as the commit message and an
+      # empty body, so the title is the whole commit. Keep the types in sync
+      # with .github/release-drafter.yaml.
+      - name: Validate PR title follows Conventional Commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          title="${TITLE}"
+          if [[ -z "${title}" ]]; then
+            title="$(gh api -X GET "repos/${GITHUB_REPOSITORY}/pulls" \
+              -f state=open -f base=main \
+              -f "head=${GITHUB_REPOSITORY_OWNER}:${GITHUB_REF_NAME}" \
+              --jq '.[0].title // empty')"
+            if [[ -z "${title}" ]]; then
+              echo "::error::No open PR found for branch ${GITHUB_REF_NAME}."
+              exit 1
+            fi
+          fi
+          types='feat|fix|perf|revert|chore|build|ci|docs|refactor|style|test'
+          if [[ ! "${title}" =~ ^(${types})(\([a-z0-9]+([._/-][a-z0-9]+)*\))?!?:\ [^[:space:]].*$ ]]; then
+            echo "::error::PR title must be '<type>(<scope>)!: <subject>' (scope and ! optional), type one of: ${types//|/, }."
+            exit 1
+          fi

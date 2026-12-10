@@ -68,18 +68,12 @@
       "quoteStyle": "single"
     }
   },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
-    "includes": [
-      "**",
-      "!**/.*",
-      "!**/bin",
-      "!**/build",
-      "!**/coverage",
-      "!**/dist",
-      "!**/node_modules",
-      "!**/pnpm-lock.yaml",
-      "!**/testdata",
-      "!**/app.css"
-    ]
+    "includes": ["**", "!**/.*", "!**/pnpm-lock.yaml", "!**/testdata", "!**/app.css"]
   }
 }

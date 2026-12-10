@@ -1,0 +1,91 @@
+# Keeps the tools in mise.toml current (Dependabot can't update mise):
+#   • bumps every tool to its newest release (Node to its newest LTS release),
+#     respecting `minimum_release_age` from mise.toml, and refreshes mise.lock
+#   • opens or updates a single PR from the `chore/dependabot-mise` branch,
+#     labelled `dependencies` and `mise` like Dependabot's own PRs
+#   • dispatches CI and PR checks on that branch, because PRs opened with
+#     GITHUB_TOKEN don't trigger workflows (workflow_dispatch is the exception)
+#
+# The branch is rebuilt from main on every run, so commits pushed to it by hand
+# are overwritten.
+name: Dependabot Mise
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: dependabot-mise
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  bump:
+    name: Bump mise tools
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the bump branch
+      pull-requests: write # open or update the PR
+      actions: write # dispatch CI and PR checks on the bump branch
+    env:
+      BRANCH: chore/dependabot-mise
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # avoids GitHub API rate limits in mise
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Setup mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install: false
+
+      - name: Bump tools
+        run: |
+          mise upgrade --bump --pin --exclude node
+          mise use --pin "node@$(mise latest node@lts)"
+          mise lock
+
+      - name: Open or update PR
+        run: |
+          if git diff --quiet -- mise.toml mise.lock; then
+            echo "All tools are up to date."
+            exit 0
+          fi
+
+          # One line per changed tool, e.g. "- `go`: 1.27.5 → 1.28.0".
+          changes="$(git diff -U0 -- mise.toml | tr -d '"' | awk '
+            /^-[a-z]/ { split(substr($0, 2), a, " = "); old[a[1]] = a[2] }
+            /^\+[a-z]/ { split(substr($0, 2), a, " = "); printf "- `%s`: %s → %s\n", a[1], old[a[1]], a[2] }
+          ')"
+          body="$(printf 'Bumps the tools pinned in `mise.toml` and refreshes `mise.lock`:\n\n%s\n\nOpened by the [Bump mise tools](%s/%s/actions/workflows/dependabot-mise.yaml) workflow.' \
+            "${changes}" "${GITHUB_SERVER_URL}" "${GITHUB_REPOSITORY}")"
+          echo "${body}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "${BRANCH}"
+          git add mise.toml mise.lock
+          git commit -m "chore(deps): bump mise tools" -m "${changes}"
+          git push --force origin "${BRANCH}"
+
+          # Dependabot creates its labels on demand; gh needs them to exist first.
+          gh label create mise --force --color 0e8a16 \
+            --description "Pull requests that update mise tools"
+
+          pr="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "${pr}" ]; then
+            gh pr edit "${pr}" --body "${body}" \
+              --add-label dependencies --add-label mise
+          else
+            gh pr create --base main --head "${BRANCH}" \
+              --title "chore(deps): bump mise tools" --body "${body}" \
+              --label dependencies --label mise
+          fi
+
+          gh workflow run ci.yaml --ref "${BRANCH}"
+          gh workflow run pr.yaml --ref "${BRANCH}"
