@@ -3,56 +3,75 @@ title: envx
 description: Layered, composable environment management for multi-project workspaces.
 template: splash
 hero:
-  tagline: Declare your environments once, compose them from small reusable files, and resolve them per project and per environment, with secrets kept encrypted or pulled from your vault, and full visibility into where every value comes from.
+  title: One manifest. Every environment.
+  tagline: Compose per-project environments from reusable YAML layers, keep secrets encrypted or in your vault, and trace every resolved value back to its source.
   image:
     file: ../../assets/logo.png
     alt: envx logo
   actions:
+    - text: Get Started
+      link: guide/getting-started/
+      variant: primary
     - text: Installation
       link: guide/installation/
-      icon: right-arrow
-      variant: primary
-    - text: Getting Started
-      link: guide/getting-started/
-      icon: right-arrow
+      variant: secondary
     - text: GitHub
       link: https://github.com/go-envx/envx
-      icon: external
-      variant: minimal
+      variant: secondary
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components'
+import { Icon, TabItem, Tabs } from '@astrojs/starlight/components'
 
-## Why envx?
+<section class="landing-section landing-section--first">
+  <div class="landing-pillars not-content">
+    <article class="landing-pillar">
+      <div class="landing-pillar-icon">
+        <Icon name="puzzle" size="1.25rem" aria-hidden="true" />
+      </div>
+      <h3>Composable layers</h3>
+      <p>Build each project from reusable YAML namespaces plus small per-environment overlays. Last one wins.</p>
+      <ul class="landing-pillar-links">
+        <li><a href="configuration/schema/"><code>envx.yaml</code> reference</a></li>
+        <li><a href="commands/overview/">Command reference</a></li>
+      </ul>
+    </article>
 
-Real projects rarely have one `.env` file. They have shared configs, per-app settings, and different values per environment. envx replaces that sprawl with a single, declarative model: one manifest (`envx.yaml`) declares your environments and projects, and each project composes its environment by splitting config into natural namespaces and layering per-environment overrides on top of base defaults, with secrets kept encrypted or pulled from your vault, all resolved with full visibility into where every value comes from.
+    <article class="landing-pillar">
+      <div class="landing-pillar-icon">
+        <Icon name="padlock" size="1.25rem" aria-hidden="true" />
+      </div>
+      <h3>Secrets, your way</h3>
+      <p>Commit post-quantum encrypted secrets, or resolve them live from 1Password, Bitwarden, or Passwordstate.</p>
+      <ul class="landing-pillar-links">
+        <li><a href="concepts/secrets-store/">Secrets store</a></li>
+        <li><a href="concepts/secrets-providers/">External providers</a></li>
+      </ul>
+    </article>
 
-<CardGrid>
-  <Card title="Workspace manifest" icon="document">
-    Declare environments, projects, and settings in one `envx.yaml`.
-  </Card>
-  <Card title="Composable namespaces" icon="puzzle">
-    Build a project's environment from an ordered list of reusable files, merged with last-one-wins semantics.
-  </Card>
-  <Card title="Base + overlay files" icon="seti:config">
-    A base file plus optional per-environment overlays keep environment differences small and explicit.
-  </Card>
-  <Card title="Explain & diff" icon="magnifier">
-    See where every value resolves from, and compare a project across two environments.
-  </Card>
-  <Card title="Run anything" icon="rocket">
-    Launch any command with the fully merged environment injected, with transparent signal forwarding and exit-code propagation.
-  </Card>
-  <Card title="Encrypted secrets" icon="approve-check">
-    Keep secrets in an encrypted store, reference them as `secret://group/key`, and manage their keypairs with `secrets` and `keypair`.
-  </Card>
-  <Card title="Secrets providers" icon="external">
-    Pull values from 1Password, Bitwarden Secrets Manager, or Passwordstate with `op://`, `bws://`, and `passwordstate://` references.
-  </Card>
-  <Card title="Emit & pack" icon="seti:docker">
-    Render a resolved environment to Kubernetes, JSON, or dotenv with `emit`, or bundle an environment-scoped workspace for deployment with `pack`.
-  </Card>
-  <Card title="Validate" icon="approve-check-circle">
-    Gate CI on a workspace-wide check of resolution and secrets problems with `validate`.
-  </Card>
-</CardGrid>
+    <article class="landing-pillar">
+      <div class="landing-pillar-icon">
+        <Icon name="magnifier" size="1.25rem" aria-hidden="true" />
+      </div>
+      <h3>Trace every value</h3>
+      <p>See which file each key came from, diff environments, and validate the whole workspace in CI.</p>
+      <ul class="landing-pillar-links landing-pillar-links--inline">
+        <li><a href="commands/explain/"><code>explain</code></a></li>
+        <li><a href="commands/diff/"><code>diff</code></a></li>
+        <li><a href="commands/validate/"><code>validate</code></a></li>
+      </ul>
+    </article>
+
+    <article class="landing-pillar">
+      <div class="landing-pillar-icon">
+        <Icon name="rocket" size="1.25rem" aria-hidden="true" />
+      </div>
+      <h3>Run &amp; ship anywhere</h3>
+      <p>Inject values into any process, emit Kubernetes, JSON, or dotenv, and pack slices for containers.</p>
+      <ul class="landing-pillar-links landing-pillar-links--inline">
+        <li><a href="commands/run/"><code>run</code></a></li>
+        <li><a href="commands/emit/"><code>emit</code></a></li>
+        <li><a href="commands/pack/"><code>pack</code></a></li>
+      </ul>
+    </article>
+  </div>
+</section>
