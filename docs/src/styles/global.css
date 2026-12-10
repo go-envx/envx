@@ -30,6 +30,17 @@
   color: var(--sl-color-gray-2);
 }
 
+/* Definition-list terms (file names in the guide) render as accent pills. */
+.sl-markdown-content :where(dt > code) {
+  padding: 0.2rem 0.75rem;
+  border: 1px solid var(--sl-color-accent);
+  border-radius: 999px;
+  background-color: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+}
+
 /* --------------------------------------------------------------------------
  * Landing page (scoped to :root[data-has-hero] and .landing-* classes)
  * -------------------------------------------------------------------------- */

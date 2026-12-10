@@ -7,21 +7,41 @@ This guide introduces the core ideas envx is built on and then walks through set
 
 ## Key concepts
 
-envx works with three kinds of files:
-
-| File | Role |
-| --- | --- |
-| `envx.yaml` | The workspace manifest: defines the environments, projects, and any global settings for envx to use. By default, this file lives at your workspace root. |
-| `<namespace>.yaml` | The base layer for a namespace: a reusable slice of environment values shared by every environment. |
-| `<namespace>.<environment>.yaml` | The environment overlay for a namespace: values that override or extend the base for one specific environment. |
-
-A few terms are worth naming up front:
+envx is built on three terms:
 
 - An **environment** is a named variant such as `development` or `production`.
 - A **project** composes an ordered list of **namespaces** into one resolved environment.
 - A **namespace** is a base file plus its optional per-environment overlays.
 
-That is the whole model. Everything else is detail you can pick up as you go.
+### Core files
+
+Every workspace is made of these files, all safe to commit:
+
+<dl>
+  <dt>`envx.yaml`</dt>
+  <dd>The [workspace manifest](../../configuration/schema/): defines the environments, projects, and any global settings for envx to use. By default, this file lives at your workspace root.</dd>
+  <dt>`<namespace>.yaml`</dt>
+  <dd>The base layer for a namespace: a reusable slice of environment values shared by every environment.</dd>
+  <dt>`<namespace>.<environment>.yaml`</dt>
+  <dd>The environment overlay for a namespace: values that override or extend the base for one specific environment.</dd>
+  <dt>`secrets.yaml`</dt>
+  <dd>The optional [secrets store](../../concepts/secrets-store/): each group's public key and encrypted values, referenced from namespace files as `secret://<group>/<key>`. Pairs with `envx.local.keys` below.</dd>
+</dl>
+
+### Local files
+
+When values must stay on your machine, envx also reads these optional files beside `envx.yaml`:
+
+<dl>
+  <dt>`envx.local.keys`</dt>
+  <dd>The private keys that decrypt `secrets.yaml`. Together, the two files make up the built-in secrets store.</dd>
+  <dt>`envx.local.env`</dt>
+  <dd>The [local env file](../../concepts/local-env/): machine-local variables, such as the tokens that [secrets providers](../../concepts/secrets-providers/) like 1Password or Bitwarden need, or local values for declared keys. It works on its own, independent of the secrets store.</dd>
+</dl>
+
+:::danger[Never commit `envx.local.*` files]
+They hold private keys and machine-local secrets. Keep `envx.local.*` in `.gitignore`; `envx create` and `envx keypair generate` add that rule for you.
+:::
 
 ## Set up a project
 
@@ -158,6 +178,6 @@ Each project resolves only the namespaces in its `includes` block, so values sta
 :::tip[Next steps]
 - Learn how to shape `envx.yaml` and every available setting in [Configuration](../../configuration/schema/).
 - See the full command surface, with examples and flags, in [Commands](../../commands/overview/).
-- Keep sensitive values out of plain files with [`secrets`](../../commands/secrets/) and [Secrets store](../../concepts/secrets-store/).
+- Store your first secret with [`keypair`](../../commands/keypair/) and [`secrets`](../../commands/secrets/).
 - Check a whole workspace before you deploy with [`validate`](../../commands/validate/).
 :::
