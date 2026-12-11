@@ -15,7 +15,7 @@ envx pack --out <dir>
 
 - `envx.yaml`: a manifest listing only the selected environments and projects, with each project's `includes` rewritten to `<project>/<name>`.
 - `<project>/`: one directory per project, holding its base namespace files and only the selected environments' overlays.
-- `secrets.yaml`: the secrets store, filtered to the values those environments reference.
+- `envx.secrets.yaml`: the secrets store, filtered to the values those environments reference.
 
 Nothing is decrypted. The bundle leaves out the private keys, the [local env file](../../concepts/local-env/) and [local keys file](../../concepts/secrets-store/#private-key-lookup), unselected environments' overlays, and public keys.
 
@@ -44,7 +44,7 @@ The examples below pack this workspace:
   </Fragment>
   <Fragment slot="files">
     ```text title="File tree"
-    secrets.yaml
+    envx.secrets.yaml
 
     db.yaml
     db.staging.yaml
@@ -61,7 +61,7 @@ The examples below pack this workspace:
     envx pack --out ./dist
       # dist/
       # ├── envx.yaml
-      # ├── secrets.yaml
+      # ├── envx.secrets.yaml
       # ├── api/
       # │   ├── db.yaml
       # │   ├── db.staging.yaml
@@ -75,7 +75,7 @@ The examples below pack this workspace:
     envx pack -e production --out ./dist
       # dist/
       # ├── envx.yaml
-      # ├── secrets.yaml
+      # ├── envx.secrets.yaml
       # ├── api/
       # │   ├── db.yaml
       # │   └── db.production.yaml
@@ -87,7 +87,7 @@ The examples below pack this workspace:
     envx pack -p api --out ./dist
       # dist/
       # ├── envx.yaml
-      # ├── secrets.yaml
+      # ├── envx.secrets.yaml
       # └── api/
       #     ├── db.yaml
       #     ├── db.staging.yaml
@@ -97,7 +97,7 @@ The examples below pack this workspace:
     envx pack -e production -p api --out ./dist
       # dist/
       # ├── envx.yaml
-      # ├── secrets.yaml
+      # ├── envx.secrets.yaml
       # └── api/
       #     ├── db.yaml
       #     └── db.production.yaml

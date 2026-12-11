@@ -23,7 +23,7 @@ Checks fall into three groups by what they read:
 | Group | Reads | Checks |
 | --- | --- | --- |
 | `env_resolution` | Merges each project and environment. | Dangling or undecryptable reference, invalid reference, substitution cycle, undefined variable, malformed or unresolved external reference, and an overlay key its base file never declares. |
-| `secrets_store` | Offline and instant. Only `secrets.yaml` and the keys file. | Unencrypted value, unsupported algorithm, algorithm mismatch, unused value, missing public key, invalid private key, unavailable private key. |
+| `secrets_store` | Offline and instant. Only `envx.secrets.yaml` and the keys file. | Unencrypted value, unsupported algorithm, algorithm mismatch, unused value, missing public key, invalid private key, unavailable private key. |
 | `secrets_provider` | Offline. The external providers the merge references. | A declared provider that cannot be used. |
 
 Every check runs by default. Pass one or more per-check flags (the kebab-case form of the check's key, such as `--secret-is-not-encrypted`) to run only those checks and skip the rest. Severities are configured in the [`validate` block](../../configuration/schema/#validate) of `envx.yaml`, never on the command line:
@@ -32,7 +32,7 @@ Every check runs by default. Pass one or more per-check flags (the kebab-case fo
 
 ## Examples
 
-The examples below validate a workspace where `secrets.yaml` has an unused secret and `production` references an undeclared external provider:
+The examples below validate a workspace where `envx.secrets.yaml` has an unused secret and `production` references an undeclared external provider:
 
 <ExampleBox>
   <Fragment slot="manifest">
@@ -49,7 +49,7 @@ The examples below validate a workspace where `secrets.yaml` has an unused secre
     ```
 
     ```yaml
-    # secrets.yaml
+    # envx.secrets.yaml
     public-keys:
       development: <development-public-key>
       production: <production-public-key>

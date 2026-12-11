@@ -24,7 +24,7 @@ const (
 		reports the problems a workspace-wide gate should catch before deploy. Its
 		checks fall into three groups by what they read, which is also their cost:
 
-		  secrets_store    offline, instant; reads only secrets.yaml and the keys file
+		  secrets_store    offline, instant; reads only envx.secrets.yaml and the keys file
 		                   (unencrypted value, algorithm mismatch, unused value, missing
 		                   public key, invalid private key, unavailable private key)
 		  secrets_provider offline; checks that each external provider the merge

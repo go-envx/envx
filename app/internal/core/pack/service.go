@@ -15,7 +15,7 @@ import (
 // every bundle runs with the same `envx run --config <dir>/envx.yaml`.
 const (
 	bundleManifestName = "envx.yaml"
-	bundleSecretsName  = "secrets.yaml"
+	bundleSecretsName  = "envx.secrets.yaml" //nolint:gosec // filename, not a secret
 )
 
 // Service selects environment-scoped workspace files and publishes them as a

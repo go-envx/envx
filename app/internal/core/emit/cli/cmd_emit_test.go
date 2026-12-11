@@ -297,7 +297,7 @@ func TestEmitCommandWritesFile(t *testing.T) {
 		t.Errorf("config-only file should not warn, got %q", stderr)
 	}
 
-	bundlePath := filepath.Join(dir, "secrets.yaml")
+	bundlePath := filepath.Join(dir, "envx.secrets.yaml")
 	stdout, _, err = executeEmit(
 		t, &fakeFactory{entries: resolvedEntries()},
 		"api", "--target", "k8s-bundle", "--only", "secrets", "--output", bundlePath,

@@ -36,7 +36,7 @@ const (
 		directory holding every namespace file it includes, and the manifest's
 		includes are rewritten to <project>/<name> to match. A file two projects both
 		include is copied into each directory; the secrets store stays a single
-		secrets.yaml at the bundle root, filtered to the union of the selected
+		envx.secrets.yaml at the bundle root, filtered to the union of the selected
 		projects' references. Because the store lives at the root, a project directory
 		is not runnable on its own — for per-project secret isolation, run pack once
 		per project into a separate output.

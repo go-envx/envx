@@ -163,7 +163,7 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
 			"API_KEY: secret://app/api_key\n",
 		)
-		writeFile(t, filepath.Join(work, "secrets.yaml"), ":\n  - [not valid yaml\n")
+		writeFile(t, filepath.Join(work, "envx.secrets.yaml"), ":\n  - [not valid yaml\n")
 
 		report, code := runValidateJSON(
 			t, nil, cfg, "--secret-reference-is-unresolved",
@@ -178,7 +178,7 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 }
 
 // TestValidateSecretsStoreChecks verifies every secrets-store check end to end
-// against real secrets.yaml and key material.
+// against real envx.secrets.yaml and key material.
 func TestValidateSecretsStoreChecks(t *testing.T) {
 	t.Parallel()
 
@@ -202,12 +202,12 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 				"NO_PUB: secret://nopub/token\n",
 		)
 
-		// Append test records directly to secrets.yaml while keeping the real
+		// Append test records directly to envx.secrets.yaml while keeping the real
 		// encrypted app/api_key and public keys intact.
-		secretsPath := filepath.Join(work, "secrets.yaml")
+		secretsPath := filepath.Join(work, "envx.secrets.yaml")
 		mustEnvx(t, nil, "secrets", "set", "app", "orphan", "unused", "--config", cfg)
 
-		// Read existing secrets.yaml and add plaintext, unsupported-algorithm,
+		// Read existing envx.secrets.yaml and add plaintext, unsupported-algorithm,
 		// group-mismatched, unsupported public-key, and missing-public-key entries.
 		mustEnvx(t, nil, "secrets", "set", "app", "plain", "plaintext-value", "--config", cfg)
 		existing := readFileString(t, secretsPath)

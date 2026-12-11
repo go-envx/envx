@@ -9,7 +9,7 @@ sidebar:
 envx keypair <command> [flags]
 ```
 
-`keypair` manages asymmetric keypairs. `generate` and `inspect` manage one secret group's keypair, and `rotate` rotates one or more groups: public keys are stored in `secrets.yaml`, private keys are stored in the git-ignored [local keys file](../../concepts/secrets-store/#private-key-lookup) (`envx.local.keys` by default), and private-key material is never printed. `new` creates a standalone native keypair for use outside `envx` and prints both keys to stdout. See [Secrets store](../../concepts/secrets-store/) for how groups and keys are used.
+`keypair` manages asymmetric keypairs. `generate` and `inspect` manage one secret group's keypair, and `rotate` rotates one or more groups: public keys are stored in `envx.secrets.yaml`, private keys are stored in the git-ignored [local keys file](../../concepts/secrets-store/#private-key-lookup) (`envx.local.keys` by default), and private-key material is never printed. `new` creates a standalone native keypair for use outside `envx` and prints both keys to stdout. See [Secrets store](../../concepts/secrets-store/) for how groups and keys are used.
 
 | Command | Purpose |
 | --- | --- |
@@ -24,7 +24,7 @@ envx keypair <command> [flags]
 envx keypair generate <group> [--cipher <algorithm>]
 ```
 
-Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`, writes its public key to `secrets.yaml`, and appends its private key (under a creation-timestamp comment) to the local keys file. An existing group is rejected; use `rotate` to replace its keypair.
+Generates a keypair for the group using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`, writes its public key to `envx.secrets.yaml`, and appends its private key (under a creation-timestamp comment) to the local keys file. An existing group is rejected; use `rotate` to replace its keypair.
 
 ```sh
 envx keypair generate production
@@ -54,9 +54,9 @@ envx keypair rotate <group>... [--cipher <algorithm>]
 envx keypair rotate --all [--cipher <algorithm>]
 ```
 
-Replaces each group's keypair and re-encrypts every value in that group under a new public key using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`. When a group's algorithm changes, its summary prints a `cipher: <old> -> <new>` line. Each group's current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. Each new public key is written to `secrets.yaml` and each new private key is appended to the local keys file. Previous keys stay in the file, so branches whose `secrets.yaml` still uses an older keypair keep decrypting.
+Replaces each group's keypair and re-encrypts every value in that group under a new public key using the workspace's configured [`secrets.cipher`](../../configuration/schema/#cipher) (`age-pq1` by default) or the algorithm selected with `--cipher`. When a group's algorithm changes, its summary prints a `cipher: <old> -> <new>` line. Each group's current private key must be available (see [Private-key lookup](../../concepts/secrets-store/#private-key-lookup)) so existing values can be decrypted and re-encrypted. Each new public key is written to `envx.secrets.yaml` and each new private key is appended to the local keys file. Previous keys stay in the file, so branches whose `envx.secrets.yaml` still uses an older keypair keep decrypting.
 
-Pass `--all` instead of group names to rotate every group with a public key in `secrets.yaml` in alphabetical order (groups without a public key are skipped); `--all` cannot be combined with group names. Groups whose private key is not available locally fail like any other group while the remaining groups still rotate, with the failed groups listed at the end.
+Pass `--all` instead of group names to rotate every group with a public key in `envx.secrets.yaml` in alphabetical order (groups without a public key are skipped); `--all` cannot be combined with group names. Groups whose private key is not available locally fail like any other group while the remaining groups still rotate, with the failed groups listed at the end.
 
 Groups are rotated one at a time in the order given, ignoring duplicate names. If one group fails, its previous keypair stays in use and rotation continues for the remaining groups; at the end, `rotate` prints a summary of which groups failed and exits non-zero. Because succeeded groups are already committed, rerunning `envx keypair rotate` with just the failed groups is safe.
 
@@ -83,7 +83,7 @@ envx keypair rotate --all --cipher nacl-box
 ```
 
 :::tip[Rotate in a clean working tree]
-Run `envx keypair rotate` from a clean Git working tree and commit the updated `secrets.yaml` as its own commit. Because rotation re-encrypts every value in the group, isolating it keeps diffs reviewable, makes rollback straightforward, and gives teammates and CI a clear cutover point for the new private key.
+Run `envx keypair rotate` from a clean Git working tree and commit the updated `envx.secrets.yaml` as its own commit. Because rotation re-encrypts every value in the group, isolating it keeps diffs reviewable, makes rollback straightforward, and gives teammates and CI a clear cutover point for the new private key.
 :::
 
 ## `new`
@@ -153,7 +153,7 @@ echo "$PUBLIC_KEY"
 
 | Flag | Applies to | Description |
 | --- | --- | --- |
-| `--all` | `rotate` | Rotate every group with a public key in `secrets.yaml`. Cannot be combined with group arguments. |
+| `--all` | `rotate` | Rotate every group with a public key in `envx.secrets.yaml`. Cannot be combined with group arguments. |
 | `--cipher` | `generate`, `rotate`, `new` | Cipher algorithm (`age-pq1` or `nacl-box`). Defaults to `secrets.cipher` on `generate` and `rotate`; required on `new`. |
 | `-o`, `--output` | `new` | Output format: `text` (default), `json`, or `env`. |
 

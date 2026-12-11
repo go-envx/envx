@@ -11,7 +11,7 @@ const (
 	keypairLong  = `
 		Generate, inspect, or rotate managed keypairs for secret groups, or create
 		standalone native keypairs for use outside envx. Managed public keys are
-		stored in secrets.yaml; private keys are stored in the configured
+		stored in envx.secrets.yaml; private keys are stored in the configured
 		git-ignored local keys file (envx.local.keys by default).
 	`
 )

@@ -32,8 +32,9 @@ func TestPackWritesPerProjectDirectories(t *testing.T) {
 		"api/api.yaml",
 		"api/app.production.yaml",
 		"api/app.yaml",
+		"envx.secrets.yaml",
 		"envx.yaml",
-		"secrets.yaml",
+
 		"web/app.production.yaml",
 		"web/app.yaml",
 	}
@@ -275,7 +276,7 @@ func TestPackFiltersSecrets(t *testing.T) {
 	f.project("two", "env/two")
 	f.write(t, "env/one.yaml", "A: secret://shared/alpha\nL: [secret://Shared/beta]\n")
 	f.write(t, "env/two.yaml", "B:\n  C: secret://shared/beta\nD: secret://shared/ghost\n")
-	f.useStore(t, "secrets.yaml", secrets.Group{
+	f.useStore(t, "envx.secrets.yaml", secrets.Group{
 		Name:      "Shared",
 		PublicKey: "PUBKEY",
 		Values:    map[string]string{"alpha": "a0", "beta": "b0", "gamma": "g0"},
@@ -288,10 +289,10 @@ func TestPackFiltersSecrets(t *testing.T) {
 	f.pack(t, PackParams{OutDir: out})
 
 	want := "Shared/alpha=a0\nShared/beta=b0\n"
-	if got := readFile(t, out, "secrets.yaml"); got != want {
+	if got := readFile(t, out, "envx.secrets.yaml"); got != want {
 		t.Errorf("bundled store = %q, want %q", got, want)
 	}
-	testutil.AssertPerm(t, filepath.Join(out, "secrets.yaml"), 0o600)
+	testutil.AssertPerm(t, filepath.Join(out, "envx.secrets.yaml"), 0o600)
 }
 
 // TestPackOmitsStore verifies no store is written without a source store or
@@ -307,7 +308,7 @@ func TestPackOmitsStore(t *testing.T) {
 		f.store.readErr = errors.New("store must not be read")
 		out := filepath.Join(t.TempDir(), "dist")
 		f.pack(t, PackParams{OutDir: out})
-		absent(t, out, "secrets.yaml")
+		absent(t, out, "envx.secrets.yaml")
 	})
 	t.Run("nothing referenced", func(t *testing.T) {
 		t.Parallel()
@@ -315,7 +316,7 @@ func TestPackOmitsStore(t *testing.T) {
 		f.write(t, "env/app.yaml", "A: base\n")
 		out := filepath.Join(t.TempDir(), "dist")
 		f.pack(t, PackParams{OutDir: out})
-		absent(t, out, "secrets.yaml")
+		absent(t, out, "envx.secrets.yaml")
 		if f.store.exported != nil {
 			t.Errorf("exported %v, want no export", f.store.exported)
 		}
@@ -354,7 +355,7 @@ func TestPackStandardizesManifest(t *testing.T) {
 			f.pack(t, PackParams{OutDir: out})
 
 			if got := listFiles(t, out); !slices.Equal(
-				got, []string{"app/app.yaml", "envx.yaml", "secrets.yaml"},
+				got, []string{"app/app.yaml", "envx.secrets.yaml", "envx.yaml"},
 			) {
 				t.Errorf("bundle files = %v", got)
 			}

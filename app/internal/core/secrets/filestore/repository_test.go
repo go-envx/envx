@@ -38,7 +38,7 @@ func newRepository(
 	t *testing.T, content string,
 ) (repo *filestore.Repository, path string) {
 	t.Helper()
-	path = filepath.Join(t.TempDir(), "secrets.yaml")
+	path = filepath.Join(t.TempDir(), "envx.secrets.yaml")
 	if content != "" {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
@@ -218,7 +218,7 @@ func TestExportOmitsPublicKeys(t *testing.T) {
 	}
 	for _, tt := range tests {
 		repository, err := filestore.New(
-			filepath.Join(t.TempDir(), "secrets.yaml"),
+			filepath.Join(t.TempDir(), "envx.secrets.yaml"),
 			filestore.Options{Indent: tt.indent},
 		)
 		if err != nil {
