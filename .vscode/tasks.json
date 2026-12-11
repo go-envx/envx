@@ -1,0 +1,28 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "✨ Development Servers",
+      "dependsOn": [
+        "docs"
+      ],
+      "dependsOrder": "parallel",
+      "group": {
+        "kind": "none",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "docs",
+      "type": "shell",
+      "command": "task docs:dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "group": "dev-servers",
+        "panel": "dedicated"
+      }
+    }
+  ]
+}
