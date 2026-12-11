@@ -617,7 +617,7 @@ Examples on this page are collapsed by default to keep it scannable.
   ```yaml
   # envx.yaml
   secrets:
-    path: secrets.yaml
+    path: envx.secrets.yaml
     cipher: age-pq1
     op:
       timeout: 30s
@@ -629,7 +629,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   The secrets store file, relative to the manifest.
 
-  - **Default Value:** `secrets.yaml`
+  - **Default Value:** `envx.secrets.yaml`
 
 ### `cipher`
 
@@ -780,7 +780,7 @@ Examples on this page are collapsed by default to keep it scannable.
       ```
 
       ```yaml
-      # secrets.yaml
+      # envx.secrets.yaml
       public-keys:
         development: <development-public-key>
         production: <production-public-key>

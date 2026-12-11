@@ -24,7 +24,7 @@ Every workspace is made of these files, all safe to commit:
   <dd>The base layer for a namespace: a reusable slice of environment values shared by every environment.</dd>
   <dt>`<namespace>.<environment>.yaml`</dt>
   <dd>The environment overlay for a namespace: values that override or extend the base for one specific environment.</dd>
-  <dt>`secrets.yaml`</dt>
+  <dt>`envx.secrets.yaml`</dt>
   <dd>The optional [secrets store](../../concepts/secrets-store/): each group's public key and encrypted values, referenced from namespace files as `secret://<group>/<key>`. Pairs with `envx.local.keys` below.</dd>
 </dl>
 
@@ -34,7 +34,7 @@ When values must stay on your machine, envx also reads these optional files besi
 
 <dl>
   <dt>`envx.local.keys`</dt>
-  <dd>The private keys that decrypt `secrets.yaml`. Together, the two files make up the built-in secrets store.</dd>
+  <dd>The private keys that decrypt `envx.secrets.yaml`. Together, the two files make up the built-in secrets store.</dd>
   <dt>`envx.local.env`</dt>
   <dd>The [local env file](../../concepts/local-env/): machine-local variables, such as the tokens that [secrets providers](../../concepts/secrets-providers/) like 1Password or Bitwarden need, or local values for declared keys. It works on its own, independent of the secrets store.</dd>
 </dl>

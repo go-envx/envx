@@ -69,7 +69,7 @@ func TestPackFiltersAndDecryptsSecrets(t *testing.T) {
 
 	// The bundle store keeps only the referenced value and no public keys.
 	//nolint:gosec // test-local path.
-	store, err := os.ReadFile(filepath.Join(dist, "secrets.yaml"))
+	store, err := os.ReadFile(filepath.Join(dist, "envx.secrets.yaml"))
 	if err != nil {
 		t.Fatalf("bundle store missing: %v", err)
 	}

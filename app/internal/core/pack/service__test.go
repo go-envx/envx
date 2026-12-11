@@ -54,7 +54,7 @@ func newSampleFixture(t *testing.T) *fixture {
 	f.write(t, "env/app.production.yaml", "A: prod\n")
 	f.write(t, "env/api.yaml", "B: base\n")
 	f.write(t, "env/api.development.yaml", "B: dev\n")
-	f.useStore(t, "secrets.yaml",
+	f.useStore(t, "envx.secrets.yaml",
 		secrets.Group{
 			Name:      "shared",
 			PublicKey: "PUBKEY",

@@ -77,7 +77,7 @@ func TestAssignProjectDirs(t *testing.T) {
 		{
 			name:     "reserved names",
 			projects: []string{"envx", "secrets"},
-			reserved: []string{"envx.yaml", "envx", "secrets.yaml", "secrets"},
+			reserved: []string{"envx.yaml", "envx", "envx.secrets.yaml", "secrets"},
 			want:     map[string]string{"envx": "envx-2", "secrets": "secrets-2"},
 		},
 		{

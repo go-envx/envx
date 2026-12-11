@@ -11,7 +11,7 @@
 // namespace file it includes, named after the include's final segment ("env/pg"
 // becomes "pg.yaml"). Manifest includes are rewritten to "<project>/<name>", and
 // an explicit secrets path is dropped so the store resolves to the default
-// secrets.yaml at the bundle root. Directory names are sanitized from project
+// envx.secrets.yaml at the bundle root. Directory names are sanitized from project
 // names and disambiguated against each other and the root bundle files; two
 // includes in one project that share a final segment get a numeric suffix. A
 // namespace two projects include is copied into each project's directory, while

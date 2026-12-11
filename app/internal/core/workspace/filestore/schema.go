@@ -14,7 +14,7 @@ import (
 
 const (
 	// defaultSecretsFilename is the store filename used when the manifest names none.
-	defaultSecretsFilename = "secrets.yaml"
+	defaultSecretsFilename = "envx.secrets.yaml" //nolint:gosec // filename, not a secret
 	// defaultLocalEnvFilename is the machine-local variables file beside the manifest.
 	defaultLocalEnvFilename = "envx.local.env"
 	// defaultLocalKeysFilename is the machine-local private keys file beside the

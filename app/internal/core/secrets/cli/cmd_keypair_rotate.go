@@ -19,14 +19,14 @@ const (
 		Replace each GROUP's keypair and re-encrypt its values under a new public
 		key using the workspace's configured secrets.cipher by default, or the
 		algorithm selected with --cipher. Pass --all instead of group names to
-		rotate every group with a public key in secrets.yaml in alphabetical
+		rotate every group with a public key in envx.secrets.yaml in alphabetical
 		order (groups without a public key are skipped); --all cannot be combined
 		with group arguments. Groups are rotated one at a time in order with
 		duplicates ignored; if one group fails (for example, its private key is
 		not available locally), its previous keypair stays in use and rotation
 		continues for the rest, exiting non-zero at the end. Each
 		group's current private key must be available so existing values can be
-		decrypted and re-encrypted. New public keys are written to secrets.yaml
+		decrypted and re-encrypted. New public keys are written to envx.secrets.yaml
 		and new private keys are appended to the configured local keys file, which
 		keeps the previous keys; if ENVX_PRIVATE_KEY is set, the new key is still
 		written there and a warning reminds you to add it wherever

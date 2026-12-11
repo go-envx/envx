@@ -86,7 +86,7 @@ func TestParseDocumentAppliesDefaults(t *testing.T) {
 		"defaults beside the manifest": {
 			body: base,
 			secrets: workspace.SecretsConfig{
-				SecretsPath: filepath.Join(root, "secrets.yaml"),
+				SecretsPath: filepath.Join(root, "envx.secrets.yaml"),
 				Cipher:      "age-pq1",
 			},
 		},

@@ -16,7 +16,7 @@ const (
 	generateLong  = `
 		Generate a keypair for GROUP using the workspace's configured
 		secrets.cipher by default, or the algorithm selected with --cipher.
-		Writes the public key to secrets.yaml and the private key to the
+		Writes the public key to envx.secrets.yaml and the private key to the
 		configured local keys file; if ENVX_PRIVATE_KEY is set, the new key is
 		still written there and a warning reminds you to add it wherever
 		ENVX_PRIVATE_KEY comes from. Existing groups are rejected; use
