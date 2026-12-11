@@ -1,0 +1,5 @@
+# prod overlay for the auth namespace.
+auth:
+  # Encrypted in envx.secrets.yaml, group prod_shared,
+  # which both projects can decrypt.
+  secret: secret://prod_shared/auth_secret

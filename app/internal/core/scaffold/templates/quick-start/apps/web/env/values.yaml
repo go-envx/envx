@@ -1,0 +1,6 @@
+# Values that belong to web alone. They are the
+# same in every environment, so web needs no
+# environment files.
+port: 3000
+# The gateway proxies /api to api.
+api_url: /api

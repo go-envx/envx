@@ -106,36 +106,45 @@ func TestCreateUnknownTemplate(t *testing.T) {
 	}
 }
 
-// TestQuickStartLoads guards that the embedded quick-start template produces a
-// manifest the workspace loader accepts.
-func TestQuickStartLoads(t *testing.T) {
+// TestTemplatesLoad guards that every embedded template produces a manifest the
+// workspace loader accepts, with every include scaffolded.
+func TestTemplatesLoad(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-	_, err := scaffold.Service{}.Create(scaffold.CreateParams{
-		Template:  scaffold.QuickStartTemplate,
-		TargetDir: dir,
-	})
-	if err != nil {
-		t.Fatalf("Create: %v", err)
-	}
+	for template, project := range map[string]string{
+		scaffold.QuickStartTemplate: "web",
+		scaffold.MinimalTemplate:    "api",
+	} {
+		t.Run(template, func(t *testing.T) {
+			t.Parallel()
 
-	repo, err := filestore.New(filestore.Params{Path: dir})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ws, err := repo.Load()
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	project, ok := ws.LookupProject("api-service")
-	if !ok {
-		t.Fatal("api-service project missing")
-	}
-	for _, include := range project.IncludePaths {
-		if _, err := os.Stat(include + ".yaml"); err != nil {
-			t.Errorf("include %s not scaffolded: %v", include, err)
-		}
+			dir := t.TempDir()
+			_, err := scaffold.Service{}.Create(scaffold.CreateParams{
+				Template:  template,
+				TargetDir: dir,
+			})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+
+			repo, err := filestore.New(filestore.Params{Path: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ws, err := repo.Load()
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			p, ok := ws.LookupProject(project)
+			if !ok {
+				t.Fatalf("%s project missing", project)
+			}
+			for _, include := range p.IncludePaths {
+				if _, err := os.Stat(include + ".yaml"); err != nil {
+					t.Errorf("include %s not scaffolded: %v", include, err)
+				}
+			}
+		})
 	}
 }
 

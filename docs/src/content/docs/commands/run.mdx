@@ -5,6 +5,7 @@ sidebar:
   order: 4
 ---
 
+import { TabItem, Tabs } from '@astrojs/starlight/components';
 import ExampleBox from '#components/ExampleBox.astro';
 
 ```sh
@@ -67,26 +68,55 @@ The examples below use the same `api` workspace, running `printenv` so you can s
       ```
     </Fragment>
     <Fragment slot="commands">
-      ```sh
-      # development is the default env.
-      envx run api -- printenv DB_HOST
-      # localhost
+      <Tabs syncKey="os">
+        <TabItem label="macOS, Linux">
+          ```sh
+          # development is the default env.
+          envx run api -- printenv DB_HOST
+          # localhost
 
-      # Resolve a specific environment.
-      envx run api --env production \
-        -- printenv DB_HOST
-      # prod.internal
+          # Resolve a specific environment.
+          envx run api --env production \
+            -- printenv DB_HOST
+          # prod.internal
 
-      # An existing OS var wins by default.
-      DB_HOST=os.local envx run api \
-        -- printenv DB_HOST
-      # os.local
+          # An existing OS var wins by default.
+          DB_HOST=os.local envx run api \
+            -- printenv DB_HOST
+          # os.local
 
-      # --overload lets file values win.
-      DB_HOST=os.local envx run api \
-        --overload -- printenv DB_HOST
-      # localhost
-      ```
+          # --overload lets file values win.
+          DB_HOST=os.local envx run api \
+            --overload -- printenv DB_HOST
+          # localhost
+          ```
+        </TabItem>
+        <TabItem label="Windows">
+          ```powershell
+          # development is the default env.
+          envx run api -- powershell -NoProfile -Command '$env:DB_HOST'
+          # localhost
+
+          # Resolve a specific environment.
+          envx run api --env production `
+            -- powershell -NoProfile -Command '$env:DB_HOST'
+          # prod.internal
+
+          # An existing OS var wins by default.
+          $env:DB_HOST = 'os.local'
+          envx run api -- powershell -NoProfile -Command '$env:DB_HOST'
+          # os.local
+
+          # --overload lets file values win.
+          envx run api --overload `
+            -- powershell -NoProfile -Command '$env:DB_HOST'
+          # localhost
+
+          # Unset the OS var when you are done.
+          Remove-Item Env:DB_HOST
+          ```
+        </TabItem>
+      </Tabs>
     </Fragment>
   </ExampleBox>
 

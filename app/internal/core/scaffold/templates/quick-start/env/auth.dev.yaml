@@ -1,0 +1,5 @@
+# dev overlay for the auth namespace. A dummy
+# secret is fine for local development; prod
+# reads the real one from the secrets store.
+auth:
+  secret: dev-only-insecure-secret

@@ -1,0 +1,9 @@
+# Values that belong to api alone, included last
+# so they win.
+port: 4000
+swagger:
+  title: Example API
+  enabled: true
+database:
+  url: # set in each environment file
+  max_connections: 10

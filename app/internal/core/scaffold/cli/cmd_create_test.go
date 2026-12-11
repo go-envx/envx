@@ -160,9 +160,7 @@ func TestOutputCreate(t *testing.T) {
 	for _, want := range []string{
 		"Scaffolded quick-start into workspace/ (1 files):",
 		"  workspace/envx.yaml",
-		"Try it:",
-		"  cd workspace",
-		"  envx get api-service DATABASE_HOST",
+		"Next steps: https://go-envx.github.io/envx/guide/getting-started/#quick-start",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)

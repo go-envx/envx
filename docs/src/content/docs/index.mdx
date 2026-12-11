@@ -20,7 +20,8 @@ hero:
       variant: secondary
 ---
 
-import { Icon, TabItem, Tabs } from '@astrojs/starlight/components'
+import { Code, Icon, TabItem, Tabs } from '@astrojs/starlight/components'
+import TemplateExplorer from '#components/TemplateExplorer.astro'
 
 <section class="landing-section landing-section--first">
   <div class="landing-pillars not-content">
@@ -74,4 +75,37 @@ import { Icon, TabItem, Tabs } from '@astrojs/starlight/components'
       </ul>
     </article>
   </div>
+</section>
+
+<section class="landing-section">
+  <p class="landing-eyebrow">See a workspace</p>
+  <h2 class="landing-heading">Shared layers, per-environment overlays, encrypted secrets</h2>
+  <p class="landing-lead">Browse a full workspace: two projects that share logging and auth settings, dev and prod overlays over each base, and encrypted prod secrets. Run the commands below to try it yourself, or start smaller with the <a href="guide/getting-started/#minimal">minimal workspace</a>.</p>
+
+  <Tabs syncKey="os">
+    <TabItem label="macOS, Linux">
+      <Code lang="sh" code={`curl -fsSL https://go-envx.github.io/envx/install.sh | bash
+
+envx create quick-start
+cd quick-start
+
+envx keypair generate prod_shared
+envx keypair generate prod_api
+envx secrets set prod_shared auth_secret
+envx secrets set prod_api database_url`} />
+    </TabItem>
+    <TabItem label="Windows">
+      <Code lang="sh" code={`irm 'https://go-envx.github.io/envx/install.ps1' | iex
+
+envx create quick-start
+cd quick-start
+
+envx keypair generate prod_shared
+envx keypair generate prod_api
+envx secrets set prod_shared auth_secret
+envx secrets set prod_api database_url`} />
+    </TabItem>
+  </Tabs>
+
+  <TemplateExplorer template="quick-start" />
 </section>

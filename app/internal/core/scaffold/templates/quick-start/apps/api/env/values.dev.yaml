@@ -1,0 +1,4 @@
+# dev overlay for api. Local Postgres trusts
+# local connections, so the URL has no password.
+database:
+  url: postgres://app@localhost:5432/app

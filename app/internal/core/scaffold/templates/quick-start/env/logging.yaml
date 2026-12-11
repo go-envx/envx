@@ -1,0 +1,5 @@
+# Shared logging namespace, included by both
+# projects.
+log:
+  level: # set in each environment file
+  format: json

@@ -5,6 +5,7 @@ sidebar:
   order: 4
 ---
 
+import { TabItem, Tabs } from '@astrojs/starlight/components';
 import ExampleBox from '#components/ExampleBox.astro';
 
 The `envx.local.env` file holds variables that are intended for local usage rather than a shared deployment target. The values are read by `envx` as host variables, so a value in the file behaves like an exported variable you do not have to export.
@@ -97,11 +98,24 @@ envx explain api DEV_EMAIL
 
 When the same key is set in the process environment, the process environment wins and `explain` reports `(process)`:
 
-```sh
-DEV_EMAIL=hello@example.com envx explain api DEV_EMAIL
-# KEY        TYPE    VALUE              SOURCE     STATUS
-# DEV_EMAIL  config  hello@example.com  (process)  OK
-```
+<Tabs syncKey="os">
+  <TabItem label="macOS, Linux">
+    ```sh
+    DEV_EMAIL=hello@example.com envx explain api DEV_EMAIL
+    # KEY        TYPE    VALUE              SOURCE     STATUS
+    # DEV_EMAIL  config  hello@example.com  (process)  OK
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    ```powershell
+    $env:DEV_EMAIL = 'hello@example.com'
+    envx explain api DEV_EMAIL
+    # KEY        TYPE    VALUE              SOURCE     STATUS
+    # DEV_EMAIL  config  hello@example.com  (process)  OK
+    Remove-Item Env:DEV_EMAIL
+    ```
+  </TabItem>
+</Tabs>
 
 ### Passing values with `run` and `emit`
 
@@ -109,24 +123,54 @@ DEV_EMAIL=hello@example.com envx explain api DEV_EMAIL
 
 Declared keys receive their value from `envx.local.env`:
 
-```sh
-envx run api -- printenv DEV_EMAIL
-# dev@example.com
+<Tabs syncKey="os">
+  <TabItem label="macOS, Linux">
+    ```sh
+    envx run api -- printenv DEV_EMAIL
+    # dev@example.com
 
-envx emit api --target dotenv
-# API_TOKEN=tok_dev_123
-# DEV_EMAIL=dev@example.com
-```
+    envx emit api --target dotenv
+    # API_TOKEN=tok_dev_123
+    # DEV_EMAIL=dev@example.com
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    ```powershell
+    envx run api -- powershell -NoProfile -Command '$env:DEV_EMAIL'
+    # dev@example.com
+
+    envx emit api --target dotenv
+    # API_TOKEN=tok_dev_123
+    # DEV_EMAIL=dev@example.com
+    ```
+  </TabItem>
+</Tabs>
 
 Undeclared variables from `envx.local.env` are available to `envx` while resolving variable substitution and secret references, but are excluded from both the child environment and emitted output:
 
-```sh
-envx run api -- printenv API_TOKEN
-# tok_dev_123
+<Tabs syncKey="os">
+  <TabItem label="macOS, Linux">
+    ```sh
+    envx run api -- printenv API_TOKEN
+    # tok_dev_123
 
-envx run api -- printenv BWS_ACCESS_TOKEN
-# (not set; printenv exits 1)
+    envx run api -- printenv BWS_ACCESS_TOKEN
+    # (not set; printenv exits 1)
 
-envx emit api --target dotenv | grep BWS_ACCESS_TOKEN
-# (no output; undeclared keys are excluded)
-```
+    envx emit api --target dotenv | grep BWS_ACCESS_TOKEN
+    # (no output; undeclared keys are excluded)
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    ```powershell
+    envx run api -- powershell -NoProfile -Command '$env:API_TOKEN'
+    # tok_dev_123
+
+    envx run api -- powershell -NoProfile -Command '$env:BWS_ACCESS_TOKEN'
+    # (empty line; not set)
+
+    envx emit api --target dotenv | Select-String BWS_ACCESS_TOKEN
+    # (no output; undeclared keys are excluded)
+    ```
+  </TabItem>
+</Tabs>
