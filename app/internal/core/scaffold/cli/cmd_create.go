@@ -12,20 +12,39 @@ import (
 
 const (
 	createUsage = "create <template>"
-	createShort = "Scaffold an example envx workspace"
+	createShort = "Scaffold a ready-to-run envx workspace"
 	createLong  = `
-		Create scaffolds a ready-to-run envx workspace so you can explore the tool
+		Create scaffolds a ready-to-run envx workspace to learn from or build on,
 		without wiring up files by hand. Each template writes a self-contained set
-		of envx.yaml, namespace, and overlay files into a target directory.
+		of envx.yaml, namespace, and overlay files into a target directory, then
+		links to the Getting Started section that walks through it.
 	`
 
-	quickStartShort = "Scaffold a minimal, single-project workspace"
-	quickStartLong  = `
-		Scaffold a minimal workspace: one project, a couple of namespaces, and two
-		environments — the smallest setup that shows how envx resolves and merges
-		environment files.
-	`
+	// gettingStartedURL is the guide; each template has a section whose anchor
+	// is the template's name.
+	gettingStartedURL = "https://go-envx.github.io/envx/guide/getting-started/#"
 )
+
+// templates lists the create subcommands in help order.
+var templates = []templateSpec{
+	{
+		Name:  scaffold.QuickStartTemplate,
+		Short: "Scaffold two projects and two environments",
+		Long: `
+			Scaffold two projects and two environments that share namespaces. The
+			dev values work right away; the prod files reference secrets you store
+			with envx keypair generate and envx secrets set.
+		`,
+	},
+	{
+		Name:  scaffold.MinimalTemplate,
+		Short: "Scaffold the smallest workspace: one project, one environment",
+		Long: `
+			Scaffold one project with one environment and no secrets: the
+			smallest setup that shows how envx resolves values.
+		`,
+	},
+}
 
 // NewCreateCommand builds the "create" command and its per-template subcommands.
 func NewCreateCommand(factory Factory) *cobra.Command {
@@ -38,13 +57,9 @@ func NewCreateCommand(factory Factory) *cobra.Command {
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(
-		newTemplateCommand(factory, templateSpec{
-			Name:  scaffold.QuickStartTemplate,
-			Short: quickStartShort,
-			Long:  quickStartLong,
-		}),
-	)
+	for _, template := range templates {
+		cmd.AddCommand(newTemplateCommand(factory, template))
+	}
 	return cmd
 }
 
@@ -119,9 +134,7 @@ func outputCreate(
 	}
 	lines = append(lines,
 		"",
-		"Try it:",
-		"  cd "+targetDir,
-		"  envx get api-service DATABASE_HOST",
+		"Next steps: "+gettingStartedURL+template,
 	)
 	return console.LogMessage(strings.Join(lines, "\n"))
 }

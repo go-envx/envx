@@ -1,0 +1,9 @@
+# prod overlay for api.
+swagger:
+  enabled: false
+database:
+  # The URL holds the password, so all of it is a
+  # secret: encrypted in envx.secrets.yaml, group
+  # prod_api, which only api can decrypt.
+  url: secret://prod_api/database_url
+  max_connections: 20

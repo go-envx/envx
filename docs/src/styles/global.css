@@ -317,3 +317,18 @@
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
+
+/* Terminal code blocks: replace Expressive Code's three-dot header with the
+   material-symbols:terminal-2 prompt icon, so shell examples
+   are easy to tell apart from file blocks. :root outranks EC's own rule. */
+:root .expressive-code .frame.is-terminal .header::before {
+  top: 50%;
+  width: 1.125rem;
+  height: 1.125rem;
+  translate: 0 -50%;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20v-2h8v2zm-6.5-4l-1.4-1.4L8.675 10L4.1 5.4L5.5 4l6 6z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  background-color: var(--sl-color-gray-3);
+  opacity: 1;
+}

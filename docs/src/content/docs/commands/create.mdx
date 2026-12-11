@@ -1,6 +1,6 @@
 ---
 title: create
-description: Scaffold a ready-to-run example workspace.
+description: Scaffold a ready-to-run envx workspace.
 sidebar:
   order: 2
 ---
@@ -9,20 +9,23 @@ sidebar:
 envx create <template> [flags]
 ```
 
-`create` scaffolds a self-contained envx workspace — an `envx.yaml` plus its namespace and overlay files — so you can explore envx without authoring anything by hand. Pick a template:
+`create` scaffolds a self-contained envx workspace (an `envx.yaml` and its namespace and overlay files) to learn from or build on, without authoring anything by hand.
 
-| Template | Description |
+| Template | What it shows |
 | --- | --- |
-| `quick-start` | A minimal, single-project workspace: the smallest setup that shows how envx resolves and merges files. Mirrors the [Getting Started](../../guide/getting-started/) guide. |
+| `quick-start` | Two projects and two environments that share namespaces, with prod secrets you store yourself. |
+| `minimal` | The smallest workspace: one project, one environment, no secrets. |
+
+[Getting Started](../../guide/getting-started/) walks through both.
 
 ## Examples
 
 ```sh
-# Scaffold the minimal workspace into ./quick-start
+# Scaffold the quick-start workspace into ./quick-start
 envx create quick-start
 
 # Scaffold into a directory of your choice
-envx create quick-start --target-dir ./playground
+envx create minimal --target-dir ./playground
 
 # Overwrite files in an existing directory
 envx create quick-start --force
@@ -39,9 +42,8 @@ Plus the [global flags](../overview/#global-flags).
 
 After writing the files, `create` makes sure the target directory's `.gitignore` contains `envx.local.*`, so machine-local files such as `envx.local.env` and `envx.local.keys` are never committed. The rule is skipped when Git already ignores such files or is not installed, and an existing `.gitignore` is appended to, never overwritten.
 
-After scaffolding, `cd` into the directory and try a command:
+`create` never generates keys or secrets. [Getting Started](../../guide/getting-started/) shows how to create them with [`keypair generate`](../keypair/) and [`secrets set`](../secrets/).
 
-```sh
-cd quick-start
-envx get api-service DATABASE_HOST
-```
+## Next
+
+Each scaffolded file opens with a comment that says what it is for. After scaffolding, `create` prints a link to the template's section of [Getting Started](../../guide/getting-started/), which walks through it.

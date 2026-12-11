@@ -1,0 +1,9 @@
+# Values for project api.
+port: 8080
+# {{PORT}} is replaced with the resolved PORT.
+url: http://localhost:{{PORT}}
+database_url: postgres://localhost:5432/api
+# Nested keys flatten to SCREAMING_SNAKE_CASE,
+# so log.level becomes LOG_LEVEL.
+log:
+  level: debug

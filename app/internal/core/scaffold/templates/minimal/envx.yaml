@@ -1,0 +1,12 @@
+# The smallest workspace: one environment and one
+# project. Project api includes one namespace,
+# env/values, which envx reads from
+# env/values.yaml.
+
+environments:
+  - development
+
+projects:
+  api:
+    includes:
+      - env/values

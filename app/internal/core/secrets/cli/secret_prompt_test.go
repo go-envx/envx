@@ -47,17 +47,20 @@ func terminalFile(t *testing.T) *os.File {
 func TestReadSecretFromPipedStdin(t *testing.T) {
 	t.Parallel()
 
-	r := newSecretPrompt(secretPromptParams{
-		Stdin:      pipe(t, "super-secret\n"),
-		Stderr:     new(bytes.Buffer),
-		IsTerminal: func(int) bool { return false },
-	})
-	got, err := r.readSecret()
-	if err != nil {
-		t.Fatalf("readSecret(): %v", err)
-	}
-	if got != "super-secret" {
-		t.Errorf("readSecret() = %q, want %q", got, "super-secret")
+	// PowerShell pipes end with \r\n, POSIX shells with \n.
+	for _, ending := range []string{"\n", "\r\n"} {
+		r := newSecretPrompt(secretPromptParams{
+			Stdin:      pipe(t, "super-secret"+ending),
+			Stderr:     new(bytes.Buffer),
+			IsTerminal: func(int) bool { return false },
+		})
+		got, err := r.readSecret()
+		if err != nil {
+			t.Fatalf("readSecret(%q): %v", ending, err)
+		}
+		if got != "super-secret" {
+			t.Errorf("readSecret(%q) = %q, want %q", ending, got, "super-secret")
+		}
 	}
 }
 

@@ -1,0 +1,6 @@
+# Shared auth namespace, included by both
+# projects: web signs sessions with auth.secret
+# and api verifies them.
+auth:
+  jwt_expires_in: 8h
+  secret: # set in each environment file

@@ -1,9 +1,12 @@
 ---
 title: Getting Started
-description: Learn the key concepts, then build your first envx workspace.
+description: Learn the key concepts, then scaffold a workspace with two projects and two environments, or the smallest one.
 ---
 
-This guide introduces the core ideas envx is built on and then walks through setting up a project from scratch.
+import { Steps, TabItem, Tabs } from '@astrojs/starlight/components'
+import TemplateExplorer from '#components/TemplateExplorer.astro'
+
+This guide introduces the core ideas envx is built on, then scaffolds a workspace with two projects and two environments. If you only need one project, the minimal workspace at the end is the smallest setup that works.
 
 ## Key concepts
 
@@ -19,9 +22,9 @@ Every workspace is made of these files, all safe to commit:
 
 <dl>
   <dt>`envx.yaml`</dt>
-  <dd>The [workspace manifest](../../configuration/schema/): defines the environments, projects, and any global settings for envx to use. By default, this file lives at your workspace root.</dd>
+  <dd>The [workspace manifest](../../configuration/schema/): defines the environments, projects, and any global settings for envx to use.</dd>
   <dt>`<namespace>.yaml`</dt>
-  <dd>The base layer for a namespace: a reusable slice of environment values shared by every environment.</dd>
+  <dd>The base layer for a namespace: values shared by every environment.</dd>
   <dt>`<namespace>.<environment>.yaml`</dt>
   <dd>The environment overlay for a namespace: values that override or extend the base for one specific environment.</dd>
   <dt>`envx.secrets.yaml`</dt>
@@ -43,141 +46,172 @@ When values must stay on your machine, envx also reads these optional files besi
 They hold private keys and machine-local secrets. Keep `envx.local.*` in `.gitignore`; `envx create` and `envx keypair generate` add that rule for you.
 :::
 
-## Set up a project
+## Quick start
 
-:::note[Skip the typing]
-Run `envx create quick-start` to scaffold this exact workspace, then jump to step 4 to try it out. Otherwise, build it up by hand below.
-:::
+A workspace with two projects and two environments:
 
-### 1. Workspace configuration file
+- **Projects:** `api` and `web`, each with its own values in `apps/<project>/env/`. `web`'s values are the same in every environment, so it has no environment files
+- **Environments:** `dev` and `prod`
+- **Shared Namespaces:** `logging` and `auth`, included by both projects
 
-Create an `envx.yaml` at your workspace root. It lists your environments and the namespaces each project loads:
+<Steps>
 
-```yaml
-# envx.yaml
-environments:
-  - development
-  - production
+1. Scaffold the workspace and move into it:
 
-projects:
-  api-service:
-    includes:
-      - env/database
-      - env/gateway
-      - api-service/env/values
-  web-server:
-    includes:
-      - env/gateway
-      - web-server/env/values
-```
+   ```sh
+   envx create quick-start
+   cd quick-start
+   ```
 
-Here two projects share the `env/gateway` namespace, while `env/database` belongs to `api-service` alone. Entries under `includes` merge in declaration order, so if two namespaces define the same key, the one listed last wins.
+   This creates the following files:
 
-### 2. Base namespace files
+   <TemplateExplorer template="quick-start" />
 
-For each namespace, create a base `<namespace>.yaml`. A base value is the default an environment falls back to when its overlay doesn't set that key, so keep what's shared across environments here and leave whatever differs to the overlays (step 3).
+2. Store the prod secrets that the prod overlays reference; the dev values work without them. Pick each secret's group by who needs to decrypt it: `prod_shared` holds `auth_secret`, which both projects use, and `prod_api` holds `database_url`, which only `api` uses. A deploy of `web` then gets only the `prod_shared` key. envx prompts for each value:
 
-```yaml
-# env/database.yaml
-database:
-  host: # set per environment
-  port: 5432
-```
+   ```sh
+   envx keypair generate prod_shared
+   envx keypair generate prod_api
+   envx secrets set prod_shared auth_secret
+   envx secrets set prod_api database_url
+   ```
 
-```yaml
-# env/gateway.yaml
-gateway:
-  url: # set per environment
-  timeout: 30
-```
+   This creates the following files (keys and values shortened):
 
-```yaml
-# api-service/env/values.yaml
-name: api-service
-log_level: info
-```
+   ```yaml title="envx.secrets.yaml"
+   public-keys:
+     prod_shared: age-pq1-public-key:b9ce2ab5:age1pq1w84m7drxqlvacm4qdpgz7rr8…
+     prod_api: age-pq1-public-key:cfbcdb99:age1pq1eh9nt7f6nht8tykr5valv6…
+   secrets:
+     prod_shared:
+       auth_secret: encrypted-age-pq1:b9ce2ab5:YWdlLWVuY3J5cHRpb24ub3Jn…
+     prod_api:
+       database_url: encrypted-age-pq1:cfbcdb99:YWdlLWVuY3J5cHRpb24ub3Jn…
+   ```
 
-```yaml
-# web-server/env/values.yaml
-name: web-server
-```
+   ```text title="envx.local.keys"
+   # prod_shared created at 2026-12-11 20:52:11
+   age-pq1-private-key:b9ce2ab5:AGE-SECRET-KEY-PQ-1PR5KZ57JZQU7ZD9XVHKLT…
+   # prod_api created at 2026-12-11 20:52:11
+   age-pq1-private-key:cfbcdb99:AGE-SECRET-KEY-PQ-1J6L9E663P36G624EW939G…
+   ```
 
-**Things to note:**
+3. Try it:
 
-- A base value is a default: `port` and `timeout` are the same across environments, so they live here. Listing an environment-specific key with no value (`host`, `url`) is optional. It documents that the namespace expects it, and each environment fills it in.
-- Keys flatten into `SCREAMING_SNAKE_CASE`, so the nested `database.host` becomes `DATABASE_HOST` and the flat `log_level` becomes `LOG_LEVEL`.
-- Lookups are case-insensitive.
+   <Tabs syncKey="os">
+     <TabItem label="macOS, Linux">
+       ```sh
+       # Every prod value of api, and the file it came from
+       envx explain api --env prod
 
-### 3. Environment overlay files
+       # web does not include api's values, so this fails
+       envx get web DATABASE_URL
 
-Add a `<namespace>.<environment>.yaml` overlay for any values that differ per environment. Each overlay is merged over its base, so you only write what changes:
+       # Run a command with every value of web in its environment
+       envx run web -- printenv API_URL AUTH_SECRET LOG_LEVEL
+       ```
+     </TabItem>
+     <TabItem label="Windows">
+       ```sh
+       # Every prod value of api, and the file it came from
+       envx explain api --env prod
 
-```yaml
-# env/database.development.yaml
-database:
-  host: localhost
-```
+       # web does not include api's values, so this fails
+       envx get web DATABASE_URL
 
-```yaml
-# env/database.production.yaml
-database:
-  host: prod-db.internal
-```
+       # Run a command with every value of web in its environment
+       envx run web -- powershell -NoProfile -Command '$env:API_URL; $env:AUTH_SECRET; $env:LOG_LEVEL'
+       ```
+     </TabItem>
+   </Tabs>
 
-```yaml
-# env/gateway.development.yaml
-gateway:
-  url: http://localhost:8080
-```
+</Steps>
 
-```yaml
-# env/gateway.production.yaml
-gateway:
-  url: https://gateway.internal
-```
+## Minimal
 
-```yaml
-# api-service/env/values.development.yaml
-log_level: debug
-```
+Or start from the smallest workspace, for example to add envx to an existing project:
 
-**Things to note:**
+- **Projects:** `api`
+- **Environments:** `development`
 
-- Each overlay supplies only what changes, so in `development` just `DATABASE_HOST`, `GATEWAY_URL`, and `LOG_LEVEL` come from these files; every other key resolves from its base.
-- Because `host` and `url` have no base default, each environment sets them in its own overlay.
-- A namespace needs an overlay only when its values change, so `web-server` has none.
+<Steps>
 
-### 4. Resolve and run
+1. Scaffold the workspace and move into it:
 
-With the files in place, resolve values, inspect them, or run a command with the merged environment injected:
+   ```sh
+   envx create minimal
+   cd minimal
+   ```
 
-```sh
-envx get api-service DATABASE_HOST
-# localhost
+   This creates the following files:
 
-envx get api-service DATABASE_HOST --env production
-# prod-db.internal
+   <TemplateExplorer template="minimal" />
 
-envx get web-server GATEWAY_URL
-# http://localhost:8080
+2. Optionally, add a local secret. Generate a keypair and store an encrypted value (envx prompts for it):
 
-envx get web-server DATABASE_HOST
-# ERROR: key not found: "DATABASE_HOST"
+   ```sh
+   envx keypair generate development
+   envx secrets set development api_key
+   ```
 
-envx explain api-service
-# show where each value came from
+   This creates the following files (keys and values shortened):
 
-envx run api-service -- node server.js
-# run with the merged environment
-```
+   ```yaml title="envx.secrets.yaml"
+   public-keys:
+     development: age-pq1-public-key:377ed154:age1pq1ayzrgcwh5aja9dxw0y3k4…
+   secrets:
+     development:
+       api_key: encrypted-age-pq1:377ed154:YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0…
+   ```
 
-Each project resolves only the namespaces in its `includes` block, so values stay scoped to the project that asks for them — `web-server` never sees `DATABASE_HOST`.
+   ```text title="envx.local.keys"
+   # development created at 2026-12-11 19:47:20
+   age-pq1-private-key:377ed154:AGE-SECRET-KEY-PQ-1FAZNL4QNUCLR6UH3DD80R89G…
+   ```
+
+   Then reference the secret:
+
+   ```yaml title="env/values.yaml" ins={2}
+   # ...
+   api_key: secret://development/api_key
+   ```
+
+3. Try it:
+
+   <Tabs syncKey="os">
+     <TabItem label="macOS, Linux">
+       ```sh
+       # Every value, its type, and the file it came from
+       envx explain api
+
+       # One value
+       envx get api LOG_LEVEL
+
+       # Run a command with every value in its environment
+       envx run api -- printenv PORT URL
+       ```
+     </TabItem>
+     <TabItem label="Windows">
+       ```sh
+       # Every value, its type, and the file it came from
+       envx explain api
+
+       # One value
+       envx get api LOG_LEVEL
+
+       # Run a command with every value in its environment
+       envx run api -- powershell -NoProfile -Command '$env:PORT; $env:URL'
+       ```
+     </TabItem>
+   </Tabs>
+
+</Steps>
 
 ---
 
 :::tip[Next steps]
 - Learn how to shape `envx.yaml` and every available setting in [Configuration](../../configuration/schema/).
 - See the full command surface, with examples and flags, in [Commands](../../commands/overview/).
-- Store your first secret with [`keypair`](../../commands/keypair/) and [`secrets`](../../commands/secrets/).
+- Learn how secrets are encrypted, shared, and rotated in the [secrets store](../../concepts/secrets-store/), or read them from a vault with [secrets providers](../../concepts/secrets-providers/).
 - Check a whole workspace before you deploy with [`validate`](../../commands/validate/).
 :::

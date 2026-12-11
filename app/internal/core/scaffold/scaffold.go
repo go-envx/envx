@@ -14,8 +14,11 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/lib/git"
 )
 
-// QuickStartTemplate is the template name matching the quick-start subdirectory.
-const QuickStartTemplate = "quick-start"
+// Template names, each matching a subdirectory of templates/.
+const (
+	QuickStartTemplate = "quick-start"
+	MinimalTemplate    = "minimal"
+)
 
 // Each subdirectory of templates/ is one named workspace laid out exactly as it
 // should appear on disk.

@@ -1,0 +1,3 @@
+# prod overlay for the logging namespace.
+log:
+  level: info
