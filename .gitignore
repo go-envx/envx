@@ -4,6 +4,7 @@
 
 # Local
 **.local.*
+!app/internal/core/scaffold/templates/**/envx.local.*
 **/.temp/
 **/temp/
 
