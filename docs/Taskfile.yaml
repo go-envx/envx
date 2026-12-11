@@ -10,7 +10,7 @@ tasks:
       PORT: 4321
     cmds:
       - pnpm exec astro dev stop
-      - pnpm exec smili port free {{.PORT}}
+      - pnpm exec smili port stop {{.PORT}}
       - pnpm exec astro dev --port {{.PORT}}
 
   build:
