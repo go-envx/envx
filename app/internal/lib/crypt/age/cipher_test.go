@@ -189,6 +189,7 @@ func TestAgeRejectsClassicX25519Keys(t *testing.T) {
 
 	var c age.Cipher
 
+	//nolint:staticcheck // SA1019: classic key needed to verify it is rejected
 	classic, err := agepkg.GenerateX25519Identity()
 	if err != nil {
 		t.Fatalf("GenerateX25519Identity() error = %v", err)
