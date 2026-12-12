@@ -37,8 +37,7 @@
 	},
 	// JSON Schemas
 	"json.schemaDownload.trustedDomains": {
-		"https://biomejs.dev/": true,
-		"https://docs.renovatebot.com/": true
+		"https://biomejs.dev/": true
 	},
 	// Extension Settings
 	"go.toolsManagement.autoUpdate": true,
