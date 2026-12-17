@@ -189,8 +189,8 @@ importers:
         specifier: 2.6.10
         version: 2.6.10
       '@dev-smili/cli':
-        specifier: 2.0.0
-        version: 2.0.0
+        specifier: 3.1.1
+        version: 3.1.1
 
   docs:
     dependencies:
@@ -591,9 +591,39 @@ packages:
   '@cyberalien/svg-utils@1.2.19':
     resolution: {integrity: sha512-paDJoDu+LhuH5Ma1q0BDqBpg6d16Xk22cZZrlg/s/J9oB8KgnnpU/snaEETJu2G1pwYcWQINUz6WUqu0Wm9k6A==}
 
-  '@dev-smili/cli@2.0.0':
-    resolution: {integrity: sha512-GtI73m0xq9jyc4fCiSQ3Ruk9Dx7joX665eW/cBNI0p7HBTOVDfrQc8DLOxJpkx55ymJDAJ86ytUw+BRiXVyczw==}
-    engines: {node: '>=20'}
+  '@dev-smili/cli-darwin-arm64@3.1.1':
+    resolution: {integrity: sha512-i7qQVjNIvq+y+MfLFNWDXCiAwrdn2vejybFiTIcmJ+Yz6VkdnJ+mtCvT0eMhIlbTZAJbSmVrNNjcFv0L7W9qLQ==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@dev-smili/cli-darwin-x64@3.1.1':
+    resolution: {integrity: sha512-aY9PA6J+zm15AngJpx4xIzswndy6JCTvGNSEMviWt7GVLuhhrduNODtyq5aujI44Oo3EAw0AWKe3+sh2vPBE2w==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@dev-smili/cli-linux-arm64@3.1.1':
+    resolution: {integrity: sha512-eg4Ac1k1lCbPuk1Zp9FKg1UughYI0Y+mmePHvY+BpXKs7MFjcC0pUGWDrlHk7TEcqsabTzWrOAxak/DYxlA9yA==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@dev-smili/cli-linux-x64@3.1.1':
+    resolution: {integrity: sha512-YMoUGqCoh1BggrctYV0DQ6TzjBigXdtoH1ME9pxrpSZ7RnADwkxVhSt88GDi+kE6yT3ckfuQVSx7g6VOjheJaw==}
+    cpu: [x64]
+    os: [linux]
+
+  '@dev-smili/cli-win32-arm64@3.1.1':
+    resolution: {integrity: sha512-5Oq1AKxns3ErX8pJvvL06trGOFucmcsYjNECyRN1NWjGp8nNXK9vNbdVks8X1s5SRq1PsvE7L//bxktc+ERJiw==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@dev-smili/cli-win32-x64@3.1.1':
+    resolution: {integrity: sha512-3Gok8X4sS4r30q3Hy9Q+eFrfJvVJ8dQFW+TUFXJS6B3cjzwSUPj/un2QatcZlfjhWAq5IkRELiYOeCjJlp/yvg==}
+    cpu: [x64]
+    os: [win32]
+
+  '@dev-smili/cli@3.1.1':
+    resolution: {integrity: sha512-VCsXylQD4Z1i0z4crdumlN5wQqEOVfth3gnkjfNr1kwmA1HjGH3AXOTP/ZDekX66A1JT3Ezj68YxrgnLHKafcg==}
+    engines: {node: '>=18'}
     hasBin: true
 
   '@emmetio/abbreviation@2.3.3':
@@ -1487,9 +1517,6 @@ packages:
   ci-info@4.5.0:
     resolution: {integrity: sha512-d1uM8k5UZEyPza1n/MG3ko8nKupKN0KJpFsipgPcgaCCvV+IqIfJ+NzTjetlLM+UcXZx3+cLrNr76+eAO7G1Mw==}
     engines: {node: '>=8'}
-
-  citty@0.2.2:
-    resolution: {integrity: sha512-+6vJA3L98yv+IdfKGZHBNiGW5KHn22e/JwID0Strsz8h4S/csAu/OuICwxrg44k5MRiZHWIo8XXuJgQTriRP4w==}
 
   cliui@9.0.1:
     resolution: {integrity: sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w==}
@@ -2982,10 +3009,32 @@ snapshots:
     dependencies:
       '@iconify/types': 2.0.0
 
-  '@dev-smili/cli@2.0.0':
-    dependencies:
-      '@clack/prompts': 1.9.0
-      citty: 0.2.2
+  '@dev-smili/cli-darwin-arm64@3.1.1':
+    optional: true
+
+  '@dev-smili/cli-darwin-x64@3.1.1':
+    optional: true
+
+  '@dev-smili/cli-linux-arm64@3.1.1':
+    optional: true
+
+  '@dev-smili/cli-linux-x64@3.1.1':
+    optional: true
+
+  '@dev-smili/cli-win32-arm64@3.1.1':
+    optional: true
+
+  '@dev-smili/cli-win32-x64@3.1.1':
+    optional: true
+
+  '@dev-smili/cli@3.1.1':
+    optionalDependencies:
+      '@dev-smili/cli-darwin-arm64': 3.1.1
+      '@dev-smili/cli-darwin-x64': 3.1.1
+      '@dev-smili/cli-linux-arm64': 3.1.1
+      '@dev-smili/cli-linux-x64': 3.1.1
+      '@dev-smili/cli-win32-arm64': 3.1.1
+      '@dev-smili/cli-win32-x64': 3.1.1
 
   '@emmetio/abbreviation@2.3.3':
     dependencies:
@@ -3803,8 +3852,6 @@ snapshots:
   ci-info@4.4.0: {}
 
   ci-info@4.5.0: {}
-
-  citty@0.2.2: {}
 
   cliui@9.0.1:
     dependencies:
