@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/pack"
 	"github.com/go-envx/envx/v3/app/internal/core/scaffold"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/validate"
@@ -496,6 +497,127 @@ func TestMissingWorkspace(t *testing.T) {
 			t.Errorf("%s error = %v, want ErrNotFound", name, err)
 		}
 	}
+}
+
+// TestPackAndValidateRoundTripWithAliases verifies packing a subset of
+// environments resolves aliases whose anchors live in pruned environments so
+// the resulting bundle validates cleanly and resolves secrets and values.
+func TestPackAndValidateRoundTripWithAliases(t *testing.T) {
+	t.Parallel()
+
+	t.Run("without secrets", func(t *testing.T) {
+		t.Parallel()
+		dir := testutil.CopyDir(t, minimalWorkspace)
+		writeFile(t, filepath.Join(dir, "envx.yaml"), testutil.YAML(`
+			environments: [development, production]
+			projects:
+			  app:
+			    includes: [env/app]
+		`))
+		writeFile(t, filepath.Join(dir, "env", "app.yaml"), testutil.YAML(`
+			api_url:
+			  development: &shared_url https://api.example.com
+			  production: *shared_url
+			fallback_url:
+			  $default: *shared_url
+			hosts:
+			  development:
+			    - &primary a.internal
+			    - b.internal
+			  production:
+			    - *primary
+			    - c.internal
+		`))
+
+		outDir := filepath.Join(t.TempDir(), "bundle")
+		f, _ := countingFactory()
+
+		packer, err := f.NewPackService(dir)
+		if err != nil {
+			t.Fatalf("NewPackService: %v", err)
+		}
+		if _, err := packer.Pack(pack.PackParams{
+			Environments: []string{"production"},
+			OutDir:       outDir,
+		}); err != nil {
+			t.Fatalf("Pack: %v", err)
+		}
+
+		validator, err := f.NewValidateService(outDir)
+		if err != nil {
+			t.Fatalf("NewValidateService: %v", err)
+		}
+		report, err := validator.Validate(validate.ValidateParams{Strict: true})
+		if err != nil {
+			t.Fatalf("Validate: %v", err)
+		}
+		if report.Failed || len(report.Findings) != 0 {
+			t.Fatalf("Validate failed with findings: %+v", report.Findings)
+		}
+
+		envSvc, err := f.NewEnvService(outDir)
+		if err != nil {
+			t.Fatalf("NewEnvService: %v", err)
+		}
+		want := map[string]string{
+			"api_url":      "https://api.example.com",
+			"fallback_url": "https://api.example.com",
+			"hosts":        "a.internal,c.internal",
+		}
+		for k, wantVal := range want {
+			got, err := envSvc.Get(env.GetParams{
+				Project: "app",
+				Key:     k,
+				Reveal:  true,
+			})
+			if err != nil || got.Value != wantVal {
+				t.Errorf("Get(%s) = %q, %v; want %q", k, got.Value, err, wantVal)
+			}
+		}
+	})
+
+	t.Run("with aliased secret", func(t *testing.T) {
+		t.Parallel()
+		dir, key := localKeysWorkspace(t)
+		writeFile(t, filepath.Join(dir, "envx.yaml"), testutil.YAML(`
+			environments: [development, production]
+			projects:
+			  app:
+			    includes: [env/app]
+		`))
+		writeFile(t, filepath.Join(dir, "env", "app.yaml"), testutil.YAML(`
+			token:
+			  development: &shared_tok secret://app/token
+			  production: *shared_tok
+		`))
+
+		outDir := filepath.Join(t.TempDir(), "bundle")
+		f, _ := countingFactory("ENVX_PRIVATE_KEY=" + key)
+
+		packer, err := f.NewPackService(dir)
+		if err != nil {
+			t.Fatalf("NewPackService: %v", err)
+		}
+		if _, err := packer.Pack(pack.PackParams{
+			Environments: []string{"production"},
+			OutDir:       outDir,
+		}); err != nil {
+			t.Fatalf("Pack: %v", err)
+		}
+
+		envSvc, err := f.NewEnvService(outDir)
+		if err != nil {
+			t.Fatalf("NewEnvService: %v", err)
+		}
+		got, err := envSvc.Get(env.GetParams{
+			Project: "app",
+			Key:     "token",
+			Reveal:  true,
+		})
+		if err != nil || got.Value != "s3cr3t" {
+			t.Errorf("Get(token) = %q, %v; want s3cr3t", got.Value, err)
+		}
+	})
 }
 
 // TestNewScaffoldServiceNeedsNoWorkspace verifies the scaffold service extracts the
