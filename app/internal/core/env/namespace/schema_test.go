@@ -64,9 +64,18 @@ func TestSchemaTypesAndNoValueLeak(t *testing.T) {
 			schema: Schema{Type: TypeURL},
 			valid: []string{
 				"https://example.com/path",
+				"https://[::1]:443/path",
 				"postgres://user:pass@localhost:5432/db",
 			},
-			invalid:   []string{"/relative/path", "example.com", "http://", secretVal},
+			invalid: []string{
+				"/relative/path",
+				"example.com",
+				"http://",
+				"https://:443",
+				"https://:",
+				"https://[]",
+				secretVal,
+			},
 			wantError: "must be a valid url",
 		},
 		{

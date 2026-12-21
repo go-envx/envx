@@ -251,11 +251,13 @@ func (s *Spec) parseMetaField(field string, node *yaml.Node) error {
 		if node.Kind != yaml.ScalarNode || node.Tag == "!!null" {
 			return fmt.Errorf("%q: $type must be a string", s.RawKey)
 		}
+		s.Schema.HasType = true
 		s.Schema.Type = VarType(node.Value)
 	case "$pattern":
 		if node.Kind != yaml.ScalarNode || node.Tag == "!!null" {
 			return fmt.Errorf("%q: $pattern must be a string", s.RawKey)
 		}
+		s.Schema.HasPattern = true
 		s.Schema.Pattern = node.Value
 	case "$min":
 		if node.Kind != yaml.ScalarNode || node.Tag == "!!null" {

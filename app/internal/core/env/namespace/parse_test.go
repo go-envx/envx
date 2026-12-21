@@ -134,6 +134,32 @@ func TestParseValidation(t *testing.T) {
 			`),
 			wantSub: `did you mean "integer"?`,
 		},
+		{
+			name: "empty type rejected",
+			yaml: testutil.YAML(`
+				first:
+				  $type: ""
+			`),
+			wantSub: `unknown $type ""`,
+		},
+		{
+			name: "empty pattern rejected on incompatible type",
+			yaml: testutil.YAML(`
+				second:
+				  $type: integer
+				  $pattern: ""
+			`),
+			wantSub: `$pattern is not supported for $type "integer"`,
+		},
+		{
+			name: "empty pattern rejected on string",
+			yaml: testutil.YAML(`
+				third:
+				  $type: string
+				  $pattern: ""
+			`),
+			wantSub: "$pattern must not be empty",
+		},
 	}
 
 	for _, tt := range tests {

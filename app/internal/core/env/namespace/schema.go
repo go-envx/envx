@@ -50,6 +50,8 @@ var validVarTypes = []string{
 
 // Schema holds the validated schema rules declared for a single variable.
 type Schema struct {
+	// HasType reports whether $type was explicitly declared.
+	HasType bool
 	// Type is the declared $type constraint, defaulting to TypeString.
 	Type VarType
 	// Required reports whether the variable must have a non-blank value.
@@ -58,6 +60,8 @@ type Schema struct {
 	Internal bool
 	// Enum lists the allowed scalar values when $enum is declared.
 	Enum []string
+	// HasPattern reports whether a $pattern constraint is declared.
+	HasPattern bool
 	// Pattern is the raw regular expression string declared by $pattern.
 	Pattern string
 	// pattern is the compiled regular expression for Pattern.
@@ -120,12 +124,17 @@ func supportsEnum(t VarType) bool {
 // compileAndValidate validates all self-contained schema invariants at parse
 // time, compiling $pattern and parsing $min/$max bounds.
 func (s *Schema) compileAndValidate(rawKey string) error {
-	t := s.effectiveType()
+	t := s.Type
+	if !s.HasType {
+		t = s.effectiveType()
+	}
 	if !slices.Contains(validVarTypes, string(t)) {
-		if suggestion, ok := str.Closest(string(t), validVarTypes, 3); ok {
-			return fmt.Errorf(
-				"%q: unknown $type %q (did you mean %q?)", rawKey, t, suggestion,
-			)
+		if t != "" {
+			if suggestion, ok := str.Closest(string(t), validVarTypes, 3); ok {
+				return fmt.Errorf(
+					"%q: unknown $type %q (did you mean %q?)", rawKey, t, suggestion,
+				)
+			}
 		}
 		return fmt.Errorf(
 			"%q: unknown $type %q (supported: %s)",
@@ -134,11 +143,14 @@ func (s *Schema) compileAndValidate(rawKey string) error {
 	}
 	s.Type = t
 
-	if s.Pattern != "" {
+	if s.HasPattern || s.Pattern != "" {
 		if !supportsPattern(t) {
 			return fmt.Errorf(
 				"%q: $pattern is not supported for $type %q", rawKey, t,
 			)
+		}
+		if s.Pattern == "" {
+			return fmt.Errorf("%q: $pattern must not be empty", rawKey)
 		}
 		re, err := regexp.Compile(s.Pattern)
 		if err != nil {
@@ -349,7 +361,7 @@ func (s *Schema) ValidateItem(v string, checkEnum bool) string {
 		}
 	case TypeURL:
 		u, err := url.Parse(v)
-		if err != nil || u.Scheme == "" || u.Host == "" {
+		if err != nil || u.Scheme == "" || u.Hostname() == "" {
 			return "must be a valid url"
 		}
 	case TypeJSON:
