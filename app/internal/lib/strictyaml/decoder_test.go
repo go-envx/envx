@@ -97,8 +97,8 @@ func TestDecoderUnknownFieldWithSuggestion(t *testing.T) {
 		t.Fatal("expected error for unknown field")
 	}
 
-	var decErr *strictyaml.DecodeError
-	if !errors.As(err, &decErr) {
+	decErr, ok := errors.AsType[*strictyaml.DecodeError](err)
+	if !ok {
 		t.Fatalf("expected *strictyaml.DecodeError, got %T: %v", err, err)
 	}
 
@@ -151,8 +151,8 @@ func TestDecoderUnknownFieldNoSuggestion(t *testing.T) {
 		t.Fatal("expected error for unknown field")
 	}
 
-	var decErr *strictyaml.DecodeError
-	if !errors.As(err, &decErr) {
+	decErr, ok := errors.AsType[*strictyaml.DecodeError](err)
+	if !ok {
 		t.Fatalf("expected *strictyaml.DecodeError, got %T: %v", err, err)
 	}
 
@@ -183,8 +183,8 @@ func TestDecoderUnknownContextFallback(t *testing.T) {
 		t.Fatal("expected error for unknown field")
 	}
 
-	var decErr *strictyaml.DecodeError
-	if !errors.As(err, &decErr) {
+	decErr, ok := errors.AsType[*strictyaml.DecodeError](err)
+	if !ok {
 		t.Fatalf("expected *strictyaml.DecodeError, got %T: %v", err, err)
 	}
 
@@ -221,8 +221,8 @@ func TestDecoderCustomThreshold(t *testing.T) {
 		t.Fatal("expected error")
 	}
 
-	var decErr *strictyaml.DecodeError
-	if !errors.As(err, &decErr) || len(decErr.UnknownFields) != 1 {
+	decErr, ok := errors.AsType[*strictyaml.DecodeError](err)
+	if !ok || len(decErr.UnknownFields) != 1 {
 		t.Fatalf("expected 1 unknown field error, got: %v", err)
 	}
 	if decErr.UnknownFields[0].Suggestion != "timeout" {
@@ -253,8 +253,8 @@ func TestDecoderOtherErrorsPassthrough(t *testing.T) {
 		t.Fatal("expected error for type mismatch")
 	}
 
-	var decErr *strictyaml.DecodeError
-	if !errors.As(err, &decErr) {
+	decErr, ok := errors.AsType[*strictyaml.DecodeError](err)
+	if !ok {
 		t.Fatalf("expected *strictyaml.DecodeError, got %T: %v", err, err)
 	}
 
@@ -284,8 +284,7 @@ func TestDecoderSyntaxError(t *testing.T) {
 		t.Fatal("expected error for malformed yaml")
 	}
 
-	var decErr *strictyaml.DecodeError
-	if errors.As(err, &decErr) {
+	if decErr, ok := errors.AsType[*strictyaml.DecodeError](err); ok {
 		t.Fatalf("expected raw syntax error, got *strictyaml.DecodeError: %v", decErr)
 	}
 }

@@ -100,8 +100,7 @@ func (s *Service) materializeStrict(
 	for _, key := range slices.Sorted(maps.Keys(leaves)) {
 		composed, err := engine.resolveLeaf(key)
 		if err != nil {
-			var ve *validationError
-			if errors.As(err, &ve) {
+			if ve, ok := errors.AsType[*validationError](err); ok {
 				if ve.key == key {
 					validationErrs = append(validationErrs, ve)
 				}

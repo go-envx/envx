@@ -69,8 +69,7 @@ func checkIgnore(dir, name string) (ignored, available bool, err error) {
 	if runErr == nil {
 		return true, true, nil
 	}
-	var exitError *exec.ExitError
-	if errors.As(runErr, &exitError) &&
+	if exitError, ok := errors.AsType[*exec.ExitError](runErr); ok &&
 		(exitError.ExitCode() == 1 || exitError.ExitCode() == 128) {
 		return false, true, nil
 	}

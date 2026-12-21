@@ -68,8 +68,8 @@ func parseDocument(data []byte, path string) (*workspace.Workspace, error) {
 // formatDecodeError translates a strictyaml failure into a manifest-domain
 // error, appending SchemaDocsURL for unknown keys.
 func formatDecodeError(err error) error {
-	var decErr *strictyaml.DecodeError
-	if !errors.As(err, &decErr) {
+	decErr, ok := errors.AsType[*strictyaml.DecodeError](err)
+	if !ok {
 		return fmt.Errorf("parsing manifest: %w", err)
 	}
 

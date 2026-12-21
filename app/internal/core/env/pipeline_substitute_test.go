@@ -107,8 +107,8 @@ func TestSubstituterErrors(t *testing.T) {
 	_, err := tableSubstituter(
 		map[string]string{"URL": "{{HOST}}"}, nil, false,
 	).resolve("URL")
-	var missing *MissingReferenceError
-	if !errors.As(err, &missing) || missing.Key != "URL" || missing.Reference != "HOST" {
+	missing, ok := errors.AsType[*MissingReferenceError](err)
+	if !ok || missing.Key != "URL" || missing.Reference != "HOST" {
 		t.Errorf("missing error = %v", err)
 	}
 

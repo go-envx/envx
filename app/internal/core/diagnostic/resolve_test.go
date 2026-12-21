@@ -63,8 +63,8 @@ func TestResolve_Errors(t *testing.T) {
 	t.Parallel()
 
 	_, err := diagnostic.Resolve(map[string]string{"notACheck": "warn"})
-	var unknown *diagnostic.UnknownCodeError
-	if !errors.As(err, &unknown) || unknown.Key != "notACheck" {
+	unknown, ok := errors.AsType[*diagnostic.UnknownCodeError](err)
+	if !ok || unknown.Key != "notACheck" {
 		t.Errorf("unknown key error = %v, want UnknownCodeError", err)
 	}
 
@@ -73,21 +73,21 @@ func TestResolve_Errors(t *testing.T) {
 	}
 	for _, key := range bad {
 		_, err = diagnostic.Resolve(map[string]string{key: "warn"})
-		var invalid *diagnostic.InvalidKeyError
-		if !errors.As(err, &invalid) || invalid.Key != key {
+		invalid, ok := errors.AsType[*diagnostic.InvalidKeyError](err)
+		if !ok || invalid.Key != key {
 			t.Errorf("Resolve(%q) error = %v, want InvalidKeyError", key, err)
 		}
 	}
 
 	_, err = diagnostic.Resolve(map[string]string{"ok": "warn"})
-	if !errors.As(err, &unknown) {
+	if _, ok := errors.AsType[*diagnostic.UnknownCodeError](err); !ok {
 		t.Errorf("OK key error = %v, want UnknownCodeError", err)
 	}
 
 	for _, raw := range []string{"warning", "Error", "none", ""} {
 		_, err = diagnostic.Resolve(map[string]string{"secretIsNotEncrypted": raw})
-		var invalid *diagnostic.InvalidSeverityError
-		if !errors.As(err, &invalid) || invalid.Value != raw {
+		invalid, ok := errors.AsType[*diagnostic.InvalidSeverityError](err)
+		if !ok || invalid.Value != raw {
 			t.Errorf("Resolve(%q) error = %v, want InvalidSeverityError", raw, err)
 		}
 	}

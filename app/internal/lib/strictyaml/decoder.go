@@ -139,8 +139,8 @@ func (d *Decoder) Decode(data []byte, target any) error {
 // structured *DecodeError containing parsed unknown-field diagnostics and
 // other errors.
 func (d *Decoder) wrapError(err error) error {
-	var typeErr *yaml.TypeError
-	if !errors.As(err, &typeErr) {
+	typeErr, ok := errors.AsType[*yaml.TypeError](err)
+	if !ok {
 		return err
 	}
 
