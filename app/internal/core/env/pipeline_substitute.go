@@ -2,6 +2,7 @@ package env
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
@@ -19,6 +20,32 @@ type symbolTable struct {
 	// leaf returns name's unsubstituted leaf and provenance key path; called at
 	// most once per name.
 	leaf func(name string) (namespace.Leaf, string, error)
+	// validate optionally checks name's composed value against its schema;
+	// nil skips schema validation during substitution.
+	validate func(name string, composed composedLeaf) error
+}
+
+// validationError records a schema validation failure for one variable without
+// exposing any value.
+type validationError struct {
+	// key is the canonical variable name that failed validation.
+	key string
+	// outKey is the affixed variable name for diagnostics.
+	outKey string
+	// code classifies the validation failure.
+	code diagnostic.Code
+	// msg describes the schema violation without exposing the value.
+	msg string
+}
+
+// Error describes the validation failure without exposing any value.
+func (e *validationError) Error() string {
+	return fmt.Sprintf("validating %s: %v: %s", e.outKey, ErrValidationFailed, e.msg)
+}
+
+// Unwrap returns ErrValidationFailed.
+func (e *validationError) Unwrap() error {
+	return ErrValidationFailed
 }
 
 // composedLeaf holds the substituted items and rendered string of one variable.
@@ -29,6 +56,14 @@ type composedLeaf struct {
 	list bool
 	// rendered is the final rendered string value.
 	rendered string
+}
+
+// composedResult memoizes one symbol's composed leaf or validation failure.
+type composedResult struct {
+	// leaf is the composed value when err is nil.
+	leaf composedLeaf
+	// err is the validation error if schema validation failed.
+	err error
 }
 
 // substituter composes {{ }} references over a symbol table and the host
@@ -44,8 +79,8 @@ type substituter struct {
 	delimiter string
 	// overload prefers namespace variables over host variables.
 	overload bool
-	// composed memoizes composed leaves.
-	composed map[string]composedLeaf
+	// composed memoizes composed leaves and validation failures.
+	composed map[string]composedResult
 	// raw memoizes unsubstituted leaves and their errors.
 	raw map[string]rawLeaf
 	// stack is the active resolution path for cycle detection.
@@ -70,7 +105,7 @@ func newSubstituter(op operation, symbols symbolTable) *substituter {
 		host:      op.host,
 		delimiter: op.settings.delimiter,
 		overload:  op.settings.overload,
-		composed:  make(map[string]composedLeaf),
+		composed:  make(map[string]composedResult),
 		raw:       make(map[string]rawLeaf),
 	}
 }
@@ -85,11 +120,13 @@ func (s *substituter) resolve(key string) (string, error) {
 }
 
 // resolveLeaf returns key's fully composed items, list flag, and rendered
-// value. Opaque values are returned untouched. Missing references and cycles
-// are typed errors without values.
+// value. Opaque values are returned untouched. When a validate hook is set on
+// the symbol table, each resolved symbol is validated before being memoized or
+// substituted into dependents. Missing references and cycles are typed errors
+// without values.
 func (s *substituter) resolveLeaf(key string) (composedLeaf, error) {
-	if c, ok := s.composed[key]; ok {
-		return c, nil
+	if r, ok := s.composed[key]; ok {
+		return r.leaf, r.err
 	}
 	if slices.Contains(s.stack, key) {
 		start := slices.Index(s.stack, key)
@@ -112,8 +149,7 @@ func (s *substituter) resolveLeaf(key string) (composedLeaf, error) {
 			return composedLeaf{}, err
 		}
 		c := composedLeaf{items: raw.leaf.Items, list: raw.leaf.List, rendered: rendered}
-		s.composed[key] = c
-		return c, nil
+		return s.finish(key, c)
 	}
 
 	s.stack = append(s.stack, key)
@@ -139,7 +175,19 @@ func (s *substituter) resolveLeaf(key string) (composedLeaf, error) {
 		return composedLeaf{}, err
 	}
 	c := composedLeaf{items: items, list: raw.leaf.List, rendered: rendered}
-	s.composed[key] = c
+	return s.finish(key, c)
+}
+
+// finish runs optional schema validation on c, memoizes the outcome for key,
+// and returns the composed leaf or validation error.
+func (s *substituter) finish(key string, c composedLeaf) (composedLeaf, error) {
+	if s.symbols.validate != nil {
+		if err := s.symbols.validate(key, c); err != nil {
+			s.composed[key] = composedResult{err: err}
+			return composedLeaf{}, err
+		}
+	}
+	s.composed[key] = composedResult{leaf: c}
 	return c, nil
 }
 

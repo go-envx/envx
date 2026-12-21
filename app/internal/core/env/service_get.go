@@ -77,18 +77,12 @@ func (s *Service) Get(params GetParams) (GetResult, error) {
 	var rendered string
 	if params.Reveal {
 		var composed composedLeaf
-		engine := newSubstituter(op, merged.symbols(resolver, op))
+		symbols := merged.symbols(resolver, op)
+		symbols.validate = merged.validator(op)
+		engine := newSubstituter(op, symbols)
 		composed, err = engine.resolveLeaf(canonical)
 		if err != nil {
 			return GetResult{}, err
-		}
-		code, msg := spec.Schema.ValidateItems(
-			composed.items, composed.list, composed.rendered,
-		)
-		if code != "" {
-			return GetResult{}, fmt.Errorf(
-				"validating %s: %w: %s", outKey, ErrValidationFailed, msg,
-			)
 		}
 		rendered = composed.rendered
 	} else {

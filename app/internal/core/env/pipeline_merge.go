@@ -253,6 +253,28 @@ func (m *mergedEnv) symbols(resolver ValueResolver, op operation) symbolTable {
 	}
 }
 
+// validator returns a schema validation hook for the substituter.
+func (m *mergedEnv) validator(op operation) func(string, composedLeaf) error {
+	return func(name string, composed composedLeaf) error {
+		spec, ok := m.specs[name]
+		if !ok {
+			return nil
+		}
+		code, msg := spec.Schema.ValidateItems(
+			composed.items, composed.list, composed.rendered,
+		)
+		if code == "" {
+			return nil
+		}
+		return &validationError{
+			key:    name,
+			outKey: affixKey(name, op.settings.prefix, op.settings.suffix),
+			code:   code,
+			msg:    msg,
+		}
+	}
+}
+
 // hostLeaf wraps a host value as an opaque scalar.
 func (m *mergedEnv) hostLeaf(text string) namespace.Leaf {
 	return namespace.Leaf{Items: []string{text}, Opaque: true}

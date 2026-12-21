@@ -90,7 +90,9 @@ func (s *Service) materializeStrict(
 		return Environment{}, errors.Join(errs...)
 	}
 
-	engine := newSubstituter(op, s.leafSymbols(leaves, merged))
+	symbols := s.leafSymbols(leaves, merged)
+	symbols.validate = merged.validator(op)
+	engine := newSubstituter(op, symbols)
 	out := make(map[string]string, len(leaves)+len(merged.hostOnly))
 	origins := make(map[string]Origin, len(leaves)+len(merged.hostOnly))
 
@@ -98,22 +100,20 @@ func (s *Service) materializeStrict(
 	for _, key := range slices.Sorted(maps.Keys(leaves)) {
 		composed, err := engine.resolveLeaf(key)
 		if err != nil {
+			var ve *validationError
+			if errors.As(err, &ve) {
+				if ve.key == key {
+					validationErrs = append(validationErrs, ve)
+				}
+				continue
+			}
 			return Environment{}, err
 		}
 		spec := merged.specs[key]
-		outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
-		code, msg := spec.Schema.ValidateItems(
-			composed.items, composed.list, composed.rendered,
-		)
-		if code != "" {
-			validationErrs = append(validationErrs, fmt.Errorf(
-				"validating %s: %w: %s", outKey, ErrValidationFailed, msg,
-			))
-			continue
-		}
 		if spec.Schema.Internal {
 			continue
 		}
+		outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
 		out[outKey] = composed.rendered
 		origins[outKey] = merged.origins[key]
 	}
@@ -134,27 +134,36 @@ func (s *Service) materializeTolerant(
 	merged *mergedEnv, resolver ValueResolver, op operation,
 ) (Environment, []diagnostic.Finding) {
 	leaves, failures := s.materializeLeaves(merged, resolver, op)
-	engine := newSubstituter(op, s.leafSymbols(leaves, merged))
+	symbols := s.leafSymbols(leaves, merged)
+	symbols.validate = merged.validator(op)
+	engine := newSubstituter(op, symbols)
 	out := make(map[string]string, len(leaves)+len(merged.hostOnly))
 	origins := make(map[string]Origin, len(leaves)+len(merged.hostOnly))
 
 	for _, key := range slices.Sorted(maps.Keys(leaves)) {
 		composed, err := engine.resolveLeaf(key)
 		if err != nil {
+			if ve, ok := errors.AsType[*validationError](err); ok {
+				if ve.key == key {
+					failures[key] = failure{
+						err:  fmt.Errorf("%w: %s", ErrValidationFailed, ve.msg),
+						code: ve.code,
+					}
+				} else {
+					failures[key] = failure{
+						err: fmt.Errorf(
+							"depends on invalid variable %s: %w: %s",
+							ve.outKey, ErrValidationFailed, ve.msg,
+						),
+						code: ve.code,
+					}
+				}
+				continue
+			}
 			failures[key] = failure{err: err, code: substitutionCode(err)}
 			continue
 		}
 		spec := merged.specs[key]
-		code, msg := spec.Schema.ValidateItems(
-			composed.items, composed.list, composed.rendered,
-		)
-		if code != "" {
-			failures[key] = failure{
-				err:  fmt.Errorf("%w: %s", ErrValidationFailed, msg),
-				code: code,
-			}
-			continue
-		}
 		if spec.Schema.Internal {
 			continue
 		}

@@ -1,6 +1,7 @@
 package env
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,12 +37,16 @@ type evaluator struct {
 func newEvaluator(
 	merged *mergedEnv, resolver ValueResolver, op operation, reveal bool,
 ) *evaluator {
+	symbols := merged.symbols(resolver, op)
+	if reveal {
+		symbols.validate = merged.validator(op)
+	}
 	return &evaluator{
 		merged:       merged,
 		resolver:     resolver,
 		op:           op,
 		reveal:       reveal,
-		engine:       newSubstituter(op, merged.symbols(resolver, op)),
+		engine:       newSubstituter(op, symbols),
 		leaves:       make(map[string]value.Evaluation),
 		leafFindings: make(map[string][]diagnostic.Finding),
 		secrets:      make(map[string]bool),
@@ -367,6 +372,15 @@ func (e *evaluator) substitution(
 	}
 	composed, err := e.engine.resolveLeaf(key)
 	if err != nil {
+		if ve, ok := errors.AsType[*validationError](err); ok {
+			msg := ve.msg
+			if ve.key != key {
+				msg = fmt.Sprintf("depends on invalid variable %s: %s", ve.outKey, ve.msg)
+			}
+			f := e.finding(ve.code, msg)
+			eval.Diagnostic = f
+			return eval, []diagnostic.Finding{f}
+		}
 		code := substitutionCode(err)
 		message := "references an undefined variable"
 		if code == diagnostic.CircularVariableReference {
@@ -377,14 +391,6 @@ func (e *evaluator) substitution(
 	}
 
 	if e.reveal {
-		code, msg := schema.ValidateItems(
-			composed.items, composed.list, composed.rendered,
-		)
-		if code != "" {
-			f := e.finding(code, msg)
-			eval.Diagnostic = f
-			return eval, []diagnostic.Finding{f}
-		}
 		eval.Value = composed.rendered
 		eval.Resolved = true
 		return eval, nil

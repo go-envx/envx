@@ -406,3 +406,95 @@ func TestMaterializeSubstitutesFileValue(t *testing.T) {
 		t.Errorf("DANGLING origin = %+v, want host winner from %s", origin, file)
 	}
 }
+
+// TestMaterializeDependencyValidationPropagation verifies schema failures on
+// dependencies (including $internal helpers) propagate to dependents regardless
+// of key sort order, in strict/tolerant Materialize and revealed Explain.
+func TestMaterializeDependencyValidationPropagation(t *testing.T) {
+	t.Parallel()
+
+	const yaml = `
+		aaa_endpoint: "localhost:{{ ZZZ_BADPORT }}"
+		zzz_badport:
+		  $internal: true
+		  $type: port
+		  $default: 70000
+		ok: fine
+	`
+
+	s := materializeFixture(t, yaml)
+
+	// Strict Materialize rejects with ErrValidationFailed once for ZZZ_BADPORT.
+	_, err := s.Materialize(MaterializeParams{})
+	if !errors.Is(err, ErrValidationFailed) {
+		t.Fatalf("Materialize strict error = %v, want ErrValidationFailed", err)
+	}
+	if strings.Contains(err.Error(), "70000") ||
+		strings.Count(err.Error(), "ZZZ_BADPORT") != 1 {
+		t.Errorf("Materialize strict error = %q, want single ZZZ_BADPORT without value", err)
+	}
+
+	// Tolerant Materialize omits AAA_ENDPOINT instead of exporting localhost:70000.
+	tol, err := s.Materialize(MaterializeParams{IgnoreErrors: true})
+	if err != nil {
+		t.Fatalf("Materialize tolerant: %v", err)
+	}
+	all := tol.Environment.All()
+	if all["OK"] != "fine" {
+		t.Errorf("OK = %q, want fine", all["OK"])
+	}
+	if _, leaked := all["AAA_ENDPOINT"]; leaked {
+		t.Errorf("AAA_ENDPOINT should be omitted, got %q", all["AAA_ENDPOINT"])
+	}
+	if _, leaked := all["ZZZ_BADPORT"]; leaked {
+		t.Errorf("ZZZ_BADPORT should be omitted, got %q", all["ZZZ_BADPORT"])
+	}
+	if len(tol.Warnings) != 2 {
+		t.Fatalf("Warnings = %+v, want 2", tol.Warnings)
+	}
+	if tol.Warnings[0].Key != "AAA_ENDPOINT" ||
+		tol.Warnings[0].Code != diagnostic.InvalidVariableValue ||
+		!strings.Contains(tol.Warnings[0].Message, "ZZZ_BADPORT") ||
+		strings.Contains(tol.Warnings[0].Message, "70000") {
+		t.Errorf(
+			"warning[0] = %+v, want AAA_ENDPOINT InvalidVariableValue referencing ZZZ_BADPORT",
+			tol.Warnings[0],
+		)
+	}
+	if tol.Warnings[1].Key != "ZZZ_BADPORT" ||
+		tol.Warnings[1].Code != diagnostic.InvalidVariableValue ||
+		strings.Contains(tol.Warnings[1].Message, "70000") {
+		t.Errorf("warning[1] = %+v, want ZZZ_BADPORT InvalidVariableValue", tol.Warnings[1])
+	}
+
+	// Under overload + IgnoreErrors, a dependent with a host value falls back to host.
+	withHost := materializeFixture(t, yaml, "AAA_ENDPOINT=localhost:8080")
+	tolHost, err := withHost.Materialize(MaterializeParams{
+		Options:      workspace.Settings{Overload: ptr(true)},
+		IgnoreErrors: true,
+	})
+	if err != nil {
+		t.Fatalf("Materialize tolerant with host: %v", err)
+	}
+	if got, _ := tolHost.Environment.Get("AAA_ENDPOINT"); got != "localhost:8080" {
+		t.Errorf("AAA_ENDPOINT = %q, want host fallback localhost:8080", got)
+	}
+
+	// Revealed single-key Explain surfaces the dependency validation failure.
+	explained, err := s.Explain(ExplainParams{Key: "AAA_ENDPOINT", Reveal: true})
+	if err != nil {
+		t.Fatalf("Explain: %v", err)
+	}
+	if len(explained.Entries) != 1 {
+		t.Fatalf("Entries = %+v, want 1", explained.Entries)
+	}
+	entry := explained.Entries[0]
+	if entry.Evaluation.Resolved ||
+		entry.Evaluation.Diagnostic.Code != diagnostic.InvalidVariableValue ||
+		!strings.Contains(entry.Evaluation.Diagnostic.Message, "ZZZ_BADPORT") {
+		t.Errorf(
+			"Explain(AAA_ENDPOINT) = %+v, want InvalidVariableValue for ZZZ_BADPORT",
+			entry,
+		)
+	}
+}

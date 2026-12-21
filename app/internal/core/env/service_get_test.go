@@ -130,3 +130,58 @@ func TestGetWithoutResolver(t *testing.T) {
 		t.Errorf("Get = %q, %v; want identity", got.Value, err)
 	}
 }
+
+// TestGetDependencyValidation verifies revealed Get validates transitive
+// dependencies without blocking unrelated keys.
+func TestGetDependencyValidation(t *testing.T) {
+	t.Parallel()
+
+	const yaml = `
+		badport:
+		  $internal: true
+		  $type: port
+		  $default: 70000
+		endpoint: "localhost:{{ BADPORT }}"
+		unrelated: ok
+	`
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
+	})
+
+	_, err := s.Get(GetParams{Key: "endpoint", Reveal: true})
+	if !errors.Is(err, ErrValidationFailed) {
+		t.Fatalf("Get(endpoint, reveal) error = %v, want ErrValidationFailed", err)
+	}
+	if !strings.Contains(err.Error(), "BADPORT") ||
+		strings.Contains(err.Error(), "70000") {
+		t.Errorf("Get(endpoint, reveal) error = %q, want BADPORT without value", err)
+	}
+
+	got, err := s.Get(GetParams{Key: "unrelated", Reveal: true})
+	if err != nil || got.Value != "ok" {
+		t.Errorf("Get(unrelated, reveal) = %+v, %v; want ok", got, err)
+	}
+
+	// An invalid opaque host override on a dependency also fails validation.
+	badHost := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
+		HostEnvLookup: hostOf("BADPORT=99999"),
+	})
+	_, err = badHost.Get(GetParams{Key: "endpoint", Reveal: true})
+	if !errors.Is(err, ErrValidationFailed) || strings.Contains(err.Error(), "99999") {
+		t.Errorf(
+			"Get(endpoint, bad host dep) error = %v, want ErrValidationFailed without value",
+			err,
+		)
+	}
+
+	// A valid host override on the dependency lets the dependent resolve.
+	goodHost := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
+		HostEnvLookup: hostOf("BADPORT=8080"),
+	})
+	got, err = goodHost.Get(GetParams{Key: "endpoint", Reveal: true})
+	if err != nil || got.Value != "localhost:8080" {
+		t.Errorf("Get(endpoint, good host dep) = %+v, %v; want localhost:8080", got, err)
+	}
+}
