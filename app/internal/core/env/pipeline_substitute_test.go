@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
 	"github.com/go-envx/envx/v2/app/internal/core/env/syntax"
 	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 )
@@ -24,7 +25,9 @@ func tableSubstituter(
 	return newSubstituter(substituteOp(host, overload), symbolTable{
 		declared: func(name string) bool { _, ok := table[name]; return ok },
 		opaque:   func(string) bool { return false },
-		value:    func(name string) (string, error) { return table[name], nil },
+		leaf: func(name string) (namespace.Leaf, string, error) {
+			return namespace.Leaf{Items: []string{table[name]}}, name, nil
+		},
 	})
 }
 
@@ -62,38 +65,33 @@ func TestSubstituterResolve(t *testing.T) {
 	}
 }
 
-// TestSubstituterPrecedence verifies host values win by default and namespace
-// values win under overload, each falling back to the other.
+// TestSubstituterPrecedence verifies declared namespace symbols resolve first
+// (host override precedence is applied before substitution) and non-namespace
+// references fall back to raw host lookup.
 func TestSubstituterPrecedence(t *testing.T) {
 	t.Parallel()
 
-	host := hostVars("HOST=host", "ONLY_HOST=h")
+	host := hostVars("ONLY_HOST=h")
 	table := map[string]string{
 		"HOST": "ns", "ONLY_NS": "n", "URL": "{{HOST}}/{{ONLY_HOST}}/{{ONLY_NS}}",
 	}
 
-	if got, _ := tableSubstituter(table, host, false).resolve("URL"); got != "host/h/n" {
-		t.Errorf("default resolve = %q, want host/h/n", got)
-	}
-	if got, _ := tableSubstituter(table, host, true).resolve("URL"); got != "ns/h/n" {
-		t.Errorf("overload resolve = %q, want ns/h/n", got)
+	if got, _ := tableSubstituter(table, host, false).resolve("URL"); got != "ns/h/n" {
+		t.Errorf("resolve = %q, want ns/h/n", got)
 	}
 }
 
-// TestSubstituterSupersededFailure verifies a namespace value the host
-// supersedes is never resolved.
+// TestSubstituterOpaqueHost verifies an opaque host symbol never runs
+// substitution on its value.
 func TestSubstituterSupersededFailure(t *testing.T) {
 	t.Parallel()
 
-	op := substituteOp(hostVars("BROKEN=ok"), false)
+	op := substituteOp(hostVars("HOST_ONLY=ok"), false)
 	engine := newSubstituter(op, symbolTable{
-		declared: func(string) bool { return true },
+		declared: func(name string) bool { return name == "URL" },
 		opaque:   func(string) bool { return false },
-		value: func(name string) (string, error) {
-			if name == "BROKEN" {
-				return "", errors.New("broken")
-			}
-			return "{{BROKEN}}", nil
+		leaf: func(name string) (namespace.Leaf, string, error) {
+			return namespace.Leaf{Items: []string{"{{HOST_ONLY}}"}}, name, nil
 		},
 	})
 	if got, err := engine.resolve("URL"); err != nil || got != "ok" {
@@ -133,7 +131,9 @@ func TestSubstituterOpaque(t *testing.T) {
 	engine := newSubstituter(substituteOp(nil, false), symbolTable{
 		declared: func(string) bool { return true },
 		opaque:   func(string) bool { return true },
-		value:    func(string) (string, error) { return "{{MISSING}}", nil },
+		leaf: func(name string) (namespace.Leaf, string, error) {
+			return namespace.Leaf{Items: []string{"{{MISSING}}"}, Opaque: true}, name, nil
+		},
 	})
 	if got, err := engine.resolve("OPAQUE"); err != nil || got != "{{MISSING}}" {
 		t.Errorf("resolve = %q, %v; want verbatim", got, err)
@@ -149,9 +149,9 @@ func TestSubstituterMemoizes(t *testing.T) {
 	engine := newSubstituter(substituteOp(nil, false), symbolTable{
 		declared: func(name string) bool { _, ok := table[name]; return ok },
 		opaque:   func(string) bool { return false },
-		value: func(name string) (string, error) {
+		leaf: func(name string) (namespace.Leaf, string, error) {
 			reads[name]++
-			return table[name], nil
+			return namespace.Leaf{Items: []string{table[name]}}, name, nil
 		},
 	})
 	for _, key := range []string{"A", "B", "A"} {

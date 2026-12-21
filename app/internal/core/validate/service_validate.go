@@ -146,15 +146,6 @@ func (s *Service) diagnose(r *run) error {
 						r.schemes[scheme] = true
 					}
 				}
-				if !entry.DeclaredInBase {
-					s.record(r, diagnostic.Finding{
-						Code:        diagnostic.PropertyNotDeclaredInBase,
-						Project:     project,
-						Environment: environment,
-						Key:         entry.Key,
-						Message:     "declared only in an environment overlay, not the base file",
-					})
-				}
 				for _, found := range entry.Findings {
 					if owner(found.Code) == GroupResolution {
 						s.record(r, found)

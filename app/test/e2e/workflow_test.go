@@ -36,14 +36,17 @@ func TestPackThenRun(t *testing.T) {
 	mustEnvx(t, nil, "pack", "--config", cfg, "-e", "development", "--out", dist)
 
 	// The bundle nests each namespace under its project directory, keeps the
-	// selected environment's overlays, and drops the rest.
-	kept := filepath.Join(dist, "api-core", "postgres.development.yaml")
-	if _, err := os.Stat(kept); err != nil {
-		t.Errorf("selected development overlay missing from bundle: %v", err)
+	// selected environment's entries, and prunes unselected environments.
+	packedBytes, err := os.ReadFile(filepath.Join(dist, "api-core", "postgres.yaml"))
+	if err != nil {
+		t.Fatalf("reading packed postgres.yaml: %v", err)
 	}
-	dropped := filepath.Join(dist, "api-core", "postgres.production.yaml")
-	if _, err := os.Stat(dropped); !os.IsNotExist(err) {
-		t.Error("unselected production overlay copied into bundle")
+	packed := string(packedBytes)
+	if !strings.Contains(packed, "development: dev-db.local") {
+		t.Errorf("packed postgres.yaml missing development entry:\n%s", packed)
+	}
+	if strings.Contains(packed, "production:") {
+		t.Errorf("packed postgres.yaml retained unselected production entry:\n%s", packed)
 	}
 
 	// The copied workspace runs through the ordinary pipeline under --config.

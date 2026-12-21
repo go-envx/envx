@@ -25,13 +25,6 @@ var (
 		Usage: "target environment (defaults to first declared environment in envx.yaml)",
 	}
 
-	// requireOverlaysFlag requires every environment overlay file to exist.
-	requireOverlaysFlag = cliflags.Spec[bool]{
-		Name:  "require-overlays",
-		Env:   "ENVX_REQUIRE_OVERLAYS",
-		Usage: "require all environment overlay files to exist",
-	}
-
 	// prefixFlag is prepended to every resolved key.
 	prefixFlag = cliflags.Spec[string]{
 		Name:  "prefix",
@@ -88,7 +81,6 @@ func BindSettings(cmd *cobra.Command, omit ...string) {
 	overloadFlag.Bind(all)
 	prefixFlag.Bind(all)
 	referencePatternFlag.Bind(all)
-	requireOverlaysFlag.Bind(all)
 	suffixFlag.Bind(all)
 
 	all.Flags().VisitAll(func(f *pflag.Flag) {
@@ -107,7 +99,6 @@ func Settings(cmd *cobra.Command) workspace.Settings {
 		Overload:         overloadFlag.Lookup(cmd),
 		Prefix:           prefixFlag.Lookup(cmd),
 		ReferencePattern: referencePatternFlag.Lookup(cmd),
-		RequireOverlays:  requireOverlaysFlag.Lookup(cmd),
 		Suffix:           suffixFlag.Lookup(cmd),
 	}
 }

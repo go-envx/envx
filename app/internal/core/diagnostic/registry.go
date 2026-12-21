@@ -55,9 +55,17 @@ const (
 	// or OS reference.
 	UnresolvedVariableReference Code = "UNRESOLVED_VARIABLE_REFERENCE"
 
-	// PropertyNotDeclaredInBase marks an overlay key its namespace base file
-	// never declares. It is an opt-in best practice, so it is off by default.
-	PropertyNotDeclaredInBase Code = "PROPERTY_NOT_DECLARED_IN_BASE"
+	// MissingRequiredVariable marks a required variable that is unset or blank
+	// in an environment.
+	MissingRequiredVariable Code = "MISSING_REQUIRED_VARIABLE"
+
+	// InvalidVariableValue marks a variable whose value violates its declared
+	// schema ($type, $enum, $pattern, $min, or $max).
+	InvalidVariableValue Code = "INVALID_VARIABLE_VALUE"
+
+	// NamespaceKeyConflict marks a normalized variable key declared in more than
+	// one included namespace of a project.
+	NamespaceKeyConflict Code = "NAMESPACE_KEY_CONFLICT"
 
 	// InvalidExternalReference marks a malformed reference for an enabled
 	// external provider.

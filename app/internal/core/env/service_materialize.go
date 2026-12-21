@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
 	"github.com/go-envx/envx/v2/app/internal/core/workspace"
 	"github.com/go-envx/envx/v2/app/internal/lib/severity"
 )
@@ -39,11 +40,11 @@ type failure struct {
 	code diagnostic.Code
 }
 
-// Materialize decrypts and substitutes every winner over the complete
-// effective environment. By default any per-key failure is fatal, so no
-// partial environment escapes. With IgnoreErrors each failure becomes a
-// warning and the key keeps its host value or is omitted. Structural failures
-// are fatal in both modes.
+// Materialize decrypts, substitutes, and validates every winner over the
+// complete effective environment, stripping $internal variables from the output.
+// By default any per-key failure is fatal, so no partial environment escapes.
+// With IgnoreErrors each failure becomes a warning and the key keeps its host
+// value or is omitted. Structural failures are fatal in both modes.
 func (s *Service) Materialize(params MaterializeParams) (MaterializeResult, error) {
 	op, err := s.begin(params.Project, params.Options)
 	if err != nil {
@@ -51,6 +52,9 @@ func (s *Service) Materialize(params MaterializeParams) (MaterializeResult, erro
 	}
 	merged, err := s.load(op, true)
 	if err != nil {
+		return MaterializeResult{}, err
+	}
+	if err := merged.checkConflicts(op); err != nil {
 		return MaterializeResult{}, err
 	}
 	resolver, err := s.newValueResolver(ResolverParams{
@@ -71,71 +75,121 @@ func (s *Service) Materialize(params MaterializeParams) (MaterializeResult, erro
 	return MaterializeResult{Environment: environment}, nil
 }
 
-// materializeStrict materializes and substitutes every winner, failing with every
-// materialization failure, or the first substitution failure in key order.
+// materializeStrict materializes, substitutes, and validates every winner,
+// failing on any resolution, substitution, or schema validation failure.
 func (s *Service) materializeStrict(
 	merged *mergedEnv, resolver ValueResolver, op operation,
 ) (Environment, error) {
-	values, failures := s.materializeLeaves(merged, resolver, op)
+	leaves, failures := s.materializeLeaves(merged, resolver, op)
 	if len(failures) > 0 {
 		errs := make([]error, 0, len(failures))
 		for _, key := range slices.Sorted(maps.Keys(failures)) {
-			errs = append(errs, fmt.Errorf("resolving %s: %w", key, failures[key].err))
+			outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
+			errs = append(errs, fmt.Errorf("resolving %s: %w", outKey, failures[key].err))
 		}
 		return Environment{}, errors.Join(errs...)
 	}
-	engine := newSubstituter(op, s.mapSymbols(values, merged))
-	out := make(map[string]string, len(values))
-	for _, key := range slices.Sorted(maps.Keys(values)) {
-		composed, err := engine.resolve(key)
+
+	engine := newSubstituter(op, s.leafSymbols(leaves, merged))
+	out := make(map[string]string, len(leaves)+len(merged.hostOnly))
+	origins := make(map[string]Origin, len(leaves)+len(merged.hostOnly))
+
+	var validationErrs []error
+	for _, key := range slices.Sorted(maps.Keys(leaves)) {
+		composed, err := engine.resolveLeaf(key)
 		if err != nil {
 			return Environment{}, err
 		}
-		out[key] = composed
+		spec := merged.specs[key]
+		outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
+		code, msg := spec.Schema.ValidateItems(
+			composed.items, composed.list, composed.rendered,
+		)
+		if code != "" {
+			validationErrs = append(validationErrs, fmt.Errorf(
+				"validating %s: %w: %s", outKey, ErrValidationFailed, msg,
+			))
+			continue
+		}
+		if spec.Schema.Internal {
+			continue
+		}
+		out[outKey] = composed.rendered
+		origins[outKey] = merged.origins[key]
 	}
-	return Environment{values: out, origins: merged.origins}, nil
+	if len(validationErrs) > 0 {
+		return Environment{}, errors.Join(validationErrs...)
+	}
+
+	maps.Copy(out, merged.hostOnly)
+	maps.Copy(origins, merged.hostOnlyOrigins)
+	return Environment{values: out, origins: origins}, nil
 }
 
-// materializeTolerant materializes and substitutes every winner, downgrading
-// each failure to a warning. A failed key keeps its host value, with the host as
-// its winning source, when one exists and is otherwise omitted.
+// materializeTolerant materializes, substitutes, and validates every winner,
+// downgrading each failure to a warning. A failed non-internal key keeps its
+// host value, with the host as its winning source, when one exists and is
+// otherwise omitted.
 func (s *Service) materializeTolerant(
 	merged *mergedEnv, resolver ValueResolver, op operation,
 ) (Environment, []diagnostic.Finding) {
-	values, failures := s.materializeLeaves(merged, resolver, op)
-	engine := newSubstituter(op, s.mapSymbols(values, merged))
-	out := make(map[string]string, len(values))
-	origins := make(map[string]Origin, len(values))
-	for key := range values {
-		composed, err := engine.resolve(key)
+	leaves, failures := s.materializeLeaves(merged, resolver, op)
+	engine := newSubstituter(op, s.leafSymbols(leaves, merged))
+	out := make(map[string]string, len(leaves)+len(merged.hostOnly))
+	origins := make(map[string]Origin, len(leaves)+len(merged.hostOnly))
+
+	for _, key := range slices.Sorted(maps.Keys(leaves)) {
+		composed, err := engine.resolveLeaf(key)
 		if err != nil {
 			failures[key] = failure{err: err, code: substitutionCode(err)}
 			continue
 		}
-		out[key] = composed
-		origins[key] = merged.origins[key]
+		spec := merged.specs[key]
+		code, msg := spec.Schema.ValidateItems(
+			composed.items, composed.list, composed.rendered,
+		)
+		if code != "" {
+			failures[key] = failure{
+				err:  fmt.Errorf("%w: %s", ErrValidationFailed, msg),
+				code: code,
+			}
+			continue
+		}
+		if spec.Schema.Internal {
+			continue
+		}
+		outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
+		out[outKey] = composed.rendered
+		origins[outKey] = merged.origins[key]
 	}
 
 	var warnings []diagnostic.Finding
 	for _, key := range slices.Sorted(maps.Keys(failures)) {
 		f := failures[key]
+		spec := merged.specs[key]
+		outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
 		warning := diagnostic.Finding{
 			Code:        f.code,
 			Level:       severity.Warn,
 			Project:     op.project,
 			Environment: op.environment,
-			Key:         key,
-			Message:     fmt.Sprintf("omitting %s: %v", key, f.err),
+			Key:         outKey,
+			Message:     fmt.Sprintf("omitting %s: %v", outKey, f.err),
 		}
-		if hostVar, ok := op.host[key]; ok {
-			out[key] = hostVar.Value
-			origins[key] = s.hostFallback(merged.origins[key], key, hostVar.File)
-			warning.Message = fmt.Sprintf(
-				"%s: %v; keeping the value set in the environment", key, f.err,
-			)
+		if !spec.Schema.Internal {
+			if hostVar, ok := op.host[outKey]; ok {
+				out[outKey] = hostVar.Value
+				origins[outKey] = s.hostFallback(merged.origins[key], outKey, hostVar.File)
+				warning.Message = fmt.Sprintf(
+					"%s: %v; keeping the value set in the environment", outKey, f.err,
+				)
+			}
 		}
 		warnings = append(warnings, warning)
 	}
+
+	maps.Copy(out, merged.hostOnly)
+	maps.Copy(origins, merged.hostOnlyOrigins)
 	return Environment{values: out, origins: origins}, warnings
 }
 
@@ -156,35 +210,50 @@ func (s *Service) hostFallback(prev Origin, key, file string) Origin {
 	return Origin{Winner: newHostSource(key, file), Shadowed: shadowed}
 }
 
-// materializeLeaves resolves and renders every winner, recording per-key
-// failures instead of aborting. Shadowed values never reach the resolver.
+// materializeLeaves resolves every present winner and records missing required
+// variables, capturing per-key failures instead of aborting. Shadowed values
+// never reach the resolver.
 func (s *Service) materializeLeaves(
 	merged *mergedEnv, resolver ValueResolver, op operation,
-) (values map[string]string, failures map[string]failure) {
-	values = make(map[string]string, len(merged.values))
+) (leaves map[string]namespace.Leaf, failures map[string]failure) {
+	leaves = make(map[string]namespace.Leaf, len(merged.values))
 	failures = make(map[string]failure)
-	for key, leaf := range merged.values {
+	for key := range merged.specs {
+		if !merged.present[key] {
+			if merged.specs[key].Schema.Required {
+				failures[key] = failure{
+					err: fmt.Errorf(
+						"%w: required variable is unset or blank",
+						ErrValidationFailed,
+					),
+					code: diagnostic.MissingRequiredVariable,
+				}
+			}
+			continue
+		}
+		leaf := merged.values[key]
 		resolved, err := resolveLeaf(leaf, resolver, op.environment)
 		if err != nil {
-			failures[key] = failure{err: err, code: diagnostic.SecretReferenceIsUnresolved}
+			failures[key] = failure{
+				err:  err,
+				code: diagnostic.SecretReferenceIsUnresolved,
+			}
 			continue
 		}
-		path := merged.origins[key].Winner.Key
-		rendered, err := renderLeaf(resolved, path, op.settings.delimiter)
-		if err != nil {
-			failures[key] = failure{err: err}
-			continue
-		}
-		values[key] = rendered
+		leaves[key] = resolved
 	}
-	return values, failures
+	return leaves, failures
 }
 
-// mapSymbols is a symbol table over already materialized values.
-func (s *Service) mapSymbols(values map[string]string, merged *mergedEnv) symbolTable {
+// leafSymbols is a symbol table over already resolved leaves.
+func (s *Service) leafSymbols(
+	leaves map[string]namespace.Leaf, merged *mergedEnv,
+) symbolTable {
 	return symbolTable{
-		declared: func(name string) bool { _, ok := values[name]; return ok },
+		declared: func(name string) bool { _, ok := leaves[name]; return ok },
 		opaque:   merged.opaque,
-		value:    func(name string) (string, error) { return values[name], nil },
+		leaf: func(name string) (namespace.Leaf, string, error) {
+			return leaves[name], merged.origins[name].Winner.Key, nil
+		},
 	}
 }

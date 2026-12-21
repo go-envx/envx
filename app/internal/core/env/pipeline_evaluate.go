@@ -1,11 +1,14 @@
 package env
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
 	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v2/app/internal/lib/severity"
 )
 
 // evaluator diagnoses winners of one merged environment without aborting on a
@@ -45,7 +48,7 @@ func newEvaluator(
 	}
 }
 
-// entries evaluates keys in order.
+// entries evaluates canonical keys in order.
 func (e *evaluator) entries(keys []string) []ExplainEntry {
 	out := make([]ExplainEntry, 0, len(keys))
 	for _, key := range keys {
@@ -54,81 +57,252 @@ func (e *evaluator) entries(keys []string) []ExplainEntry {
 	return out
 }
 
-// entry evaluates one winning key.
+// entry evaluates one canonical key and produces its affixed ExplainEntry.
 func (e *evaluator) entry(key string) ExplainEntry {
-	leaf := e.merged.values[key]
-	eval, findings := e.evaluate(key, leaf)
+	outKey := affixKey(key, e.op.settings.prefix, e.op.settings.suffix)
+	spec := e.merged.specs[key]
+
+	var eval value.Evaluation
+	var findings []diagnostic.Finding
+
+	if !e.merged.present[key] {
+		eval = value.Evaluation{Kind: value.Config}
+		if spec.Schema.Required {
+			f := e.finding(
+				diagnostic.MissingRequiredVariable,
+				"required variable is unset or blank",
+			)
+			eval.Diagnostic = f
+			findings = append(findings, f)
+		}
+	} else {
+		leaf := e.merged.values[key]
+		eval, findings = e.evaluate(key, leaf, &spec.Schema)
+	}
+
+	if msg := e.merged.conflicts[key]; msg != "" && e.op.conflictLevel != severity.None {
+		cf := diagnostic.Finding{
+			Code:    diagnostic.NamespaceKeyConflict,
+			Level:   e.op.conflictLevel,
+			Message: msg,
+		}
+		if cf.Outranks(eval.Diagnostic) {
+			eval.Diagnostic = cf
+		}
+		if !slices.Contains(findings, cf) {
+			findings = append(findings, cf)
+		}
+	}
+
 	findings = slices.Clone(findings)
 	for i := range findings {
-		findings[i] = e.locate(findings[i], key)
+		findings[i] = e.locate(findings[i], outKey)
 	}
 	if !eval.Diagnostic.IsZero() {
-		eval.Diagnostic = e.locate(eval.Diagnostic, key)
+		eval.Diagnostic = e.locate(eval.Diagnostic, outKey)
 	}
+
 	var items []string
 	raw := ""
-	if !leaf.opaque {
-		items = slices.Clone(leaf.items)
-		raw = literalOf(leaf, e.op.settings.delimiter)
-	} else if replaced, ok := e.merged.overridden[key]; ok {
-		items = slices.Clone(replaced.items)
+	if e.merged.present[key] {
+		leaf := e.merged.values[key]
+		if !leaf.Opaque {
+			items = slices.Clone(leaf.Items)
+			raw = leaf.Literal(e.op.settings.delimiter)
+		} else if replaced, ok := e.merged.overridden[key]; ok {
+			items = slices.Clone(replaced.Items)
+		}
 	}
+
 	origin := e.merged.origins[key]
 	origin.Shadowed = slices.Clone(origin.Shadowed)
 	return ExplainEntry{
-		Key:            key,
-		Raw:            raw,
-		Items:          items,
-		Evaluation:     eval,
-		Findings:       findings,
-		Origin:         origin,
-		Secret:         e.secret(key),
-		DeclaredInBase: e.merged.declaredInBase[key],
+		Key:        outKey,
+		Raw:        raw,
+		Items:      items,
+		Evaluation: eval,
+		Findings:   findings,
+		Origin:     origin,
+		Secret:     e.secret(key),
+		Internal:   spec.Schema.Internal,
 	}
 }
 
-// locate stamps a finding with the operation's project and environment and key.
-func (e *evaluator) locate(found diagnostic.Finding, key string) diagnostic.Finding {
+// locate stamps a finding with the operation's project, environment, and affixed key.
+func (e *evaluator) locate(found diagnostic.Finding, outKey string) diagnostic.Finding {
 	found.Project = e.op.project
 	found.Environment = e.op.environment
-	found.Key = key
+	found.Key = outKey
 	return found
 }
 
-// evaluate classifies one winner and returns its distinct findings. Host values
-// are opaque, values touched by substitution go through the engine, and others
-// are evaluated per item.
+// evaluate classifies one present winner, validates its schema, and returns its
+// distinct findings.
 func (e *evaluator) evaluate(
-	key string, leaf leafValue,
+	key string, leaf namespace.Leaf, schema *namespace.Schema,
 ) (value.Evaluation, []diagnostic.Finding) {
-	if leaf.opaque {
+	if leaf.Opaque {
 		eval := value.Evaluation{Kind: value.Config}
+		var findings []diagnostic.Finding
 		if e.reveal {
-			eval.Value = leaf.items[0]
+			eval.Value = leaf.Items[0]
 			eval.Resolved = true
+			code, msg := schema.ValidateItems(leaf.Items, false, leaf.Items[0])
+			if code != "" {
+				f := e.finding(code, msg)
+				eval.Diagnostic = f
+				eval.Resolved = false
+				findings = append(findings, f)
+			}
 		}
-		return eval, nil
+		return eval, findings
 	}
-	literal := literalOf(leaf, e.op.settings.delimiter)
+
+	literal := leaf.Literal(e.op.settings.delimiter)
 	refs := len(e.op.grammar.References(literal)) > 0
 	if refs || e.op.grammar.HasEscape(literal) {
-		eval := e.substitution(key, refs)
-		if eval.Diagnostic.IsZero() {
-			return eval, nil
-		}
-		return eval, []diagnostic.Finding{eval.Diagnostic}
+		return e.substitution(key, refs, schema)
 	}
-	return e.leaf(key), e.leafFindings[key]
+
+	eval := e.leaf(key)
+	findings := slices.Clone(e.leafFindings[key])
+
+	// Schema validation:
+	// - When revealed: validate the resolved items if the leaf resolved.
+	// - When masked (offline static pass): validate only static plaintext items
+	//   (skipping secret/external references).
+	if e.reveal {
+		if eval.Resolved && eval.Diagnostic.IsZero() {
+			items := e.resolvedItems(key, leaf)
+			code, msg := schema.ValidateItems(items, leaf.List, eval.Value)
+			if code != "" {
+				f := e.finding(code, msg)
+				if f.Outranks(eval.Diagnostic) {
+					eval.Diagnostic = f
+				}
+				eval.Resolved = false
+				if !slices.Contains(findings, f) {
+					findings = append(findings, f)
+				}
+			}
+		}
+	} else {
+		e.validateStaticLeaf(leaf, schema, &eval, &findings)
+	}
+	return eval, findings
 }
 
-// substitution evaluates a value through the engine. Only a live reference
-// makes it a variable; the composed value is retained only under reveal.
-func (e *evaluator) substitution(key string, variable bool) value.Evaluation {
+// resolvedItems returns the resolved per-item values for a non-opaque leaf
+// under reveal mode.
+func (e *evaluator) resolvedItems(key string, leaf namespace.Leaf) []string {
+	if !leaf.List {
+		return []string{e.leaf(key).Value}
+	}
+	items := make([]string, len(leaf.Items))
+	for i, item := range leaf.Items {
+		if e.resolver != nil {
+			out := e.resolver.Evaluate(item, e.op.environment)
+			items[i] = out.Value
+		} else {
+			items[i] = item
+		}
+	}
+	return items
+}
+
+// validateStaticLeaf checks static plaintext literals in offline/masked mode,
+// skipping secret and external provider references.
+func (e *evaluator) validateStaticLeaf(
+	leaf namespace.Leaf,
+	schema *namespace.Schema,
+	eval *value.Evaluation,
+	findings *[]diagnostic.Finding,
+) {
+	allStatic := true
+	for i, item := range leaf.Items {
+		if !e.isStaticItem(item) {
+			allStatic = false
+			continue
+		}
+		if msg := schema.ValidateItem(item, true); msg != "" {
+			if leaf.List {
+				msg = fmt.Sprintf("list item %d %s", i+1, msg)
+			}
+			f := e.finding(diagnostic.InvalidVariableValue, msg)
+			if f.Outranks(eval.Diagnostic) {
+				eval.Diagnostic = f
+			}
+			if !slices.Contains(*findings, f) {
+				*findings = append(*findings, f)
+			}
+		}
+	}
+	literal := leaf.Literal(e.op.settings.delimiter)
+	if allStatic && schema.Required && strings.TrimSpace(literal) == "" {
+		f := e.finding(
+			diagnostic.MissingRequiredVariable,
+			"required variable is unset or blank",
+		)
+		if f.Outranks(eval.Diagnostic) {
+			eval.Diagnostic = f
+		}
+		if !slices.Contains(*findings, f) {
+			*findings = append(*findings, f)
+		}
+	}
+}
+
+// isStaticItem reports whether item is a static plaintext literal (not a secret
+// or external provider reference).
+func (e *evaluator) isStaticItem(item string) bool {
+	if e.resolver == nil {
+		return true
+	}
+	out := e.resolver.Evaluate(item, e.op.environment)
+	return out.Kind == value.Config && out.Resolved && out.Diagnostic.IsZero()
+}
+
+// isStaticGraph reports whether key and every variable it transitively
+// references are static plaintext literals (no secrets, external providers, or
+// host opaque values).
+func (e *evaluator) isStaticGraph(key string, visiting map[string]bool) bool {
+	if visiting[key] {
+		return false
+	}
+	leaf, ok := e.merged.values[key]
+	if !ok || leaf.Opaque {
+		return false
+	}
+	visiting[key] = true
+	defer delete(visiting, key)
+
+	for _, item := range leaf.Items {
+		if !e.isStaticItem(item) {
+			return false
+		}
+		for _, ref := range e.op.grammar.References(item) {
+			if !e.merged.present[ref] {
+				// References a host-only variable, which is unrevealed offline.
+				return false
+			}
+			if !e.isStaticGraph(ref, visiting) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// substitution evaluates a value through the engine and validates the composed
+// value when revealed (or when statically plaintext offline).
+func (e *evaluator) substitution(
+	key string, variable bool, schema *namespace.Schema,
+) (value.Evaluation, []diagnostic.Finding) {
 	eval := value.Evaluation{Kind: value.Config}
 	if variable {
 		eval.Kind = value.Variable
 	}
-	composed, err := e.engine.resolve(key)
+	composed, err := e.engine.resolveLeaf(key)
 	if err != nil {
 		code := substitutionCode(err)
 		message := "references an undefined variable"
@@ -136,13 +310,25 @@ func (e *evaluator) substitution(key string, variable bool) value.Evaluation {
 			message = "reference cycle detected"
 		}
 		eval.Diagnostic = e.finding(code, message)
-		return eval
+		return eval, []diagnostic.Finding{eval.Diagnostic}
 	}
+
+	if e.reveal || e.isStaticGraph(key, make(map[string]bool)) {
+		code, msg := schema.ValidateItems(
+			composed.items, composed.list, composed.rendered,
+		)
+		if code != "" {
+			f := e.finding(code, msg)
+			eval.Diagnostic = f
+			return eval, []diagnostic.Finding{f}
+		}
+	}
+
 	if e.reveal {
-		eval.Value = composed
+		eval.Value = composed.rendered
 		eval.Resolved = true
 	}
-	return eval
+	return eval, nil
 }
 
 // leaf evaluates each item of a leaf through the resolver, keeping the worst
@@ -154,8 +340,8 @@ func (e *evaluator) leaf(key string) value.Evaluation {
 	leaf := e.merged.values[key]
 	eval := value.Evaluation{Kind: value.Config, Resolved: true}
 	var findings []diagnostic.Finding
-	items := make([]string, len(leaf.items))
-	for i, item := range leaf.items {
+	items := make([]string, len(leaf.Items))
+	for i, item := range leaf.Items {
 		out := value.Evaluation{Kind: value.Config, Value: item, Resolved: true}
 		if e.resolver != nil {
 			out = e.resolver.Evaluate(item, e.op.environment)
@@ -174,10 +360,10 @@ func (e *evaluator) leaf(key string) value.Evaluation {
 	}
 	eval.Value = strings.Join(items, e.op.settings.delimiter)
 	// A resolved list must still render, as materialization requires.
-	if eval.Resolved && leaf.list {
-		resolved := leafValue{items: items, list: true}
+	if eval.Resolved && leaf.List {
+		resolved := namespace.Leaf{Items: items, List: true}
 		path := e.merged.origins[key].Winner.Key
-		if _, err := renderLeaf(resolved, path, e.op.settings.delimiter); err != nil {
+		if _, err := resolved.Render(path, e.op.settings.delimiter); err != nil {
 			eval.Value, eval.Resolved = "", false
 		}
 	}
@@ -210,7 +396,7 @@ func (e *evaluator) derives(
 	if visiting[key] {
 		return false, false
 	}
-	if leaf.opaque {
+	if leaf.Opaque {
 		if leaf, ok = e.merged.overridden[key]; !ok {
 			return false, true
 		}
@@ -220,14 +406,12 @@ func (e *evaluator) derives(
 	}
 	complete = true
 	visiting[key] = true
-	literal := literalOf(leaf, e.op.settings.delimiter)
+	literal := leaf.Literal(e.op.settings.delimiter)
 	for _, name := range e.op.grammar.References(literal) {
 		if derived {
 			break
 		}
-		// Declared keys already hold the value a reference selects: host values
-		// replace them unless overload keeps the namespace value.
-		if _, declared := e.merged.values[name]; !declared {
+		if !e.merged.present[name] {
 			continue
 		}
 		var done bool
@@ -243,11 +427,11 @@ func (e *evaluator) derives(
 }
 
 // hasSecretItem reports whether any item of leaf is a secret reference.
-func (e *evaluator) hasSecretItem(leaf leafValue) bool {
+func (e *evaluator) hasSecretItem(leaf namespace.Leaf) bool {
 	if e.resolver == nil {
 		return false
 	}
-	for _, item := range leaf.items {
+	for _, item := range leaf.Items {
 		if e.resolver.Evaluate(item, e.op.environment).Kind == value.Secret {
 			return true
 		}

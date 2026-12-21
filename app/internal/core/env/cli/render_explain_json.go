@@ -24,6 +24,7 @@ type explainSummaryJSON struct {
 type explainEntryJSON struct {
 	Key        string            `json:"key"`
 	Type       string            `json:"type"`
+	Internal   bool              `json:"internal,omitempty"`
 	Value      string            `json:"value"`
 	Source     string            `json:"source"`
 	SourceKind string            `json:"sourceKind"`
@@ -84,6 +85,7 @@ func (r explainRenderer) toEntryJSON(
 	return explainEntryJSON{
 		Key:        e.Key,
 		Type:       e.Evaluation.Kind.String(),
+		Internal:   e.Internal,
 		Value:      e.Raw,
 		Source:     source,
 		SourceKind: e.Origin.Winner.Kind.String(),

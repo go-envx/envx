@@ -95,3 +95,26 @@ func TestEmitFailsClosed(t *testing.T) {
 		t.Error("renderer called despite unresolved values")
 	}
 }
+
+// TestEmitFiltersInternal verifies $internal entries are validated but excluded
+// from rendered output and secret detection.
+func TestEmitFiltersInternal(t *testing.T) {
+	t.Parallel()
+
+	internalSecret := resolved("DB_PASS", "s3cr3t", true)
+	internalSecret.Internal = true
+	f := newFixture(t,
+		internalSecret,
+		resolved("PLAIN", "p", false),
+	)
+	result, err := f.service.Emit(EmitParams{})
+	if err != nil {
+		t.Fatalf("Emit: %v", err)
+	}
+	if len(f.renderer.entries) != 1 || f.renderer.entries[0].Key != "PLAIN" {
+		t.Errorf("rendered entries = %+v, want only PLAIN", f.renderer.entries)
+	}
+	if result.ContainsSecrets {
+		t.Error("ContainsSecrets = true when only an internal variable was secret")
+	}
+}

@@ -35,9 +35,13 @@ func (r explainRenderer) toTableRow(
 ) []printer.Cell {
 	source := r.sourceLabel(e.Origin.Winner, workspaceDir)
 	status := r.status(e)
+	typeLabel := e.Evaluation.Kind.String()
+	if e.Internal {
+		typeLabel += " (internal)"
+	}
 	row := []printer.Cell{
 		{Text: e.Key},
-		{Text: e.Evaluation.Kind.String()},
+		{Text: typeLabel},
 		{Text: e.Raw},
 		{Text: source},
 		{

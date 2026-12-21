@@ -47,7 +47,7 @@ func TestExplainCommandFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute(): %v", err)
 	}
-	for _, want := range []string{"RESOLVED", appInclude + ".development.yaml"} {
+	for _, want := range []string{"RESOLVED", appInclude + ".yaml"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout missing %q:\n%s", want, stdout)
 		}

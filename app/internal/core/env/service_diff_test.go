@@ -11,18 +11,19 @@ import (
 // records any resolver opened.
 func diffFixture(t *testing.T, host ...string) (*Service, *fakeOpener) {
 	t.Helper()
-	namespaces := newFakeNamespaces().
-		base(t, appInclude, `
-			host: db.local
-			removed: gone
-			token: secret://dev/token
-		`).
-		overlay(t, appInclude, "production", `
-			host: prod.local
-			removed: ~
-			token: secret://prod/token
-			added: new
-		`)
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		host:
+		  $default: db.local
+		  production: prod.local
+		removed:
+		  $default: gone
+		  production: ~
+		token:
+		  $default: secret://dev/token
+		  production: secret://prod/token
+		added:
+		  production: new
+	`)
 	opener := &fakeOpener{plaintext: map[string]string{
 		"secret://dev/token":  "same",
 		"secret://prod/token": "same",

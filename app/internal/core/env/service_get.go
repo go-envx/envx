@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
 	"github.com/go-envx/envx/v2/app/internal/core/workspace"
 )
 
@@ -31,8 +32,9 @@ type GetResult struct {
 
 // Get resolves one key. Masked, the leaf is resolved without substitution so
 // references are canonicalized but templates stay as declared. Revealed, only
-// the key's transitive dependencies are resolved, so failures behind unrelated
-// keys never block the read. Errors never contain the value.
+// the key's transitive dependencies are resolved and validated against the
+// variable's schema, so failures behind unrelated keys never block the read.
+// Errors never contain the value.
 func (s *Service) Get(params GetParams) (GetResult, error) {
 	op, err := s.begin(params.Project, params.Options)
 	if err != nil {
@@ -42,13 +44,28 @@ func (s *Service) Get(params GetParams) (GetResult, error) {
 	if err != nil {
 		return GetResult{}, err
 	}
-
-	key := strings.ToUpper(params.Key)
-	leaf, ok := merged.values[key]
-	if !ok {
-		return GetResult{}, fmt.Errorf("%w: %q", ErrKeyNotFound, key)
+	if err := merged.checkConflicts(op); err != nil {
+		return GetResult{}, err
 	}
-	origin := merged.origins[key]
+
+	canonical, ok := merged.findByOutputKey(params.Key, op)
+	if !ok {
+		return GetResult{}, fmt.Errorf("%w: %q", ErrKeyNotFound, strings.ToUpper(params.Key))
+	}
+	spec := merged.specs[canonical]
+	outKey := affixKey(canonical, op.settings.prefix, op.settings.suffix)
+	if !merged.present[canonical] {
+		if spec.Schema.Required {
+			return GetResult{}, fmt.Errorf(
+				"validating %s: %w: required variable is unset or blank",
+				outKey, ErrValidationFailed,
+			)
+		}
+		return GetResult{}, fmt.Errorf("%w: %q", ErrKeyNotFound, outKey)
+	}
+
+	leaf := merged.values[canonical]
+	origin := merged.origins[canonical]
 
 	resolver, err := s.newValueResolver(ResolverParams{
 		Reveal: params.Reveal,
@@ -59,15 +76,29 @@ func (s *Service) Get(params GetParams) (GetResult, error) {
 
 	var rendered string
 	if params.Reveal {
-		rendered, err = newSubstituter(op, merged.symbols(resolver, op)).resolve(key)
+		var composed composedLeaf
+		engine := newSubstituter(op, merged.symbols(resolver, op))
+		composed, err = engine.resolveLeaf(canonical)
+		if err != nil {
+			return GetResult{}, err
+		}
+		code, msg := spec.Schema.ValidateItems(
+			composed.items, composed.list, composed.rendered,
+		)
+		if code != "" {
+			return GetResult{}, fmt.Errorf(
+				"validating %s: %w: %s", outKey, ErrValidationFailed, msg,
+			)
+		}
+		rendered = composed.rendered
 	} else {
-		var resolved leafValue
+		var resolved namespace.Leaf
 		if resolved, err = resolveLeaf(leaf, resolver, op.environment); err == nil {
-			rendered, err = renderLeaf(resolved, origin.Winner.Key, op.settings.delimiter)
+			rendered, err = resolved.Render(origin.Winner.Key, op.settings.delimiter)
+		}
+		if err != nil {
+			return GetResult{}, err
 		}
 	}
-	if err != nil {
-		return GetResult{}, err
-	}
-	return GetResult{Key: key, Value: rendered, Origin: origin}, nil
+	return GetResult{Key: outKey, Value: rendered, Origin: origin}, nil
 }

@@ -1,7 +1,8 @@
 # Two environments and two projects. Shared
 # namespaces live in env/; each project keeps its
-# own values in apps/<project>/env/. Later
-# includes override earlier ones.
+# own values in apps/<project>/env/. Each
+# namespace is a single YAML file declaring
+# schema rules and per-environment values.
 
 environments:
   - dev

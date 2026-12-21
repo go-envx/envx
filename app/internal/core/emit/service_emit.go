@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-envx/envx/v2/app/internal/core/env"
 	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/lib/severity"
 )
 
 // Target identifies an emit output format.
@@ -84,11 +85,19 @@ func (s *Service) Emit(params EmitParams) (EmitResult, error) {
 
 	entries := explained.Entries
 	var unresolved []string
+	emitted := make([]env.ExplainEntry, 0, len(entries))
 	containsSecrets := false
 	for i := range entries {
-		if !entries[i].Evaluation.Resolved {
+		failed := !entries[i].Evaluation.Resolved ||
+			entries[i].Evaluation.Diagnostic.Level == severity.Error
+		if failed {
 			unresolved = append(unresolved, entries[i].Key)
+			continue
 		}
+		if entries[i].Internal {
+			continue
+		}
+		emitted = append(emitted, entries[i])
 		containsSecrets = containsSecrets || entries[i].Secret
 	}
 	if len(unresolved) > 0 {
@@ -100,7 +109,7 @@ func (s *Service) Emit(params EmitParams) (EmitResult, error) {
 
 	var buffer bytes.Buffer
 	if err := s.deps.Renderer.Render(
-		&buffer, explained.Project, entries, params.Options,
+		&buffer, explained.Project, emitted, params.Options,
 	); err != nil {
 		return EmitResult{}, err
 	}

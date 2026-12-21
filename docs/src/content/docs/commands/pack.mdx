@@ -14,10 +14,10 @@ envx pack --out <dir>
 `pack` copies an environment-scoped subset of the workspace into an output directory that runs through the ordinary `envx run --config` pipeline. The bundle contains:
 
 - `envx.yaml`: a manifest listing only the selected environments and projects, with each project's `includes` rewritten to `<project>/<name>`.
-- `<project>/`: one directory per project, holding its base namespace files and only the selected environments' overlays.
-- `envx.secrets.yaml`: the secrets store, filtered to the values those environments reference.
+- `<project>/`: one directory per project, holding its `<name>.yaml` namespace files trimmed to only the selected environments (keeping comments, schema rules, `$default`, and `$internal` variables intact).
+- `envx.secrets.yaml`: the secrets store, filtered to only the values those environments reference.
 
-Nothing is decrypted. The bundle leaves out the private keys, the [local env file](../../concepts/local-env/) and [local keys file](../../concepts/secrets-store/#private-key-lookup), unselected environments' overlays, and public keys.
+Nothing is decrypted. The bundle leaves out the private keys, the [local env file](../../concepts/local-env/) and [local keys file](../../concepts/secrets-store/#private-key-lookup), unselected environment entries, and public keys.
 
 An existing, non-empty `--out` directory is refused so a bundle never merges into stale files. Pass `--force` to clear it and pack fresh.
 
@@ -45,14 +45,8 @@ The examples below pack this workspace:
   <Fragment slot="files">
     ```text title="File tree"
     envx.secrets.yaml
-
     db.yaml
-    db.staging.yaml
-    db.production.yaml
-
     queue.yaml
-    queue.staging.yaml
-    queue.production.yaml
     ```
   </Fragment>
   <Fragment slot="commands">
@@ -62,45 +56,30 @@ The examples below pack this workspace:
       # dist/
       # ├── envx.yaml
       # ├── envx.secrets.yaml
-      # ├── api/
-      # │   ├── db.yaml
-      # │   ├── db.staging.yaml
-      # │   └── db.production.yaml
-      # └── worker/
-      #     ├── queue.yaml
-      #     ├── queue.staging.yaml
-      #     └── queue.production.yaml
+      # ├── api/db.yaml
+      # └── worker/queue.yaml
 
-    # All projects, 1 environment
+    # All projects, 1 environment (staging entries removed from db.yaml & queue.yaml)
     envx pack -e production --out ./dist
       # dist/
       # ├── envx.yaml
       # ├── envx.secrets.yaml
-      # ├── api/
-      # │   ├── db.yaml
-      # │   └── db.production.yaml
-      # └── worker/
-      #     ├── queue.yaml
-      #     └── queue.production.yaml
+      # ├── api/db.yaml
+      # └── worker/queue.yaml
 
     # 1 project, all environments
     envx pack -p api --out ./dist
       # dist/
       # ├── envx.yaml
       # ├── envx.secrets.yaml
-      # └── api/
-      #     ├── db.yaml
-      #     ├── db.staging.yaml
-      #     └── db.production.yaml
+      # └── api/db.yaml
 
-    # 1 project, 1 environment
+    # 1 project, 1 environment (staging entries removed from db.yaml)
     envx pack -e production -p api --out ./dist
       # dist/
       # ├── envx.yaml
       # ├── envx.secrets.yaml
-      # └── api/
-      #     ├── db.yaml
-      #     └── db.production.yaml
+      # └── api/db.yaml
     ```
   </Fragment>
 </ExampleBox>

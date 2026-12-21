@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
 )
 
 var (
@@ -12,18 +14,21 @@ var (
 	// ErrEnvironmentNotDeclared indicates that a requested environment is not
 	// declared.
 	ErrEnvironmentNotDeclared = errors.New("environment not declared")
-	// ErrOverlayNotFound indicates a required environment overlay file is missing.
-	ErrOverlayNotFound = errors.New("required overlay file not found")
 	// ErrKeyNotFound indicates a requested variable is not in the environment.
 	ErrKeyNotFound = errors.New("key not found")
-	// ErrFlattenCollision indicates two distinct object keys flatten to the same
-	// variable name.
-	ErrFlattenCollision = errors.New("flatten collision detected")
+	// ErrKeyCollision indicates two distinct keys in the same namespace file
+	// normalize to the same variable name.
+	ErrKeyCollision = namespace.ErrKeyCollision
+	// ErrNamespaceKeyConflict indicates the same normalized variable key is
+	// declared across multiple included namespaces.
+	ErrNamespaceKeyConflict = errors.New("namespace key conflict detected")
 	// ErrCircularReference indicates variable substitution encountered a cycle.
 	ErrCircularReference = errors.New("circular variable reference detected")
 	// ErrUnresolved indicates a materializing operation found values that did
 	// not resolve.
 	ErrUnresolved = errors.New("unresolved values")
+	// ErrValidationFailed indicates a variable failed its declared schema rules.
+	ErrValidationFailed = errors.New("variable validation failed")
 )
 
 // MissingReferenceError reports a reference that resolves in neither the

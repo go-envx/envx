@@ -86,11 +86,6 @@ func TestValidateGradesBySeverity(t *testing.T) {
 			true, 0, 0, false,
 		},
 		{
-			"opt-in base check",
-			map[string]string{"propertyNotDeclaredInBase": "warn"},
-			false, 2, 2, true,
-		},
-		{
 			"opt-in unavailable private key",
 			map[string]string{"privateKeyIsUnavailable": "warn"},
 			false, 2, 1, true,
@@ -106,11 +101,10 @@ func TestValidateGradesBySeverity(t *testing.T) {
 			t.Parallel()
 			f := newFixture("api")
 			f.ws.ValidateSeverities = tt.overrides
-			overlayOnly := failing(
+			entry := failing(
 				"PASSWORD", diagnostic.SecretReferenceNotFound, "secret://legacy/token",
 			)
-			overlayOnly.DeclaredInBase = false
-			f.explainer.entries["api"] = []env.ExplainEntry{overlayOnly}
+			f.explainer.entries["api"] = []env.ExplainEntry{entry}
 			f.inspector.audit = secrets.Audit{
 				Secrets: []secrets.StoredSecret{
 					stored("legacy", "token", true, false, true),

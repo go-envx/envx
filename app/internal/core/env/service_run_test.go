@@ -124,3 +124,29 @@ func TestRunFailures(t *testing.T) {
 		t.Error("Run without Executor succeeded")
 	}
 }
+
+// TestRunLocalEnvFile verifies a file value overrides a declared key and a
+// file-only key never reaches the child.
+func TestRunLocalEnvFile(t *testing.T) {
+	t.Parallel()
+
+	host, _ := fileHostOf(t, "DECLARED=from-file\nFILE_ONLY=f\n", "PROC_ONLY=p")
+	executor := &fakeExecutor{}
+	opener := &fakeOpener{}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces:    newFakeNamespaces().base(t, appInclude, "declared: ns"),
+		HostEnvLookup:    host,
+		NewValueResolver: opener.open,
+		ProcessRunner:    executor.run,
+	})
+	if err := s.Run(RunParams{Args: []string{"x"}}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	env := executor.command.Env
+	if env["DECLARED"] != "from-file" || env["PROC_ONLY"] != "p" {
+		t.Errorf("env = %v", env)
+	}
+	if _, ok := env["FILE_ONLY"]; ok {
+		t.Error("FILE_ONLY reached the child")
+	}
+}

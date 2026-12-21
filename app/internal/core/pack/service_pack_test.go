@@ -30,12 +30,9 @@ func TestPackWritesPerProjectDirectories(t *testing.T) {
 
 	want := []string{
 		"api/api.yaml",
-		"api/app.production.yaml",
 		"api/app.yaml",
 		"envx.secrets.yaml",
 		"envx.yaml",
-
-		"web/app.production.yaml",
 		"web/app.yaml",
 	}
 	if got := listFiles(t, out); !slices.Equal(got, want) {
@@ -50,8 +47,22 @@ func TestPackWritesPerProjectDirectories(t *testing.T) {
 	if !slices.Equal(result.Projects, []string{"api", "web"}) {
 		t.Errorf("projects = %v, want [api web]", result.Projects)
 	}
-	if got := readFile(t, out, "api/app.production.yaml"); got != "A: prod\n" {
-		t.Errorf("overlay content = %q, want copied verbatim", got)
+	pruned := readFile(t, out, "api/app.yaml")
+	if strings.Contains(pruned, "development:") {
+		t.Errorf("pruned namespace still contains unselected development:\n%s", pruned)
+	}
+	keeps := []string{
+		"# Shared app config", "$default: base", "production: prod", "$internal: true",
+	}
+	for _, keep := range keeps {
+		if !strings.Contains(pruned, keep) {
+			t.Errorf("pruned namespace missing %q:\n%s", keep, pruned)
+		}
+	}
+	secretsOut := readFile(t, out, "envx.secrets.yaml")
+	if strings.Contains(secretsOut, "dev/token") ||
+		!strings.Contains(secretsOut, "shared/token=t0k") {
+		t.Errorf("bundled secrets = %q, want only production secret", secretsOut)
 	}
 }
 
@@ -97,20 +108,6 @@ func TestPackNamesFiles(t *testing.T) {
 			files:    map[string]string{"env/app.yaml": "A: 1\n", "svc/app.yaml": "A: 2\n"},
 			want:     map[string][]string{"one": {"one/app", "one/app-2"}},
 			contents: map[string]string{"one/app.yaml": "A: 1\n", "one/app-2.yaml": "A: 2\n"},
-		},
-		{
-			name:     "overlay and base filenames collide",
-			projects: map[string][]string{"one": {"env/app", "svc/app.production"}},
-			files: map[string]string{
-				"env/app.yaml":            "A: base\n",
-				"env/app.production.yaml": "A: overlay\n",
-				"svc/app.production.yaml": "B: other\n",
-			},
-			want: map[string][]string{"one": {"one/app", "one/app.production-2"}},
-			contents: map[string]string{
-				"one/app.production.yaml":   "A: overlay\n",
-				"one/app.production-2.yaml": "B: other\n",
-			},
 		},
 		{
 			name:     "unsafe project name",
@@ -169,9 +166,14 @@ func TestPackSelectsEnvironmentsAndProjects(t *testing.T) {
 		if !slices.Equal(result.Environments, []string{"development", "production"}) {
 			t.Errorf("environments = %v, want all declared", result.Environments)
 		}
-		present(t, out, "api/app.development.yaml")
-		present(t, out, "api/app.production.yaml")
-		present(t, out, "web/app.development.yaml")
+		present(t, out, "api/app.yaml")
+		present(t, out, "api/api.yaml")
+		present(t, out, "web/app.yaml")
+		got := readFile(t, out, "api/app.yaml")
+		if !strings.Contains(got, "development: dev") ||
+			!strings.Contains(got, "production: prod") {
+			t.Errorf("api/app.yaml missing environments:\n%s", got)
+		}
 	})
 	t.Run("declared order", func(t *testing.T) {
 		t.Parallel()
@@ -275,7 +277,9 @@ func TestPackFiltersSecrets(t *testing.T) {
 	f.project("one", "env/one")
 	f.project("two", "env/two")
 	f.write(t, "env/one.yaml", "A: secret://shared/alpha\nL: [secret://Shared/beta]\n")
-	f.write(t, "env/two.yaml", "B:\n  C: secret://shared/beta\nD: secret://shared/ghost\n")
+	f.write(t, "env/two.yaml",
+		"B:\n  production: secret://shared/beta\nD: secret://shared/ghost\n",
+	)
 	f.useStore(t, "envx.secrets.yaml", secrets.Group{
 		Name:      "Shared",
 		PublicKey: "PUBKEY",

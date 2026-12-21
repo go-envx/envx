@@ -108,13 +108,13 @@ func (s *Service) diffEnvironment(op operation, environment string) (operation, 
 	return op, nil
 }
 
-// diffSide merges one side and renders each key's declared literal, which
-// still validates list rendering.
+// diffSide merges one side and renders each present key's declared literal
+// under its affixed output name, which still validates list rendering.
 func (s *Service) diffSide(
-	namespaces []namespace, op operation,
+	namespaces []loadedNamespace, op operation,
 ) (map[string]string, error) {
-	merged, err := s.merge(namespaces, op)
-	if err != nil {
+	merged := s.merge(namespaces, op)
+	if err := merged.checkConflicts(op); err != nil {
 		return nil, err
 	}
 	merged.applyHost(op, false)
@@ -122,11 +122,12 @@ func (s *Service) diffSide(
 	out := make(map[string]string, len(merged.values))
 	for _, key := range slices.Sorted(maps.Keys(merged.values)) {
 		path := merged.origins[key].Winner.Key
-		literal, err := renderLeaf(merged.values[key], path, op.settings.delimiter)
+		literal, err := merged.values[key].Render(path, op.settings.delimiter)
 		if err != nil {
 			return nil, err
 		}
-		out[key] = literal
+		outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
+		out[outKey] = literal
 	}
 	return out, nil
 }

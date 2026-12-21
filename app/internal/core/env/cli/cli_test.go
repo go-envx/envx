@@ -49,9 +49,8 @@ type fakeFactory struct {
 	runErr error
 }
 
-// fakeNamespaces maps an include path, or "<include>.<environment>" for an
-// overlay, to its parsed data.
-type fakeNamespaces map[string]map[string]any
+// fakeNamespaces maps an include path to its single-file YAML bytes.
+type fakeNamespaces map[string]string
 
 // commandCase is one environment command with arguments that succeed against
 // newFakeFactory.
@@ -71,13 +70,19 @@ func TestMain(m *testing.M) {
 }
 
 // newFakeFactory returns a factory whose project "app" declares host and port,
-// with environment overlays that change host and each add one key.
+// with per-environment values that change host and each add one key.
 func newFakeFactory() *fakeFactory {
 	return &fakeFactory{
 		namespaces: fakeNamespaces{
-			appInclude:                  {"host": "localhost", "port": "5432"},
-			appInclude + ".development": {"host": "dev-db.local", "debug": "true"},
-			appInclude + ".production":  {"host": "prod-db.internal", "pool": "20"},
+			appInclude: "host:\n" +
+				"  $default: localhost\n" +
+				"  development: dev-db.local\n" +
+				"  production: prod-db.internal\n" +
+				"port: 5432\n" +
+				"debug:\n" +
+				"  development: true\n" +
+				"pool:\n" +
+				"  production: 20\n",
 		},
 	}
 }
@@ -118,27 +123,13 @@ func (f *fakeFactory) NewEnvService(configPath string) (*env.Service, error) {
 	})
 }
 
-// LoadBase implements env.NamespaceReader.
-func (n fakeNamespaces) LoadBase(include string) (env.NamespaceData, error) {
+// Load implements env.NamespaceReader.
+func (n fakeNamespaces) Load(include string) (env.NamespaceFile, error) {
 	data, ok := n[include]
 	if !ok {
-		return env.NamespaceData{}, fmt.Errorf("no namespace %q", include)
+		return env.NamespaceFile{}, fmt.Errorf("no namespace %q", include)
 	}
-	return env.NamespaceData{Data: data, SourcePath: include + ".yaml"}, nil
-}
-
-// LoadOverlay implements env.NamespaceReader.
-func (n fakeNamespaces) LoadOverlay(
-	include, environment string,
-) (env.NamespaceData, bool, error) {
-	data, ok := n[include+"."+environment]
-	if !ok {
-		return env.NamespaceData{}, false, nil
-	}
-	return env.NamespaceData{
-		Data:       data,
-		SourcePath: include + "." + environment + ".yaml",
-	}, true, nil
+	return env.NamespaceFile{Data: []byte(data), SourcePath: include + ".yaml"}, nil
 }
 
 // execute binds --config on cmd, runs it with args, and returns its captured

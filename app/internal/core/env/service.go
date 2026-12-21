@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v2/app/internal/core/env/syntax"
 	"github.com/go-envx/envx/v2/app/internal/core/workspace"
 	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v2/app/internal/lib/severity"
 )
 
 // defaultDelimiter joins list items when no delimiter is configured.
@@ -27,6 +29,8 @@ type Service struct {
 	projects map[string]workspace.Project
 	// settings holds the workspace-level settings.
 	settings workspace.Settings
+	// conflictLevel is the configured severity for NAMESPACE_KEY_CONFLICT.
+	conflictLevel severity.Level
 	// grammar is the compiled workspace reference syntax.
 	grammar *syntax.Grammar
 	// deps holds the adapters.
@@ -43,6 +47,8 @@ type operation struct {
 	includes []string
 	// settings are the precedence-resolved settings.
 	settings resolvedSettings
+	// conflictLevel is the configured severity for NAMESPACE_KEY_CONFLICT.
+	conflictLevel severity.Level
 	// grammar is the reference syntax for the resolved pattern.
 	grammar *syntax.Grammar
 	// host holds the host variables read for this operation.
@@ -61,8 +67,6 @@ type resolvedSettings struct {
 	referencePattern string
 	// overload lets namespace values win over host values.
 	overload bool
-	// requireOverlays requires every namespace overlay to exist.
-	requireOverlays bool
 }
 
 // New validates structural settings and privately copies the workspace
@@ -74,6 +78,15 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 	grammar, err := syntax.Compile(deref(ws.Settings.ReferencePattern))
 	if err != nil {
 		return nil, err
+	}
+	levels, err := diagnostic.Resolve(ws.ValidateSeverities)
+	if err != nil {
+		return nil, err
+	}
+	conflictDef, _ := diagnostic.Lookup(diagnostic.NamespaceKeyConflict)
+	conflictLevel := conflictDef.Level
+	if override, ok := levels[diagnostic.NamespaceKeyConflict]; ok {
+		conflictLevel = override
 	}
 	projects := make(map[string]workspace.Project, len(ws.Projects))
 	for name, p := range ws.Projects {
@@ -87,12 +100,13 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 		}
 	}
 	return &Service{
-		root:         ws.Root,
-		environments: slices.Clone(ws.Environments),
-		projects:     projects,
-		settings:     cloneSettings(ws.Settings),
-		grammar:      grammar,
-		deps:         deps,
+		root:          ws.Root,
+		environments:  slices.Clone(ws.Environments),
+		projects:      projects,
+		settings:      cloneSettings(ws.Settings),
+		conflictLevel: conflictLevel,
+		grammar:       grammar,
+		deps:          deps,
 	}, nil
 }
 
@@ -123,12 +137,13 @@ func (s *Service) begin(
 		return operation{}, err
 	}
 	return operation{
-		project:     name,
-		environment: environment,
-		includes:    project.IncludePaths,
-		settings:    settings,
-		grammar:     grammar,
-		host:        host,
+		project:       name,
+		environment:   environment,
+		includes:      project.IncludePaths,
+		settings:      settings,
+		conflictLevel: s.conflictLevel,
+		grammar:       grammar,
+		host:          host,
 	}, nil
 }
 
@@ -139,10 +154,7 @@ func (s *Service) load(op operation, union bool) (*mergedEnv, error) {
 	if err != nil {
 		return nil, err
 	}
-	merged, err := s.merge(namespaces, op)
-	if err != nil {
-		return nil, err
-	}
+	merged := s.merge(namespaces, op)
 	merged.applyHost(op, union)
 	return merged, nil
 }
@@ -211,9 +223,6 @@ func (s *Service) resolveSettings(
 			overrides.ReferencePattern, project.ReferencePattern, global.ReferencePattern,
 		),
 		overload: firstBool(overrides.Overload, project.Overload, global.Overload),
-		requireOverlays: firstBool(
-			overrides.RequireOverlays, project.RequireOverlays, global.RequireOverlays,
-		),
 	}
 }
 
@@ -257,7 +266,6 @@ func cloneSettings(in workspace.Settings) workspace.Settings {
 		Overload:         clonePtr(in.Overload),
 		Prefix:           clonePtr(in.Prefix),
 		ReferencePattern: clonePtr(in.ReferencePattern),
-		RequireOverlays:  clonePtr(in.RequireOverlays),
 		Suffix:           clonePtr(in.Suffix),
 	}
 }

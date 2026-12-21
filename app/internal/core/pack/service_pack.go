@@ -85,7 +85,7 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 	if err != nil {
 		return PackResult{}, err
 	}
-	bundles, err := planProjects(projects, environments, dirs)
+	bundles, err := planProjects(projects, dirs)
 	if err != nil {
 		return PackResult{}, err
 	}
@@ -93,7 +93,7 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 		return PackResult{}, err
 	}
 	var b bundle
-	if b.items, err = planFiles(bundles); err != nil {
+	if b.items, err = planFiles(bundles, environments); err != nil {
 		return PackResult{}, err
 	}
 

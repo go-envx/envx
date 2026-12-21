@@ -242,7 +242,7 @@ func TestParseDocumentSuggestsNearestKey(t *testing.T) {
 	body := str.Dedent(`
 		environments: [development]
 		settings:
-		  requireOverlay: false
+		  referencePatern: '<<(.+)>>'
 		projects:
 		  api:
 		    includes: [env/x]
@@ -252,7 +252,7 @@ func TestParseDocumentSuggestsNearestKey(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for a misspelled settings key")
 	}
-	if !strings.Contains(err.Error(), `Did you mean "requireOverlays"?`) {
+	if !strings.Contains(err.Error(), `Did you mean "referencePattern"?`) {
 		t.Errorf("error %q should suggest the nearest valid key", err)
 	}
 }
@@ -266,7 +266,6 @@ func TestParseDocumentCamelSettingsKeys(t *testing.T) {
 		environments: [development]
 		settings:
 		  referencePattern: '<<(.+)>>'
-		  requireOverlays: true
 		projects:
 		  api:
 		    includes: [env/x]
@@ -279,8 +278,5 @@ func TestParseDocumentCamelSettingsKeys(t *testing.T) {
 	s := ws.Settings
 	if s.ReferencePattern == nil || *s.ReferencePattern != "<<(.+)>>" {
 		t.Errorf("ReferencePattern = %v, want <<(.+)>>", s.ReferencePattern)
-	}
-	if s.RequireOverlays == nil || !*s.RequireOverlays {
-		t.Errorf("RequireOverlays = %v, want true", s.RequireOverlays)
 	}
 }

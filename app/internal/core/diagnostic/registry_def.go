@@ -71,9 +71,19 @@ var definitions = []Definition{
 		Summary: "a substitution of an undefined variable",
 	},
 	{
-		Code:    PropertyNotDeclaredInBase,
-		Level:   severity.None,
-		Summary: "an overlay key its namespace base file never declares",
+		Code:    MissingRequiredVariable,
+		Level:   severity.Error,
+		Summary: "a required variable that is unset or blank",
+	},
+	{
+		Code:    InvalidVariableValue,
+		Level:   severity.Error,
+		Summary: "a variable value that violates its declared schema",
+	},
+	{
+		Code:    NamespaceKeyConflict,
+		Level:   severity.Error,
+		Summary: "a variable key declared in multiple included namespaces",
 	},
 	{
 		Code:    InvalidExternalReference,

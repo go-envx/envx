@@ -1,20 +1,22 @@
 package env
 
+import "github.com/go-envx/envx/v2/app/internal/core/env/namespace"
+
 // resolveLeaf dereferences each item of a non-opaque leaf, preserving list
 // boundaries. A nil resolver is identity.
 func resolveLeaf(
-	leaf leafValue, resolver ValueResolver, environment string,
-) (leafValue, error) {
-	if leaf.opaque || resolver == nil {
+	leaf namespace.Leaf, resolver ValueResolver, environment string,
+) (namespace.Leaf, error) {
+	if leaf.Opaque || resolver == nil {
 		return leaf, nil
 	}
-	resolved := leafValue{items: make([]string, len(leaf.items)), list: leaf.list}
-	for i, item := range leaf.items {
+	resolved := namespace.Leaf{Items: make([]string, len(leaf.Items)), List: leaf.List}
+	for i, item := range leaf.Items {
 		text, err := resolver.Resolve(item, environment)
 		if err != nil {
-			return leafValue{}, err
+			return namespace.Leaf{}, err
 		}
-		resolved.items[i] = text
+		resolved.Items[i] = text
 	}
 	return resolved, nil
 }

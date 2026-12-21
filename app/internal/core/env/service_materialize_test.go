@@ -169,3 +169,186 @@ func TestMaterializeReadsHostOnce(t *testing.T) {
 		)
 	}
 }
+
+// TestPostSubstitutionAffixesAndInternal verifies canonical substitution with
+// prefix/suffix, affixed host overrides, raw host fallback, and $internal
+// exclusion from Materialize.
+func TestPostSubstitutionAffixesAndInternal(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		db_host:
+		  $internal: true
+		  $required: true
+		  development: localhost
+		  production: db.internal.example.com
+		port:
+		  $type: port
+		  $default: 5432
+		database_url:
+		  $required: true
+		  $type: url
+		  $default: postgres://app@{{ DB_HOST }}:{{ PORT }}/app
+		home_ref: "{{ HOME }}"
+	`)
+
+	ws := testWorkspace()
+	ws.Settings.Prefix = ptr("web")
+	s := newService(t, ws, Dependencies{
+		EnvNamespaces: namespaces,
+		HostEnvLookup: hostOf("WEB_PORT=6432", "HOME=/home/dev"),
+	})
+
+	mat, err := s.Materialize(MaterializeParams{})
+	if err != nil {
+		t.Fatalf("Materialize: %v", err)
+	}
+	if _, leaked := mat.Environment.Get("WEB_DB_HOST"); leaked {
+		t.Error("internal variable WEB_DB_HOST leaked into Materialize output")
+	}
+	if _, leaked := mat.Environment.Get("DB_HOST"); leaked {
+		t.Error("internal variable DB_HOST leaked into Materialize output")
+	}
+	const wantURL = "postgres://app@localhost:6432/app"
+	if got, _ := mat.Environment.Get("WEB_DATABASE_URL"); got != wantURL {
+		t.Errorf("WEB_DATABASE_URL = %q, want %s", got, wantURL)
+	}
+	if got, _ := mat.Environment.Get("WEB_HOME_REF"); got != "/home/dev" {
+		t.Errorf("WEB_HOME_REF = %q, want /home/dev", got)
+	}
+
+	// Explain and Get retain $internal variables.
+	gotInternal, err := s.Get(GetParams{Key: "WEB_DB_HOST", Reveal: true})
+	if err != nil || gotInternal.Value != "localhost" {
+		t.Errorf("Get(WEB_DB_HOST) = %+v, %v; want localhost", gotInternal, err)
+	}
+	explained, err := s.Explain(ExplainParams{})
+	if err != nil {
+		t.Fatalf("Explain: %v", err)
+	}
+	foundInternal := false
+	for _, e := range explained.Entries {
+		if e.Key == "WEB_DB_HOST" && e.Internal {
+			foundInternal = true
+		}
+	}
+	if !foundInternal {
+		t.Errorf("Explain missing internal WEB_DB_HOST: %+v", explained.Entries)
+	}
+}
+
+// TestTwoPhaseValidation verifies offline static pass skips unrevealed secrets
+// while runtime pass validates decrypted/substituted/host values and downgrades
+// under IgnoreErrors.
+func TestTwoPhaseValidation(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		port:
+		  $type: port
+		  $default: secret://app/port
+		bad_static:
+		  $type: integer
+		  $default: not-a-number
+		missing_req:
+		  $required: true
+		  production: ok
+		ports:
+		  $type: port
+		  $default: [80, 443]
+	`)
+	opener := &fakeOpener{plaintext: map[string]string{"secret://app/port": "99999"}}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces:    namespaces,
+		NewValueResolver: opener.open,
+	})
+
+	// Offline masked Explain: PORT is unrevealed secret so no INVALID_VARIABLE_VALUE,
+	// while BAD_STATIC and MISSING_REQ fail statically.
+	masked := explainEntries(t, s, ExplainParams{Reveal: false})
+	if code := masked["PORT"].Evaluation.Diagnostic.Code; code != "" {
+		t.Errorf("masked PORT code = %q, want empty (unrevealed secret)", code)
+	}
+	if code := masked["BAD_STATIC"].Evaluation.Diagnostic.Code; code !=
+		diagnostic.InvalidVariableValue {
+		t.Errorf("masked BAD_STATIC code = %q, want INVALID_VARIABLE_VALUE", code)
+	}
+	if code := masked["MISSING_REQ"].Evaluation.Diagnostic.Code; code !=
+		diagnostic.MissingRequiredVariable {
+		t.Errorf("masked MISSING_REQ code = %q, want MISSING_REQUIRED_VARIABLE", code)
+	}
+
+	// Runtime revealed Explain: PORT decrypts to "99999" and fails port validation.
+	revealed := explainEntries(t, s, ExplainParams{Reveal: true})
+	if code := revealed["PORT"].Evaluation.Diagnostic.Code; code !=
+		diagnostic.InvalidVariableValue {
+		t.Errorf("revealed PORT code = %q, want INVALID_VARIABLE_VALUE", code)
+	}
+
+	// Materialize strict fails; tolerant downgrades to warnings.
+	if _, err := s.Materialize(MaterializeParams{}); err == nil {
+		t.Error("Materialize strict succeeded despite validation failures")
+	}
+	tol, err := s.Materialize(MaterializeParams{IgnoreErrors: true})
+	if err != nil {
+		t.Fatalf("Materialize tolerant: %v", err)
+	}
+	if len(tol.Warnings) != 3 {
+		t.Errorf("tolerant warnings = %+v, want 3 warnings", tol.Warnings)
+	}
+	for _, w := range tol.Warnings {
+		if w.Level != severity.Warn {
+			t.Errorf("warning level = %v, want Warn", w.Level)
+		}
+	}
+	if got, ok := tol.Environment.Get("PORTS"); !ok || got != "80,443" {
+		t.Errorf("PORTS = %q, %v; want 80,443", got, ok)
+	}
+}
+
+// TestHostFallbackRecordsFile verifies the fallback winner names the file.
+func TestHostFallbackRecordsFile(t *testing.T) {
+	t.Parallel()
+
+	const file = "/work/envx.local.yaml"
+	prev := Origin{Winner: Source{Path: "ns.yaml", Key: "k"}}
+	got := (&Service{}).hostFallback(prev, "K", file)
+	want := Origin{
+		Winner:   Source{Path: file, Key: "K", Kind: SourceLocalEnv},
+		Shadowed: []Source{prev.Winner},
+	}
+	if !originEqual(got, want) {
+		t.Errorf("origin = %+v, want %+v", got, want)
+	}
+}
+
+// TestMaterializeSubstitutesFileValue verifies {{VAR}} resolves from the file
+// and a failed key falls back to its file value with the file as source.
+func TestMaterializeSubstitutesFileValue(t *testing.T) {
+	t.Parallel()
+
+	host, file := fileHostOf(t, "DANGLING=from-file\nREGION=eu\n")
+	opener := &fakeOpener{}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			url: "api.{{REGION}}"
+			dangling: secret://db/missing
+		`),
+		HostEnvLookup:    host,
+		NewValueResolver: opener.open,
+	})
+	result, err := s.Materialize(MaterializeParams{
+		Options: workspace.Settings{Overload: ptr(true)}, IgnoreErrors: true,
+	})
+	if err != nil {
+		t.Fatalf("Materialize: %v", err)
+	}
+	all := result.Environment.All()
+	if all["URL"] != "api.eu" || all["DANGLING"] != "from-file" {
+		t.Errorf("environment = %v", all)
+	}
+	origin, ok := result.Environment.Origin("DANGLING")
+	if !ok || origin.Winner.Path != file || origin.Winner.Kind != SourceLocalEnv {
+		t.Errorf("DANGLING origin = %+v, want host winner from %s", origin, file)
+	}
+}

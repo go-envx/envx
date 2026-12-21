@@ -18,9 +18,9 @@ func TestAssignProjectNames(t *testing.T) {
 		{
 			name: "final segments",
 			includes: []includeFiles{
-				{rel: "env/postgres", base: "x"},
-				{rel: "apps/api/env/api", base: "x"},
-				{rel: "../outside", base: "x"},
+				{rel: "env/postgres", file: "x"},
+				{rel: "apps/api/env/api", file: "x"},
+				{rel: "../outside", file: "x"},
 			},
 			want: map[string]string{
 				"env/postgres":     "postgres",
@@ -31,16 +31,8 @@ func TestAssignProjectNames(t *testing.T) {
 		{
 			name: "shared final segment",
 			includes: []includeFiles{
-				{rel: "env/app", base: "x"},
-				{rel: "svc/app", base: "x"},
-			},
-			want: map[string]string{"env/app": "app", "svc/app": "app-2"},
-		},
-		{
-			name: "shared stem with disjoint files",
-			includes: []includeFiles{
-				{rel: "env/app", base: "x"},
-				{rel: "svc/app", overlays: []overlayFile{{env: "development", src: "y"}}},
+				{rel: "env/app", file: "x"},
+				{rel: "svc/app", file: "x"},
 			},
 			want: map[string]string{"env/app": "app", "svc/app": "app-2"},
 		},
@@ -108,9 +100,8 @@ func TestAssignProjectDirs(t *testing.T) {
 // clearly rather than produce invalid paths.
 func TestPlanRejectsOverlongNames(t *testing.T) {
 	t.Parallel()
-	overlays := []overlayFile{{env: strings.Repeat("e", 260), src: "x"}}
 	_, err := assignProjectNames(
-		[]includeFiles{{rel: "env/app", base: "x", overlays: overlays}},
+		[]includeFiles{{rel: "env/" + strings.Repeat("a", 260), file: "x"}},
 	)
 	if err == nil || !strings.Contains(err.Error(), "filename limit") {
 		t.Errorf("assignProjectNames err = %v, want a filename-limit error", err)

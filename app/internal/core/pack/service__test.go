@@ -38,8 +38,8 @@ func newFixture(t *testing.T, environments ...string) *fixture {
 	}
 }
 
-// newSampleFixture returns a two-project workspace with development and
-// production overlays and a store holding referenced and unreferenced values.
+// newSampleFixture returns a two-project workspace with single-file v3
+// namespaces and a store holding referenced and unreferenced values.
 func newSampleFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t, "development", "production")
@@ -49,16 +49,32 @@ func newSampleFixture(t *testing.T) *fixture {
 		"  web:\n    includes: [env/app]\n")
 	f.project("api", "env/app", "env/api")
 	f.project("web", "env/app")
-	f.write(t, "env/app.yaml", "A: base\nTOKEN: secret://shared/token\n")
-	f.write(t, "env/app.development.yaml", "A: dev\n")
-	f.write(t, "env/app.production.yaml", "A: prod\n")
-	f.write(t, "env/api.yaml", "B: base\n")
-	f.write(t, "env/api.development.yaml", "B: dev\n")
+	f.write(t, "env/app.yaml",
+		"# Shared app config\n"+
+			"a:\n"+
+			"  $default: base\n"+
+			"  development: dev\n"+
+			"  production: prod\n"+
+			"\n"+
+			"token:\n"+
+			"  $internal: true\n"+
+			"  development: secret://dev/token\n"+
+			"  production: secret://shared/token\n",
+	)
+	f.write(t, "env/api.yaml",
+		"b:\n"+
+			"  $default: base\n"+
+			"  development: dev\n",
+	)
 	f.useStore(t, "envx.secrets.yaml",
 		secrets.Group{
 			Name:      "shared",
 			PublicKey: "PUBKEY",
 			Values:    map[string]string{"token": "t0k", "unused": "nope"},
+		},
+		secrets.Group{
+			Name:   "dev",
+			Values: map[string]string{"token": "dev-t0k"},
 		},
 		secrets.Group{Name: "other", Values: map[string]string{"x": "y"}},
 	)

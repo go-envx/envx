@@ -100,7 +100,6 @@ type settingsYAML struct {
 	Overload         *bool   `yaml:"overload"`
 	Prefix           *string `yaml:"prefix"`
 	ReferencePattern *string `yaml:"referencePattern"`
-	RequireOverlays  *bool   `yaml:"requireOverlays"`
 	Suffix           *string `yaml:"suffix"`
 }
 
@@ -111,7 +110,6 @@ func (s settingsYAML) toDomain() workspace.Settings {
 		Overload:         s.Overload,
 		Prefix:           s.Prefix,
 		ReferencePattern: s.ReferencePattern,
-		RequireOverlays:  s.RequireOverlays,
 		Suffix:           s.Suffix,
 	}
 }

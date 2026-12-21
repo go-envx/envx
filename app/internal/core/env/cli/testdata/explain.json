@@ -9,9 +9,9 @@
       "key": "DEBUG",
       "type": "config",
       "value": "true",
-      "source": "env/postgres.development.yaml",
+      "source": "env/postgres.yaml",
       "sourceKind": "namespace",
-      "sourceKey": "debug",
+      "sourceKey": "debug.development",
       "status": {
         "severity": "ok",
         "code": "OK"
@@ -21,12 +21,9 @@
       "key": "HOST",
       "type": "config",
       "value": "dev-db.local",
-      "source": "env/postgres.development.yaml",
+      "source": "env/postgres.yaml",
       "sourceKind": "namespace",
-      "sourceKey": "host",
-      "shadowed": [
-        "env/postgres.yaml"
-      ],
+      "sourceKey": "host.development",
       "status": {
         "severity": "ok",
         "code": "OK"

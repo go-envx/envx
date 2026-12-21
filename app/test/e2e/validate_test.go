@@ -91,9 +91,6 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 				"DANGLING_SECRET: secret://app/missing\n"+
 				"BAD_SECRET: secret://\n",
 		)
-		writeFile(t, filepath.Join(work, "env", "app.development.yaml"),
-			"OVERLAY_ONLY: extra\n",
-		)
 
 		report, code := runValidateJSON(t, nil, cfg)
 		if code == 0 || !report.Summary.Failed {
@@ -115,38 +112,39 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 				t.Errorf("missing finding %s for %s; got %+v", w.code, w.key, report.Findings)
 			}
 		}
-		// PROPERTY_NOT_DECLARED_IN_BASE defaults to off.
-		if hasFinding(report, "PROPERTY_NOT_DECLARED_IN_BASE", "") {
-			t.Errorf("PROPERTY_NOT_DECLARED_IN_BASE should default to off; got %+v", report.Findings)
-		}
 	})
 
-	t.Run("propertyNotDeclaredInBase opt-in", func(t *testing.T) {
+	t.Run("v3 schema and namespace conflict checks", func(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
 		writeFile(t, cfg,
-			"environments: [development]\n"+
-				"validate:\n"+
-				"  propertyNotDeclaredInBase: error\n"+
+			"environments: [development, production]\n"+
 				"projects:\n"+
 				"  app:\n"+
-				"    includes: [env/app]\n",
+				"    includes: [env/a, env/b]\n",
 		)
-		writeFile(t, filepath.Join(work, "env", "app.yaml"), "DECLARED: base\n")
-		writeFile(t, filepath.Join(work, "env", "app.development.yaml"),
-			"DECLARED: override\nUNDECLARED: surprise\n",
+		writeFile(t, filepath.Join(work, "env", "a.yaml"),
+			"port:\n  $type: port\n  development: 99999\n  production: 8080\n"+
+				"required_var:\n  $required: true\n  development: ok\n"+
+				"shared: from-a\n",
+		)
+		writeFile(t, filepath.Join(work, "env", "b.yaml"),
+			"shared: from-b\n",
 		)
 
 		report, code := runValidateJSON(t, nil, cfg)
 		if code == 0 || !report.Summary.Failed {
 			t.Fatalf("expected failure, got exit %d, report %+v", code, report)
 		}
-		if !hasFinding(report, "PROPERTY_NOT_DECLARED_IN_BASE", "UNDECLARED") {
-			t.Errorf("missing PROPERTY_NOT_DECLARED_IN_BASE for UNDECLARED; got %+v", report.Findings)
+		if !hasFinding(report, "INVALID_VARIABLE_VALUE", "PORT") {
+			t.Errorf("missing INVALID_VARIABLE_VALUE for PORT; got %+v", report.Findings)
 		}
-		if hasFinding(report, "PROPERTY_NOT_DECLARED_IN_BASE", "DECLARED") {
-			t.Errorf("DECLARED should not trigger PROPERTY_NOT_DECLARED_IN_BASE; got %+v", report.Findings)
+		if !hasFinding(report, "MISSING_REQUIRED_VARIABLE", "REQUIRED_VAR") {
+			t.Errorf("missing MISSING_REQUIRED_VARIABLE for REQUIRED_VAR; got %+v", report.Findings)
+		}
+		if !hasFinding(report, "NAMESPACE_KEY_CONFLICT", "SHARED") {
+			t.Errorf("missing NAMESPACE_KEY_CONFLICT for SHARED; got %+v", report.Findings)
 		}
 	})
 

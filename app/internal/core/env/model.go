@@ -84,8 +84,9 @@ type ExplainEntry struct {
 	// Secret reports whether the value derives from a secret, directly or
 	// through substitution.
 	Secret bool
-	// DeclaredInBase reports whether a namespace base file declares the key.
-	DeclaredInBase bool
+	// Internal reports whether the variable is marked $internal: true and
+	// excluded from run/emit outputs.
+	Internal bool
 }
 
 // Environment is a complete set of materialized values with provenance. The

@@ -16,9 +16,9 @@
 
 ---
 
-Compose per-project environments from reusable YAML layers, keep secrets encrypted or in your vault, and trace every resolved value back to its source.
+Compose per-project environments from single-file YAML namespaces with built-in schema validation, keep secrets encrypted or in your vault, and trace every resolved value back to its source.
 
-- **Composable layers** — Build each project from reusable YAML namespaces plus small per-environment overlays. Last one wins.
+- **Single-file namespaces & schemas** — Define per-environment values, `$type`/`$enum`/`$min`/`$max`/`$pattern`/`$required` constraints, and `$internal` composition helpers in one YAML file per namespace.
 - **Secrets, your way** — Commit post-quantum encrypted secrets, or resolve them live from 1Password, Bitwarden, or Passwordstate.
-- **Trace every value** — See which file each key came from, diff environments, and validate the whole workspace in CI.
-- **Run & ship anywhere** — Inject values into any process, emit Kubernetes, JSON, or dotenv, and pack slices for containers.
+- **Trace every value** — See which file and key each value came from, diff environments, and validate the whole workspace in CI.
+- **Run & ship anywhere** — Inject values into any process, emit Kubernetes, JSON, or dotenv, and pack environment-scoped slices for containers.

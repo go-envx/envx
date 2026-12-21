@@ -71,8 +71,8 @@ func TestNewPerformsNoIO(t *testing.T) {
 		EnvNamespaces:    namespaces,
 		NewValueResolver: opener.open,
 	})
-	if namespaces.baseReads != 0 || opener.calls != 0 {
-		t.Errorf("reads = %d, opens = %d; want none", namespaces.baseReads, opener.calls)
+	if namespaces.reads != 0 || opener.calls != 0 {
+		t.Errorf("reads = %d, opens = %d; want none", namespaces.reads, opener.calls)
 	}
 }
 
@@ -81,9 +81,11 @@ func TestNewPerformsNoIO(t *testing.T) {
 func TestNewCopiesWorkspace(t *testing.T) {
 	t.Parallel()
 
-	namespaces := newFakeNamespaces().
-		base(t, appInclude, "host: base").
-		overlay(t, appInclude, "development", "host: dev")
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		host:
+		  $default: base
+		  development: dev
+	`)
 	ws := testWorkspace()
 	ws.Settings.Prefix = ptr("app")
 	s := newService(t, ws, Dependencies{EnvNamespaces: namespaces})
@@ -170,10 +172,12 @@ func TestEnvironmentPrecedence(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			namespaces := newFakeNamespaces().
-				base(t, appInclude, "host: base").
-				overlay(t, appInclude, "development", "host: dev").
-				overlay(t, appInclude, "production", "host: prod")
+			namespaces := newFakeNamespaces().base(t, appInclude, `
+				host:
+				  $default: base
+				  development: dev
+				  production: prod
+			`)
 			ws := testWorkspace()
 			ws.Settings.Env = tt.global
 			ws.Projects["app"] = workspace.Project{

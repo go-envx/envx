@@ -109,7 +109,7 @@ func TestSettingsPrecedenceAndFallback(t *testing.T) {
 	t.Run("env fallback when flag unset", func(t *testing.T) {
 		t.Setenv("ENVX_ENV", "staging")
 		t.Setenv("ENVX_SUFFIX", "_SUF")
-		t.Setenv("ENVX_REQUIRE_OVERLAYS", "false")
+		t.Setenv("ENVX_OVERLOAD", "false")
 
 		cmd, _ := parseCommand(t, func(cmd *cobra.Command) { BindSettings(cmd) })
 		got := Settings(cmd)
@@ -120,8 +120,8 @@ func TestSettingsPrecedenceAndFallback(t *testing.T) {
 		if got.Suffix == nil || *got.Suffix != "_SUF" {
 			t.Errorf("Suffix = %v, want _SUF", got.Suffix)
 		}
-		if got.RequireOverlays == nil || *got.RequireOverlays {
-			t.Errorf("RequireOverlays = %v, want explicit false", got.RequireOverlays)
+		if got.Overload == nil || *got.Overload {
+			t.Errorf("Overload = %v, want explicit false", got.Overload)
 		}
 		if got.Prefix != nil {
 			t.Errorf("Prefix = %v, want nil for unset setting", got.Prefix)
@@ -158,7 +158,6 @@ func TestSettingsAllFlags(t *testing.T) {
 		"--delimiter", ";",
 		"--reference-pattern", `\$\{(\w+)\}`,
 		"--overload",
-		"--require-overlays=false",
 	)
 	got := Settings(cmd)
 
@@ -179,8 +178,5 @@ func TestSettingsAllFlags(t *testing.T) {
 	}
 	if got.Overload == nil || !*got.Overload {
 		t.Errorf("Overload = %v, want true", got.Overload)
-	}
-	if got.RequireOverlays == nil || *got.RequireOverlays {
-		t.Errorf("RequireOverlays = %v, want explicit false", got.RequireOverlays)
 	}
 }

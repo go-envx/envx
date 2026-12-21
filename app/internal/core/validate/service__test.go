@@ -79,9 +79,9 @@ func (f *fixture) validate(t *testing.T, params ValidateParams) Report {
 	return report
 }
 
-// entry returns a base-declared entry with raw items and no finding.
+// entry returns an entry with raw items and no finding.
 func entry(key string, items ...string) env.ExplainEntry {
-	return env.ExplainEntry{Key: key, Items: items, DeclaredInBase: true}
+	return env.ExplainEntry{Key: key, Items: items}
 }
 
 // failing returns a base-declared entry whose evaluation reports code.

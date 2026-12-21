@@ -14,18 +14,21 @@ import (
 // explainFixture serves secrets, templates, and failures for diagnosis.
 func explainFixture(t *testing.T, host ...string) *Service {
 	t.Helper()
-	namespaces := newFakeNamespaces().
-		base(t, appInclude, `
-			password: secret://db/password
-			host: db.local
-			url: postgres://{{HOST}}:{{PASSWORD}}
-			dangling: secret://db/missing
-			loop: "{{LOOP}}"
-			undefined: "{{NOWHERE}}"
-			escaped: \{{HOST}}
-			hosts: [a, secret://db/password]
-		`).
-		overlay(t, appInclude, "development", "extra: overlay-only")
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		password: secret://db/password
+		host: db.local
+		url: postgres://{{HOST}}:{{PASSWORD}}
+		dangling: secret://db/missing
+		loop: "{{LOOP}}"
+		undefined: "{{NOWHERE}}"
+		escaped: \{{HOST}}
+		hosts: [a, secret://db/password]
+		extra:
+		  development: dev-only
+		helper:
+		  $internal: true
+		  $default: hidden
+	`)
 	opener := &fakeOpener{plaintext: map[string]string{"secret://db/password": "s3cr3t"}}
 	return newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces:    namespaces,
@@ -151,11 +154,12 @@ func TestExplainEntryMetadata(t *testing.T) {
 		!slices.Equal(hosts.Items, []string{"a", "secret://db/password"}) {
 		t.Errorf("HOSTS raw = %q items = %v", hosts.Raw, hosts.Items)
 	}
-	if !entries["HOST"].DeclaredInBase || entries["EXTRA"].DeclaredInBase {
-		t.Error("DeclaredInBase should be true for HOST and false for EXTRA")
+	if !entries["HELPER"].Internal || entries["HOST"].Internal {
+		t.Error("Internal should be true for HELPER and false for HOST")
 	}
-	if got := entries["EXTRA"].Origin.Winner.Path; got != appInclude+".development.yaml" {
-		t.Errorf("EXTRA winner = %q", got)
+	if got := entries["EXTRA"].Origin.Winner; got.Path != appInclude+".yaml" ||
+		got.Key != "extra.development" {
+		t.Errorf("EXTRA winner = %+v", got)
 	}
 	for key, want := range map[string]bool{
 		"PASSWORD": true, "URL": true, "HOSTS": true, "HOST": false, "LOOP": false,

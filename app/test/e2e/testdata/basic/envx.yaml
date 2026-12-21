@@ -2,7 +2,9 @@ environments: [development, staging, production]
 
 settings:
   overload: false
-  requireOverlays: false
+
+validate:
+  namespaceKeyConflict: off
 
 projects:
   api-core:

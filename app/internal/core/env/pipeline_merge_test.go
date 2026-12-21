@@ -4,6 +4,10 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
 )
 
 // webInclude is a second fixture namespace.
@@ -20,26 +24,25 @@ func mergeFixture(
 	if err != nil {
 		return nil, err
 	}
-	return s.merge(loaded, operation{environment: environment, settings: set})
+	return s.merge(loaded, operation{environment: environment, settings: set}), nil
 }
 
-// TestMergeOverlay verifies overlays win, nested and flat spellings override
-// across files, and partial nested overrides keep base siblings.
-func TestMergeOverlay(t *testing.T) {
+// TestMergeSingleFile verifies per-environment selection, $default fallback,
+// shorthand keys, and Origin.Winner.Key paths.
+func TestMergeSingleFile(t *testing.T) {
 	t.Parallel()
 
-	namespaces := newFakeNamespaces().
-		base(t, appInclude, `
-			host: localhost
-			port: 5432
-			log:
-			  level: info
-			  format: json
-		`).
-		overlay(t, appInclude, "production", `
-			host: prod-db
-			log_level: warn
-		`)
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		host:
+		  $default: localhost
+		  production: prod-db
+		port: 5432
+		log-level:
+		  $default: info
+		  production: warn
+		only_dev:
+		  development: true
+	`)
 	merged, err := mergeFixture(
 		t, namespaces, "production", []string{appInclude}, resolvedSettings{},
 	)
@@ -48,35 +51,39 @@ func TestMergeOverlay(t *testing.T) {
 	}
 
 	want := map[string]string{
-		"HOST": "prod-db", "PORT": "5432", "LOG_LEVEL": "warn", "LOG_FORMAT": "json",
+		"HOST": "prod-db", "PORT": "5432", "LOG_LEVEL": "warn",
 	}
 	for key, text := range want {
-		if got := literalOf(merged.values[key], ","); got != text {
+		if got := merged.values[key].Literal(","); got != text {
 			t.Errorf("%s = %q, want %q", key, got, text)
 		}
 	}
+	if merged.present["ONLY_DEV"] {
+		t.Error("ONLY_DEV should be omitted in production")
+	}
 
-	level := merged.origins["LOG_LEVEL"]
-	wantLevel := Origin{
-		Winner:   Source{Path: appInclude + ".production.yaml", Key: "log_level"},
-		Shadowed: []Source{{Path: appInclude + ".yaml", Key: "log.level"}},
+	wantOrigin := Origin{
+		Winner: Source{Path: appInclude + ".yaml", Key: "log-level.production"},
 	}
-	if !originEqual(level, wantLevel) {
-		t.Errorf("LOG_LEVEL origin = %+v, want %+v", level, wantLevel)
+	if got := merged.origins["LOG_LEVEL"]; !originEqual(got, wantOrigin) {
+		t.Errorf("LOG_LEVEL origin = %+v, want %+v", got, wantOrigin)
 	}
-	if len(merged.origins["PORT"].Shadowed) != 0 {
-		t.Errorf("PORT shadowed = %v, want none", merged.origins["PORT"].Shadowed)
+	if got := merged.origins["PORT"].Winner.Key; got != "port" {
+		t.Errorf("PORT winner key = %q, want port", got)
 	}
 }
 
-// TestMergeAcrossNamespaces verifies later namespaces win and earlier
-// winners are demoted oldest first.
+// TestMergeAcrossNamespaces verifies later namespaces replace earlier ones as a
+// whole unit, record conflicts, and demote earlier winners oldest first.
 func TestMergeAcrossNamespaces(t *testing.T) {
 	t.Parallel()
 
 	namespaces := newFakeNamespaces().
-		base(t, appInclude, "host: app").
-		overlay(t, appInclude, "development", "host: app-dev").
+		base(t, appInclude, `
+			host:
+			  $default: app
+			  development: app-dev
+		`).
 		base(t, webInclude, "host: web")
 	merged, err := mergeFixture(
 		t, namespaces, "development", []string{appInclude, webInclude}, resolvedSettings{},
@@ -85,34 +92,14 @@ func TestMergeAcrossNamespaces(t *testing.T) {
 		t.Fatalf("merge: %v", err)
 	}
 	want := Origin{
-		Winner: Source{Path: webInclude + ".yaml", Key: "host"},
-		Shadowed: []Source{
-			{Path: appInclude + ".yaml", Key: "host"},
-			{Path: appInclude + ".development.yaml", Key: "host"},
-		},
+		Winner:   Source{Path: webInclude + ".yaml", Key: "host"},
+		Shadowed: []Source{{Path: appInclude + ".yaml", Key: "host.development"}},
 	}
 	if got := merged.origins["HOST"]; !originEqual(got, want) {
 		t.Errorf("HOST origin = %+v, want %+v", got, want)
 	}
-}
-
-// TestMergeDeclaredInBase verifies overlay-only keys are not declared in a
-// base while keys any base declares are.
-func TestMergeDeclaredInBase(t *testing.T) {
-	t.Parallel()
-
-	namespaces := newFakeNamespaces().
-		base(t, appInclude, "host: a").
-		overlay(t, appInclude, "development", "host: b\nextra: c")
-	merged, err := mergeFixture(
-		t, namespaces, "development", []string{appInclude},
-		resolvedSettings{prefix: "app"},
-	)
-	if err != nil {
-		t.Fatalf("merge: %v", err)
-	}
-	if !merged.declaredInBase["APP_HOST"] || merged.declaredInBase["APP_EXTRA"] {
-		t.Errorf("declaredInBase = %v, want only APP_HOST", merged.declaredInBase)
+	if merged.conflicts["HOST"] == "" {
+		t.Error("expected NAMESPACE_KEY_CONFLICT to be recorded for HOST")
 	}
 }
 
@@ -120,53 +107,31 @@ func TestMergeDeclaredInBase(t *testing.T) {
 func TestMergeErrors(t *testing.T) {
 	t.Parallel()
 
-	missingOverlay := newFakeNamespaces().base(t, appInclude, "host: a")
+	collision := newFakeNamespaces().base(t, appInclude, "log-level: a\nlog_level: b")
 	_, err := mergeFixture(
-		t, missingOverlay, "production", []string{appInclude},
-		resolvedSettings{requireOverlays: true},
-	)
-	if !errors.Is(err, ErrOverlayNotFound) {
-		t.Errorf("required overlay error = %v, want ErrOverlayNotFound", err)
-	}
-	if _, err := mergeFixture(
-		t, missingOverlay, "production", []string{appInclude}, resolvedSettings{},
-	); err != nil {
-		t.Errorf("optional overlay error = %v", err)
-	}
-
-	collision := newFakeNamespaces().base(t, appInclude, "log:\n  level: a\nlog_level: b")
-	_, err = mergeFixture(
 		t, collision, "development", []string{appInclude}, resolvedSettings{},
 	)
-	if !errors.Is(err, ErrFlattenCollision) {
-		t.Errorf("collision error = %v, want ErrFlattenCollision", err)
+	if !errors.Is(err, ErrKeyCollision) {
+		t.Errorf("collision error = %v, want ErrKeyCollision", err)
 	}
 
 	_, err = mergeFixture(
 		t, newFakeNamespaces(), "development", []string{appInclude}, resolvedSettings{},
 	)
 	if err == nil {
-		t.Error("missing base merged")
+		t.Error("missing namespace merged")
 	}
 }
 
-// TestMergeAffixes verifies prefix and suffix are uppercased and joined once.
-func TestMergeAffixes(t *testing.T) {
+// TestAffixKey verifies prefix and suffix are uppercased and joined once.
+func TestAffixKey(t *testing.T) {
 	t.Parallel()
 
-	namespaces := newFakeNamespaces().base(t, appInclude, "host: a")
-	merged, err := mergeFixture(
-		t, namespaces, "development", []string{appInclude},
-		resolvedSettings{prefix: "app_", suffix: "_v2"},
-	)
-	if err != nil {
-		t.Fatalf("merge: %v", err)
+	if got := affixKey("HOST", "app_", "_v2"); got != "APP_HOST_V2" {
+		t.Errorf("affixKey = %q, want APP_HOST_V2", got)
 	}
-	if _, ok := merged.values["APP_HOST_V2"]; !ok {
-		t.Errorf("values = %v, want APP_HOST_V2", merged.values)
-	}
-	if _, ok := merged.origins["APP_HOST_V2"]; !ok {
-		t.Errorf("origins missing APP_HOST_V2")
+	if got := affixKey("HOST", "", ""); got != "HOST" {
+		t.Errorf("affixKey(empty) = %q, want HOST", got)
 	}
 }
 
@@ -188,7 +153,7 @@ func TestApplyHost(t *testing.T) {
 		wantHost string
 		// wantOrigin is the expected HOST origin.
 		wantOrigin Origin
-		// wantOnly reports whether HOST_ONLY is present.
+		// wantOnly reports whether HOST_ONLY is present in hostOnly.
 		wantOnly bool
 	}{
 		{
@@ -222,13 +187,13 @@ func TestApplyHost(t *testing.T) {
 			}
 			merged.applyHost(op, tt.union)
 
-			if got := literalOf(merged.values["HOST"], ","); got != tt.wantHost {
+			if got := merged.values["HOST"].Literal(","); got != tt.wantHost {
 				t.Errorf("HOST = %q, want %q", got, tt.wantHost)
 			}
 			if got := merged.origins["HOST"]; !originEqual(got, tt.wantOrigin) {
 				t.Errorf("HOST origin = %+v, want %+v", got, tt.wantOrigin)
 			}
-			if _, ok := merged.values["HOST_ONLY"]; ok != tt.wantOnly {
+			if _, ok := merged.hostOnly["HOST_ONLY"]; ok != tt.wantOnly {
 				t.Errorf("HOST_ONLY present = %v, want %v", ok, tt.wantOnly)
 			}
 			if merged.opaque("HOST") == tt.overload {
@@ -238,8 +203,8 @@ func TestApplyHost(t *testing.T) {
 	}
 }
 
-// TestLoadNamespacesOncePerDiff verifies a diff reads each base once for both
-// sides.
+// TestLoadNamespacesOncePerDiff verifies a diff reads each namespace once for
+// both sides.
 func TestLoadNamespacesOncePerDiff(t *testing.T) {
 	t.Parallel()
 
@@ -250,8 +215,118 @@ func TestLoadNamespacesOncePerDiff(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Diff: %v", err)
 	}
-	if namespaces.baseReads != 1 {
-		t.Errorf("base reads = %d, want 1", namespaces.baseReads)
+	if namespaces.reads != 1 {
+		t.Errorf("reads = %d, want 1", namespaces.reads)
+	}
+}
+
+// TestNamespaceKeyConflictPolicy verifies strict-by-default conflicts and
+// opt-out whole-key override behavior.
+func TestNamespaceKeyConflictPolicy(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().
+		base(t, appInclude, "port:\n  $type: integer\n  $default: 3000\n").
+		base(t, webInclude, "port: 4000\n")
+
+	wsStrict := testWorkspace()
+	wsStrict.Projects["app"] = workspace.Project{
+		Includes:     []string{"env/app", "env/web"},
+		IncludePaths: []string{appInclude, webInclude},
+	}
+	sStrict := newService(t, wsStrict, Dependencies{EnvNamespaces: namespaces})
+
+	_, err := sStrict.Materialize(MaterializeParams{})
+	if !errors.Is(err, ErrNamespaceKeyConflict) {
+		t.Errorf("Materialize err = %v, want ErrNamespaceKeyConflict", err)
+	}
+	_, err = sStrict.Get(GetParams{Key: "port"})
+	if !errors.Is(err, ErrNamespaceKeyConflict) {
+		t.Errorf("Get err = %v, want ErrNamespaceKeyConflict", err)
+	}
+	_, err = sStrict.Diff(DiffParams{EnvironmentB: "production"})
+	if !errors.Is(err, ErrNamespaceKeyConflict) {
+		t.Errorf("Diff err = %v, want ErrNamespaceKeyConflict", err)
+	}
+	explained, err := sStrict.Explain(ExplainParams{})
+	if err != nil {
+		t.Fatalf("Explain: %v", err)
+	}
+	if explained.Summary.Errors != 1 ||
+		explained.Entries[0].Evaluation.Diagnostic.Code != diagnostic.NamespaceKeyConflict {
+		t.Errorf("Explain = %+v, want 1 NAMESPACE_KEY_CONFLICT error", explained)
+	}
+
+	wsRelaxed := wsStrict
+	wsRelaxed.ValidateSeverities = map[string]string{"namespaceKeyConflict": "off"}
+	sRelaxed := newService(t, wsRelaxed, Dependencies{EnvNamespaces: namespaces})
+	got, err := sRelaxed.Get(GetParams{Key: "port", Reveal: true})
+	if err != nil {
+		t.Fatalf("relaxed Get: %v", err)
+	}
+	if got.Value != "4000" || len(got.Origin.Shadowed) != 1 {
+		t.Errorf("relaxed Get = %+v, want 4000 with 1 shadowed source", got)
+	}
+}
+
+// TestApplyHostLocalFile verifies a file value carries its path as provenance
+// and union adds only process-only keys.
+func TestApplyHostLocalFile(t *testing.T) {
+	t.Parallel()
+
+	const file = "/work/envx.local.yaml"
+	baseSource := Source{Path: appInclude + ".yaml", Key: "host"}
+	fileSource := Source{Path: file, Key: "HOST", Kind: SourceLocalEnv}
+	host := map[string]hostenv.Var{
+		"HOST":      {Value: "from-file", File: file},
+		"FILE_ONLY": {Value: "f", File: file},
+		"PROC_ONLY": {Value: "p"},
+	}
+
+	tests := []struct {
+		name       string
+		overload   bool
+		union      bool
+		wantOrigin Origin
+	}{
+		{
+			name:       "file winner",
+			wantOrigin: Origin{Winner: fileSource, Shadowed: []Source{baseSource}},
+		},
+		{
+			name: "file shadowed under overload", overload: true,
+			wantOrigin: Origin{Winner: baseSource, Shadowed: []Source{fileSource}},
+		},
+		{
+			name: "union skips file-only key", union: true,
+			wantOrigin: Origin{Winner: fileSource, Shadowed: []Source{baseSource}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			namespaces := newFakeNamespaces().base(t, appInclude, "host: from-ns")
+			merged, err := mergeFixture(
+				t, namespaces, "development", []string{appInclude}, resolvedSettings{},
+			)
+			if err != nil {
+				t.Fatalf("merge: %v", err)
+			}
+			merged.applyHost(operation{
+				host: host, settings: resolvedSettings{overload: tt.overload},
+			}, tt.union)
+
+			if got := merged.origins["HOST"]; !originEqual(got, tt.wantOrigin) {
+				t.Errorf("HOST origin = %+v, want %+v", got, tt.wantOrigin)
+			}
+			if _, ok := merged.hostOnly["FILE_ONLY"]; ok {
+				t.Error("FILE_ONLY present, want skipped")
+			}
+			if _, ok := merged.hostOnly["PROC_ONLY"]; ok != tt.union {
+				t.Errorf("PROC_ONLY present = %v, want %v", ok, tt.union)
+			}
+		})
 	}
 }
 

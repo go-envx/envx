@@ -6,20 +6,18 @@ import (
 	"github.com/go-envx/envx/v2/app/internal/lib/process"
 )
 
-// NamespaceData holds one parsed namespace file.
-type NamespaceData struct {
-	// Data is the unmarshaled key-value tree.
-	Data map[string]any
+// NamespaceFile holds the raw bytes and source path of one namespace file.
+type NamespaceFile struct {
+	// Data is the raw YAML content of the namespace file.
+	Data []byte
 	// SourcePath is the file the data was read from.
 	SourcePath string
 }
 
-// NamespaceReader loads namespace base and overlay files.
+// NamespaceReader loads single-file namespace definitions.
 type NamespaceReader interface {
-	// LoadBase loads the base namespace tree for an include path.
-	LoadBase(includePath string) (NamespaceData, error)
-	// LoadOverlay loads an environment overlay, reporting false when absent.
-	LoadOverlay(includePath, environment string) (NamespaceData, bool, error)
+	// Load reads <include>.yaml for an include path.
+	Load(includePath string) (NamespaceFile, error)
 }
 
 // ValueResolver dereferences and diagnoses one winning scalar value, returning

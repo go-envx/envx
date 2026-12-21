@@ -1,6 +1,11 @@
-# Shared auth namespace, included by both
-# projects: web signs sessions with auth.secret
-# and api verifies them.
-auth:
-  jwt_expires_in: 8h
-  secret: # set in each environment file
+# Shared auth namespace, included by both projects:
+# web signs sessions with AUTH_SECRET and api verifies them.
+auth_jwt_expires_in:
+  $type: duration
+  $default: 8h
+
+auth_secret:
+  $required: true
+  dev: dev-only-insecure-secret
+  prod: secret://prod_shared/auth_secret
+

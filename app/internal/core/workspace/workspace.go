@@ -4,11 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"time"
 
 	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
 )
+
+// environmentNamePattern restricts declared environments to lowercase
+// identifiers starting with a letter, preventing collisions with "$" metadata
+// keys and ensuring predictable cross-platform naming.
+var environmentNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
 // SchemaDocsURL is the manifest schema reference pointed to when a key is
 // rejected, so a user gets the authoritative key list without the error naming
@@ -52,7 +58,6 @@ type Settings struct {
 	Overload         *bool
 	Prefix           *string
 	ReferencePattern *string
-	RequireOverlays  *bool
 	Suffix           *string
 }
 
@@ -148,6 +153,19 @@ func (w *Workspace) LookupProject(name string) (Project, bool) {
 func (w *Workspace) Validate() error {
 	if len(w.Environments) == 0 {
 		return errors.New("manifest: environments list must not be empty")
+	}
+	seenEnvs := make(map[string]struct{}, len(w.Environments))
+	for _, env := range w.Environments {
+		if !environmentNamePattern.MatchString(env) {
+			return fmt.Errorf(
+				"manifest: environment %q is invalid (must match %s)",
+				env, environmentNamePattern.String(),
+			)
+		}
+		if _, dup := seenEnvs[env]; dup {
+			return fmt.Errorf("manifest: duplicate environment %q", env)
+		}
+		seenEnvs[env] = struct{}{}
 	}
 	if len(w.Projects) == 0 {
 		return errors.New("manifest: at least one project must be defined")

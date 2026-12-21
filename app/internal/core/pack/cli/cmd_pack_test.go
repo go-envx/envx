@@ -85,10 +85,8 @@ func writePackWorkspace(t *testing.T) string {
 			"projects:\n" +
 			"  app:\n    includes: [env/app]\n" +
 			"  web:\n    includes: [env/web]\n",
-		"env/app.yaml":             "A: base\n",
-		"env/app.development.yaml": "A: dev\n",
-		"env/app.production.yaml":  "A: prod\n",
-		"env/web.yaml":             "W: base\n",
+		"env/app.yaml": "a:\n  $default: base\n  development: dev\n  production: prod\n",
+		"env/web.yaml": "w: base\n",
 	}
 	for path, body := range files {
 		full := filepath.Join(root, path)
@@ -132,16 +130,20 @@ func TestPackCommandWritesBundle(t *testing.T) {
 	if factory.configPath != cfg {
 		t.Errorf("factory configPath = %q, want %q", factory.configPath, cfg)
 	}
-	if !strings.Contains(stdout, "app.production.yaml") {
+	if !strings.Contains(stdout, "app/app.yaml") {
 		t.Errorf("summary missing packed file, got %q", stdout)
 	}
-	kept := filepath.Join(out, "app", "app.production.yaml")
-	if _, err := os.Stat(kept); err != nil {
-		t.Errorf("selected production overlay was not copied: %v", err)
+	appPath := filepath.Join(out, "app", "app.yaml")
+	prunedBytes, err := os.ReadFile(appPath) //nolint:gosec // test temp dir
+	if err != nil {
+		t.Fatalf("reading packed app.yaml: %v", err)
 	}
-	dropped := filepath.Join(out, "app", "app.development.yaml")
-	if _, err := os.Stat(dropped); !os.IsNotExist(err) {
-		t.Error("unselected development overlay was copied")
+	pruned := string(prunedBytes)
+	if !strings.Contains(pruned, "production: prod") {
+		t.Errorf("packed app.yaml missing production entry:\n%s", pruned)
+	}
+	if strings.Contains(pruned, "development:") {
+		t.Errorf("packed app.yaml retained unselected development entry:\n%s", pruned)
 	}
 }
 

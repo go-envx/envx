@@ -2,8 +2,6 @@ package env
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/go-envx/envx/v2/app/internal/core/workspace"
@@ -55,8 +53,8 @@ func (s ExplanationSummary) Severity() severity.Level {
 }
 
 // Explain diagnoses the selected winners without aborting on a per-key
-// failure. Namespace, YAML, and flatten failures remain fatal. Host-only keys
-// are not enumerated.
+// failure. Namespace, YAML, and schema-definition failures remain fatal.
+// Host-only keys are not enumerated.
 func (s *Service) Explain(params ExplainParams) (ExplainResult, error) {
 	op, err := s.begin(params.Project, params.Options)
 	if err != nil {
@@ -67,13 +65,17 @@ func (s *Service) Explain(params ExplainParams) (ExplainResult, error) {
 		return ExplainResult{}, err
 	}
 
-	keys := slices.Sorted(maps.Keys(merged.values))
+	includeConflicts := op.conflictLevel != severity.None
+	keys := merged.activeKeys(op)
 	if params.Key != "" {
-		key := strings.ToUpper(params.Key)
-		if _, ok := merged.values[key]; !ok {
-			return ExplainResult{}, fmt.Errorf("%w: %q", ErrKeyNotFound, key)
+		canonical, ok := merged.findByOutputKey(params.Key, op)
+		if !ok || (!merged.present[canonical] && !merged.specs[canonical].Schema.Required &&
+			(!includeConflicts || merged.conflicts[canonical] == "")) {
+			return ExplainResult{}, fmt.Errorf(
+				"%w: %q", ErrKeyNotFound, strings.ToUpper(params.Key),
+			)
 		}
-		keys = []string{key}
+		keys = []string{canonical}
 	}
 
 	resolver, err := s.newValueResolver(ResolverParams{

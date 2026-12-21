@@ -32,7 +32,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string[]" required />
 
-  The ordered list of environments you can resolve against. The first entry is the default when [`env`](#env) is not specified.
+  The ordered list of unique environments you can resolve against. Each name must start with a lowercase letter and contain only lowercase letters, digits, underscores, and hyphens; matching `^[a-z][a-z0-9_-]*$`. The first entry is the default when [`env`](#env) is not specified.
 
   <ExampleAccordion>
   <ExampleBox>
@@ -311,7 +311,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string" />
 
-  The environment to resolve. It selects which `<namespace>.<environment>.yaml` overlays are layered on top of each base file. It must be one of the environments declared in [`environments`](#environments).
+  The environment to resolve. It selects the matching per-environment entries inside each `<namespace>.yaml` file (falling back to `$default`). It must be one of the environments declared in [`environments`](#environments).
 
   - **CLI Flag:** `--env`, `-E`
   - **Environment Variable:** `ENVX_ENV`
@@ -513,55 +513,6 @@ Examples on this page are collapsed by default to keep it scannable.
   </ExampleBox>
   </ExampleAccordion>
 
-### `requireOverlays`
-
-  <SchemaMeta type="bool" />
-
-  Require every overlay file in a project's namespace chain to exist. A missing overlay becomes an error instead of being silently skipped.
-
-  - **CLI Flag:** `--require-overlays`
-  - **Environment Variable:** `ENVX_REQUIRE_OVERLAYS`
-  - **Default Value:** `false`
-
-  <ExampleAccordion>
-  <ExampleBox>
-    <Fragment slot="manifest">
-      ```yaml
-      # envx.yaml
-      environments:
-        - development
-        - staging
-
-      settings:
-        requireOverlays: true
-
-      projects:
-        web:
-          includes:
-            - values
-      ```
-    </Fragment>
-    <Fragment slot="files">
-      ```yaml
-      # values.yaml
-      host: localhost
-      ```
-    </Fragment>
-    <Fragment slot="commands">
-      ```sh
-      envx get web HOST --env staging
-      # ERROR: loading environment file <path>: required overlay file not found
-
-      ENVX_REQUIRE_OVERLAYS=false envx get web HOST --env staging
-      # localhost
-
-      envx get web HOST --env staging --require-overlays=false
-      # localhost
-      ```
-    </Fragment>
-  </ExampleBox>
-  </ExampleAccordion>
-
 ### `suffix`
 
   <SchemaMeta type="string" />
@@ -747,7 +698,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
       validate:
         privateKeyIsUnavailable: error
-        propertyNotDeclaredInBase: warn
+        namespaceKeyConflict: warn
         secretIsNotReferenced: off
 
       projects:
@@ -759,24 +710,19 @@ Examples on this page are collapsed by default to keep it scannable.
     <Fragment slot="files">
       ```yaml
       # db.yaml
-      db:
-        host: # set per environment
-        password: # set per environment
-      ```
+      db_host:
+        $required: true
+        development: localhost
+        production: prod.internal
 
-      ```yaml
-      # db.development.yaml
-      db:
-        host: localhost
-        password: secret://development/db_password
-      ```
+      db_password:
+        $required: true
+        development: secret://development/db_password
+        production: secret://production/db_password
 
-      ```yaml
-      # db.production.yaml
-      db:
-        host: prod.internal
-        password: secret://production/db_password
-        pool_size: 50 # not declared in db.yaml
+      db_pool_size:
+        $type: integer
+        production: 50
       ```
 
       ```yaml
@@ -800,15 +746,13 @@ Examples on this page are collapsed by default to keep it scannable.
     <Fragment slot="commands">
       ```sh
       # privateKeyIsUnavailable is promoted to error,
-      # propertyNotDeclaredInBase is enabled as warn,
+      # namespaceKeyConflict is relaxed to warn,
       # and secretIsNotReferenced (old_token) is suppressed.
       envx validate
       # ✗ 1 error(s) found
-      # ⚠ 1 warning(s) found
       #
-      # SEVERITY  SCOPE           KEY           STATUS                         MESSAGE
-      # error     secrets         production    PRIVATE_KEY_IS_UNAVAILABLE     no private key for this group in this context
-      # warning   api/production  DB_POOL_SIZE  PROPERTY_NOT_DECLARED_IN_BASE  declared only in an environment overlay, not the base file
+      # SEVERITY  SCOPE    KEY         STATUS                      MESSAGE
+      # error     secrets  production  PRIVATE_KEY_IS_UNAVAILABLE  no private key for this group in this context
       ```
     </Fragment>
   </ExampleBox>

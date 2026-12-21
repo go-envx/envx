@@ -1,4 +1,0 @@
-# dev overlay for the logging namespace.
-log:
-  level: debug
-  format: text

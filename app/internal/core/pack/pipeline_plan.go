@@ -6,29 +6,22 @@ import (
 	"slices"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v2/app/internal/lib/yamlx"
 )
 
 // maxFilenameLen is the per-component filename limit on ext4, APFS, NTFS, and
 // most other filesystems; pack errors rather than produce a longer name.
 const maxFilenameLen = 255
 
-// includeFiles is one namespace's source files within a project.
+// includeFiles is one namespace's source file within a project.
 type includeFiles struct {
 	// rel is the include as written in the manifest.
 	rel string
-	// base is the absolute base file path, or empty without a base file.
-	base string
-	// overlays are the selected environments' existing overlay files.
-	overlays []overlayFile
-}
-
-// overlayFile pairs an environment with its overlay file.
-type overlayFile struct {
-	// env is the overlay's environment.
-	env string
-	// src is the absolute overlay file path.
-	src string
+	// file is the absolute namespace file path (<include>.yaml).
+	file string
 }
 
 // projectBundle is one selected project's contribution to the bundle.
@@ -49,18 +42,19 @@ type copyItem struct {
 	src string
 	// dest is the slash-separated bundle-relative destination.
 	dest string
-	// data is the source content.
+	// data is the pruned namespace content.
 	data []byte
 }
 
-// planProjects discovers each project's files and assigns their names within
-// the project's directory. A namespace two projects include is planned twice.
+// planProjects discovers each project's namespace files and assigns their names
+// within the project's directory. A namespace two projects include is planned
+// twice.
 func planProjects(
-	projects []project, environments []string, dirs map[string]string,
+	projects []project, dirs map[string]string,
 ) ([]projectBundle, error) {
 	bundles := make([]projectBundle, 0, len(projects))
 	for _, p := range projects {
-		includes, err := discoverIncludes(p, environments)
+		includes, err := discoverIncludes(p)
 		if err != nil {
 			return nil, err
 		}
@@ -78,9 +72,9 @@ func planProjects(
 	return bundles, nil
 }
 
-// discoverIncludes collects each distinct include's base file and selected
-// overlays. An include matching no file fails so a typo cannot ship silently.
-func discoverIncludes(p project, environments []string) ([]includeFiles, error) {
+// discoverIncludes collects each distinct include's single namespace file. An
+// include matching no file fails so a typo cannot ship silently.
+func discoverIncludes(p project) ([]includeFiles, error) {
 	seen := make(map[string]struct{}, len(p.includes))
 	var includes []includeFiles
 	for _, inc := range p.includes {
@@ -89,61 +83,94 @@ func discoverIncludes(p project, environments []string) ([]includeFiles, error) 
 		}
 		seen[inc.rel] = struct{}{}
 
-		files := includeFiles{rel: inc.rel}
-		if base := inc.path + ".yaml"; exists(base) {
-			files.base = base
-		}
-		for _, env := range environments {
-			if overlay := inc.path + "." + env + ".yaml"; exists(overlay) {
-				files.overlays = append(files.overlays, overlayFile{env: env, src: overlay})
-			}
-		}
-		if files.base == "" && len(files.overlays) == 0 {
+		path := strings.TrimSuffix(inc.path, ".yaml") + ".yaml"
+		if !exists(path) {
 			return nil, fmt.Errorf(
-				"include %q in project %q matches no base file or selected overlay",
-				inc.rel, p.name,
+				"include %q in project %q matches no namespace file (%s)",
+				inc.rel, p.name, path,
 			)
 		}
-		includes = append(includes, files)
+		includes = append(includes, includeFiles{rel: inc.rel, file: path})
 	}
 	return includes, nil
 }
 
-// planFiles lists and reads every namespace file as "<dir>/<stem>.yaml" or
-// "<dir>/<stem>.<env>.yaml", reading each source once so references are
-// scanned from exactly the staged bytes. The secrets store is filtered, not
-// copied.
-func planFiles(bundles []projectBundle) ([]copyItem, error) {
+// planFiles reads each namespace file once, prunes unselected environment
+// entries from its YAML AST while preserving comments, blank lines, and $
+// metadata, and maps each file to "<dir>/<stem>.yaml".
+func planFiles(
+	bundles []projectBundle, selectedEnvs []string,
+) ([]copyItem, error) {
 	cache := make(map[string][]byte)
 	var items []copyItem
-	add := func(src, dest string) error {
-		data, ok := cache[src]
-		if !ok {
-			var err error
-			if data, err = filex.Read(src); err != nil {
-				return fmt.Errorf("reading %s: %w", src, err)
-			}
-			cache[src] = data
-		}
-		items = append(items, copyItem{src: src, dest: dest, data: data})
-		return nil
-	}
 	for _, bundle := range bundles {
 		for _, inc := range bundle.includes {
-			prefix := bundle.dir + "/" + bundle.names[inc.rel]
-			if inc.base != "" {
-				if err := add(inc.base, prefix+".yaml"); err != nil {
+			data, ok := cache[inc.file]
+			if !ok {
+				raw, err := filex.Read(inc.file)
+				if err != nil {
+					return nil, fmt.Errorf("reading %s: %w", inc.file, err)
+				}
+				pruned, err := pruneNamespace(raw, inc.file, selectedEnvs)
+				if err != nil {
 					return nil, err
 				}
+				data = pruned
+				cache[inc.file] = data
 			}
-			for _, overlay := range inc.overlays {
-				if err := add(overlay.src, prefix+"."+overlay.env+".yaml"); err != nil {
-					return nil, err
-				}
-			}
+			dest := bundle.dir + "/" + bundle.names[inc.rel] + ".yaml"
+			items = append(items, copyItem{src: inc.file, dest: dest, data: data})
 		}
 	}
 	return items, nil
+}
+
+// pruneNamespace removes mapping entries for unselected environments from a
+// v3 namespace file while preserving comments, blank lines, $ metadata,
+// $default, and $internal definitions.
+func pruneNamespace(
+	source []byte, srcPath string, selectedEnvs []string,
+) ([]byte, error) {
+	doc, err := yamlx.Parse(source)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", srcPath, err)
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return source, nil
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return source, nil
+	}
+
+	changed := false
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		valNode := root.Content[i+1]
+		if valNode.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := len(valNode.Content) - 2; j >= 0; j -= 2 {
+			k := valNode.Content[j].Value
+			if strings.HasPrefix(k, "$") || slices.Contains(selectedEnvs, k) {
+				continue
+			}
+			yamlx.DeleteMappingEntry(valNode, k)
+			changed = true
+		}
+	}
+	if !changed {
+		return source, nil
+	}
+
+	indent := defaultIndent
+	if detected, ok := yamlx.IndentLevel(doc); ok {
+		indent = detected
+	}
+	out, err := yamlx.Marshal(doc, indent)
+	if err != nil {
+		return nil, fmt.Errorf("encoding %s: %w", srcPath, err)
+	}
+	return yamlx.PreserveBlankLines(source, out), nil
 }
 
 // assignProjectDirs maps each project to a unique, filesystem-safe directory
@@ -176,53 +203,31 @@ func assignProjectDirs(
 }
 
 // assignProjectNames maps each namespace to a filename stem from its final
-// segment, suffixing "-2", "-3", … in include order. Stems must be unique on
-// their own, since a shared stem would merge two includes in the rewritten
-// manifest, and their files must not collide when environment names hold dots.
+// segment, suffixing "-2", "-3", … in include order.
 func assignProjectNames(includes []includeFiles) (map[string]string, error) {
 	usedStems := make(map[string]bool, len(includes))
-	usedFiles := make(map[string]bool, len(includes))
 	names := make(map[string]string, len(includes))
 	for _, inc := range includes {
-		base := filepath.Base(inc.rel)
+		base := strings.TrimSuffix(filepath.Base(inc.rel), ".yaml")
 		candidate := base
-		var filenames []string
 		for n := 2; ; n++ {
-			filenames = inc.outputFilenames(candidate)
-			if slices.ContainsFunc(filenames, func(f string) bool {
-				return len(f) > maxFilenameLen
-			}) {
+			filename := candidate + ".yaml"
+			if len(filename) > maxFilenameLen {
 				return nil, fmt.Errorf(
 					"cannot pack include %q: its bundle filename exceeds the"+
-						" %d-character filename limit (an environment name is too long)",
+						" %d-character filename limit",
 					inc.rel, maxFilenameLen,
 				)
 			}
-			if !usedStems[candidate] &&
-				!slices.ContainsFunc(filenames, func(f string) bool { return usedFiles[f] }) {
+			if !usedStems[candidate] {
 				break
 			}
 			candidate = fmt.Sprintf("%s-%d", base, n)
 		}
 		usedStems[candidate] = true
-		for _, filename := range filenames {
-			usedFiles[filename] = true
-		}
 		names[inc.rel] = candidate
 	}
 	return names, nil
-}
-
-// outputFilenames returns every filename the namespace produces for stem.
-func (f includeFiles) outputFilenames(stem string) []string {
-	filenames := make([]string, 0, 1+len(f.overlays))
-	if f.base != "" {
-		filenames = append(filenames, stem+".yaml")
-	}
-	for _, overlay := range f.overlays {
-		filenames = append(filenames, stem+"."+overlay.env+".yaml")
-	}
-	return filenames
 }
 
 // sanitizeDirName keeps [A-Za-z0-9-] and collapses every other run of

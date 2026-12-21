@@ -100,6 +100,26 @@ func TestValidate(t *testing.T) {
 		"no environments": {
 			Projects: map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
 		},
+		"duplicate environment": {
+			Environments: []string{"development", "development"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
+		"uppercase environment": {
+			Environments: []string{"Production"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
+		"dollar-prefixed environment": {
+			Environments: []string{"$default"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
+		"leading digit environment": {
+			Environments: []string{"1prod"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
+		"dot in environment": {
+			Environments: []string{"prod.us"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
 		"no projects": {
 			Environments: []string{"development"},
 		},
