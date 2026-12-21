@@ -5,9 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/env"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // resolved returns an entry whose evaluation resolved to text.
@@ -116,5 +118,46 @@ func TestEmitFiltersInternal(t *testing.T) {
 	}
 	if result.ContainsSecrets {
 		t.Error("ContainsSecrets = true when only an internal variable was secret")
+	}
+}
+
+// TestEmitAbsentEntries verifies absent warning-only entries are omitted
+// without failing emission, while absent error entries still fail closed.
+func TestEmitAbsentEntries(t *testing.T) {
+	t.Parallel()
+
+	warnConflict := env.ExplainEntry{
+		Key:    "X",
+		Absent: true,
+		Evaluation: value.Evaluation{
+			Kind: value.Config,
+			Diagnostic: diagnostic.Finding{
+				Code:  diagnostic.NamespaceKeyConflict,
+				Level: severity.Warn,
+			},
+		},
+	}
+	f := newFixture(t,
+		warnConflict,
+		resolved("Y", "keep", false),
+	)
+	if _, err := f.service.Emit(EmitParams{}); err != nil {
+		t.Fatalf("Emit with absent warning: %v", err)
+	}
+	if len(f.renderer.entries) != 1 || f.renderer.entries[0].Key != "Y" {
+		t.Errorf("rendered entries = %+v, want only Y", f.renderer.entries)
+	}
+
+	errConflict := warnConflict
+	errConflict.Evaluation.Diagnostic.Level = severity.Error
+	f = newFixture(t,
+		errConflict,
+		resolved("Y", "keep", false),
+	)
+	if _, err := f.service.Emit(EmitParams{}); !errors.Is(err, env.ErrUnresolved) {
+		t.Errorf("Emit with absent error = %v, want ErrUnresolved", err)
+	}
+	if f.renderer.rendered {
+		t.Error("renderer called despite absent error entry")
 	}
 }

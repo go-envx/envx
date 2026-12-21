@@ -86,6 +86,9 @@ type ExplainEntry struct {
 	Secret bool
 	// Internal reports whether the variable is marked $internal: true.
 	Internal bool
+	// Absent reports whether the variable has no value in the active environment
+	// and is included only to carry a diagnostic.
+	Absent bool
 }
 
 // Environment is a complete set of materialized values with provenance. The

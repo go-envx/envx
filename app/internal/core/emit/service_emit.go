@@ -88,9 +88,14 @@ func (s *Service) Emit(params EmitParams) (EmitResult, error) {
 	emitted := make([]env.ExplainEntry, 0, len(entries))
 	containsSecrets := false
 	for i := range entries {
-		failed := !entries[i].Evaluation.Resolved ||
-			entries[i].Evaluation.Diagnostic.Level == severity.Error
-		if failed {
+		if entries[i].Evaluation.Diagnostic.Level == severity.Error {
+			unresolved = append(unresolved, entries[i].Key)
+			continue
+		}
+		if entries[i].Absent {
+			continue
+		}
+		if !entries[i].Evaluation.Resolved {
 			unresolved = append(unresolved, entries[i].Key)
 			continue
 		}

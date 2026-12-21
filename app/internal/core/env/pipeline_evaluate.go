@@ -130,6 +130,7 @@ func (e *evaluator) entry(key string) ExplainEntry {
 		Origin:     origin,
 		Secret:     e.secret(key),
 		Internal:   spec.Schema.Internal,
+		Absent:     !e.merged.present[key],
 	}
 }
 

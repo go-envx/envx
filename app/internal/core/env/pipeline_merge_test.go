@@ -8,6 +8,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // webInclude is a second fixture namespace.
@@ -273,6 +274,64 @@ func TestNamespaceKeyConflictPolicy(t *testing.T) {
 	}
 	if got.Value != "4000" || len(got.Origin.Shadowed) != 1 {
 		t.Errorf("relaxed Get = %+v, want 4000 with 1 shadowed source", got)
+	}
+}
+
+// TestNamespaceKeyConflictWarnAbsent verifies an optional variable replaced by
+// an environment-scoped definition in a later namespace is marked Absent while
+// preserving its warning-level conflict diagnostic.
+func TestNamespaceKeyConflictWarnAbsent(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().
+		base(t, appInclude, `
+			x: first
+			y: keep
+		`).
+		base(t, webInclude, `
+			x:
+			  development: second
+		`)
+
+	ws := testWorkspace()
+	ws.Projects["app"] = workspace.Project{
+		Includes:     []string{"env/app", "env/web"},
+		IncludePaths: []string{appInclude, webInclude},
+	}
+	ws.ValidateSeverities = map[string]string{"namespaceKeyConflict": "warn"}
+	s := newService(t, ws, Dependencies{EnvNamespaces: namespaces})
+
+	prod := "production"
+	explained, err := s.Explain(ExplainParams{
+		Reveal:  true,
+		Options: workspace.Settings{Env: &prod},
+	})
+	if err != nil {
+		t.Fatalf("Explain: %v", err)
+	}
+	if explained.Summary.Errors != 0 || explained.Summary.Warnings != 1 {
+		t.Fatalf("Summary = %+v, want 0 errors and 1 warning", explained.Summary)
+	}
+
+	byKey := make(map[string]ExplainEntry, len(explained.Entries))
+	for _, entry := range explained.Entries {
+		byKey[entry.Key] = entry
+	}
+	x, ok := byKey["X"]
+	if !ok {
+		t.Fatalf("missing X in %+v", explained.Entries)
+	}
+	if !x.Absent || x.Evaluation.Resolved ||
+		x.Evaluation.Diagnostic.Code != diagnostic.NamespaceKeyConflict ||
+		x.Evaluation.Diagnostic.Level != severity.Warn {
+		t.Errorf("X = %+v, want Absent with warn NAMESPACE_KEY_CONFLICT", x)
+	}
+	y, ok := byKey["Y"]
+	if !ok {
+		t.Fatalf("missing Y in %+v", explained.Entries)
+	}
+	if y.Absent || !y.Evaluation.Resolved || y.Evaluation.Value != "keep" {
+		t.Errorf("Y = %+v, want present resolved \"keep\"", y)
 	}
 }
 
