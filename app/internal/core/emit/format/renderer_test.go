@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/emit"
-	"github.com/go-envx/envx/v2/app/internal/core/emit/format"
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/core/emit"
+	"github.com/go-envx/envx/v3/app/internal/core/emit/format"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
 // entry builds a resolved entry.

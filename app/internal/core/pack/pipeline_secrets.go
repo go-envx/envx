@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"fmt"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"gopkg.in/yaml.v3"
 )
 

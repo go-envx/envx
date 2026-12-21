@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
 )
 
 // TestSetGetRoundTrip verifies Set stores an age-pq1 envelope under the

@@ -8,8 +8,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"github.com/go-envx/envx/v2/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/lib/yamlx"
 )
 
 // maxFilenameLen is the per-component filename limit on ext4, APFS, NTFS, and

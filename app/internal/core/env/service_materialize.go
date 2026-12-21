@@ -6,10 +6,10 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // MaterializeParams selects the environment to materialize and the failure

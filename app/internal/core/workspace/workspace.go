@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 )
 
 // environmentNamePattern restricts declared environments to lowercase

@@ -12,9 +12,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/v2/app/internal/lib/process"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/lib/process"
 )
 
 // program is the Bitwarden Secrets Manager CLI executable.

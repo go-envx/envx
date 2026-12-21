@@ -7,9 +7,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/strictyaml"
-	"github.com/go-envx/envx/v2/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/strictyaml"
+	"github.com/go-envx/envx/v3/app/internal/lib/yamlx"
 )
 
 const (

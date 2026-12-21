@@ -3,7 +3,7 @@ package secrets
 import (
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
 )
 
 // Reader reads one group snapshot.

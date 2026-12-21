@@ -8,8 +8,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
-	"github.com/go-envx/envx/v2/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/lib/yamlx"
 )
 
 // ErrKeyCollision indicates two distinct keys in the same namespace file

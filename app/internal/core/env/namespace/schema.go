@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 )
 
 // VarType identifies a supported $type value constraint.

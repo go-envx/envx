@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // Bundles use envx's default filenames whatever the source called its files, so

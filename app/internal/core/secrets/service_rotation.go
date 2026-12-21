@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
 )
 
 // RotateKeypairResult reports a rotated keypair and the values re-encrypted

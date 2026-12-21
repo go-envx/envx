@@ -9,7 +9,7 @@ import (
 
 	agepkg "filippo.io/age"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
 )
 
 // Algorithm identifies the age-pq1 encryption algorithm.

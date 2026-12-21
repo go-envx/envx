@@ -4,10 +4,10 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
-	"github.com/go-envx/envx/v2/app/internal/core/env/syntax"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/env/syntax"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 )
 
 // symbolTable is the substitution engine's view of the namespace.

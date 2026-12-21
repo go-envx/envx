@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	agepkg "filippo.io/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
 )
 
 // TestKeypairNewCommandErrors verifies flag, argument, cipher, and factory error

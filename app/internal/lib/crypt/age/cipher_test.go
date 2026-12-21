@@ -8,8 +8,8 @@ import (
 
 	agepkg "filippo.io/age"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
 )
 
 func TestAgeAlgorithm(t *testing.T) {

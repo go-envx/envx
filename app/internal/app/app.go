@@ -1,17 +1,17 @@
 package app
 
 import (
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/core/external/bitwarden"
-	"github.com/go-envx/envx/v2/app/internal/core/external/onepassword"
-	"github.com/go-envx/envx/v2/app/internal/core/external/passwordstate"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	secretsStore "github.com/go-envx/envx/v2/app/internal/core/secrets/filestore"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	workspaceStore "github.com/go-envx/envx/v2/app/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/external/bitwarden"
+	"github.com/go-envx/envx/v3/app/internal/core/external/onepassword"
+	"github.com/go-envx/envx/v3/app/internal/core/external/passwordstate"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	secretsStore "github.com/go-envx/envx/v3/app/internal/core/secrets/filestore"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	workspaceStore "github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 )
 
 // localEnvPathVar overrides the workspace's local env file path.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/terminal"
+	"github.com/go-envx/envx/v3/app/internal/lib/terminal"
 )
 
 // secretPromptParams supplies the input, output, and terminal dependencies for

@@ -3,9 +3,9 @@ package cli
 import (
 	"fmt"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/validate"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/validate"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
 )
 
 // table writes an aligned table of findings led by a severity banner. A clean

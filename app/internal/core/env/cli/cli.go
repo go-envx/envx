@@ -3,8 +3,8 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/lib/cliflags"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/lib/cliflags"
 )
 
 // Flags local to environment commands.

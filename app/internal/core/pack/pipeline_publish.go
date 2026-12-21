@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/atomicfile"
+	"github.com/go-envx/envx/v3/app/internal/lib/atomicfile"
 )
 
 // scratchName names the fixed staging directory inside an existing

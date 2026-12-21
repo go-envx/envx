@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // loadedNamespace is one operation-local parsed namespace file, reusable across

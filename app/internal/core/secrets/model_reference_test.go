@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 )
 
 // TestParseReference verifies references are normalized, non-references are

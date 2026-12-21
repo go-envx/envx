@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
 )
 
 // fakeProvider returns canned values and records fetched paths.

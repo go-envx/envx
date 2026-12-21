@@ -1,6 +1,6 @@
 package env
 
-import "github.com/go-envx/envx/v2/app/internal/core/env/namespace"
+import "github.com/go-envx/envx/v3/app/internal/core/env/namespace"
 
 // resolveLeaf dereferences each item of a non-opaque leaf, preserving list
 // boundaries. A nil resolver is identity.

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env/namespace"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // GetParams selects one key and the reveal policy.

@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 )
 
 // apiKeyVar is the host variable holding the API key.

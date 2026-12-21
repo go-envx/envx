@@ -9,8 +9,8 @@ import (
 
 	boxpkg "golang.org/x/crypto/nacl/box"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
 )
 
 func TestNaClBoxAlgorithm(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/terminal"
+	"github.com/go-envx/envx/v3/app/internal/lib/terminal"
 )
 
 type failingWriter struct{}

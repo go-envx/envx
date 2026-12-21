@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 )
 
 // envelopePrefix marks an algorithm-tagged ciphertext.
