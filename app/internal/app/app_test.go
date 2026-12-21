@@ -232,8 +232,11 @@ func localKeysWorkspace(t *testing.T) (dir, key string) {
 	if err := os.Remove(keysPath); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(dir, "env", "app.yaml"),
-		"greeting: hello\ntoken: secret://app/token\nurl: \"api.{{REGION}}\"\n")
+	writeFile(t, filepath.Join(dir, "env", "app.yaml"), testutil.YAML(`
+		greeting: hello
+		token: secret://app/token
+		url: "api.{{REGION}}"
+	`))
 	return dir, key
 }
 
@@ -307,23 +310,21 @@ func TestNewEnvServiceRegistersDeclaredProviders(t *testing.T) {
 	t.Parallel()
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
-	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), strings.Join([]string{
-		"environments: [dev]",
-		"secrets:",
-		"  op: {}",
-		"  bws: {}",
-		"  passwordstate: {}",
-		"projects:",
-		"  app:",
-		"    includes: [env/app]",
-		"",
-	}, "\n"))
-	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), strings.Join([]string{
-		"one: op://vault/item/field",
-		"two: bws://project/key",
-		"three: passwordstate://42",
-		"",
-	}, "\n"))
+	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), testutil.YAML(`
+		environments: [dev]
+		secrets:
+		  op: {}
+		  bws: {}
+		  passwordstate: {}
+		projects:
+		  app:
+		    includes: [env/app]
+	`))
+	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), testutil.YAML(`
+		one: op://vault/item/field
+		two: bws://project/key
+		three: passwordstate://42
+	`))
 	f, _ := countingFactory()
 	service, err := f.NewEnvService(workspaceDir)
 	if err != nil {
@@ -384,22 +385,20 @@ func TestNewValidateServiceChecksProvidersOffline(t *testing.T) {
 	t.Parallel()
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
-	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), strings.Join([]string{
-		"environments: [dev, prod]",
-		"secrets:",
-		"  bws: {project: {dev: app}}",
-		"  passwordstate: {}",
-		"projects:",
-		"  app:",
-		"    includes: [env/app]",
-		"",
-	}, "\n"))
-	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), strings.Join([]string{
-		"one: bws://project/key",
-		"two: bws://BARE_KEY",
-		"three: passwordstate://42",
-		"",
-	}, "\n"))
+	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), testutil.YAML(`
+		environments: [dev, prod]
+		secrets:
+		  bws: {project: {dev: app}}
+		  passwordstate: {}
+		projects:
+		  app:
+		    includes: [env/app]
+	`))
+	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), testutil.YAML(`
+		one: bws://project/key
+		two: bws://BARE_KEY
+		three: passwordstate://42
+	`))
 	f, _ := countingFactory()
 	service, err := f.NewValidateService(workspaceDir)
 	if err != nil {
@@ -435,15 +434,14 @@ func TestCipherIsRequiredOnlyByConsumers(t *testing.T) {
 	t.Parallel()
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
-	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), strings.Join([]string{
-		"environments: [dev]",
-		"secrets:",
-		"  cipher: rot13",
-		"projects:",
-		"  app:",
-		"    includes: [env/app]",
-		"",
-	}, "\n"))
+	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), testutil.YAML(`
+		environments: [dev]
+		secrets:
+		  cipher: rot13
+		projects:
+		  app:
+		    includes: [env/app]
+	`))
 	f, _ := countingFactory()
 
 	if _, err := f.NewEnvService(workspaceDir); err == nil {
@@ -572,16 +570,15 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
 	manifestPath := filepath.Join(workspaceDir, "envx.yaml")
-	writeFile(t, manifestPath, strings.Join([]string{
-		"environments: [dev]",
-		"secrets:",
-		"  cipher: nacl-box",
-		"projects:",
-		"  app:",
-		"    includes:",
-		"      - env/app",
-		"",
-	}, "\n"))
+	writeFile(t, manifestPath, testutil.YAML(`
+		environments: [dev]
+		secrets:
+		  cipher: nacl-box
+		projects:
+		  app:
+		    includes:
+		      - env/app
+	`))
 
 	f, _ := countingFactory()
 	secSvc, err := f.NewSecretsService(workspaceDir)
@@ -602,16 +599,15 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 	}
 
 	// Switch workspace default cipher to age-pq1.
-	writeFile(t, manifestPath, strings.Join([]string{
-		"environments: [dev]",
-		"secrets:",
-		"  cipher: age-pq1",
-		"projects:",
-		"  app:",
-		"    includes:",
-		"      - env/app",
-		"",
-	}, "\n"))
+	writeFile(t, manifestPath, testutil.YAML(`
+		environments: [dev]
+		secrets:
+		  cipher: age-pq1
+		projects:
+		  app:
+		    includes:
+		      - env/app
+	`))
 
 	secSvc, err = f.NewSecretsService(workspaceDir)
 	if err != nil {

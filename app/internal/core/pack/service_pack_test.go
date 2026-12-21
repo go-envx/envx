@@ -276,10 +276,15 @@ func TestPackFiltersSecrets(t *testing.T) {
 	f := newFixture(t, "production")
 	f.project("one", "env/one")
 	f.project("two", "env/two")
-	f.write(t, "env/one.yaml", "A: secret://shared/alpha\nL: [secret://Shared/beta]\n")
-	f.write(t, "env/two.yaml",
-		"B:\n  production: secret://shared/beta\nD: secret://shared/ghost\n",
-	)
+	f.write(t, "env/one.yaml", testutil.YAML(`
+		A: secret://shared/alpha
+		L: [secret://Shared/beta]
+	`))
+	f.write(t, "env/two.yaml", testutil.YAML(`
+		B:
+		  production: secret://shared/beta
+		D: secret://shared/ghost
+	`))
 	f.useStore(t, "envx.secrets.yaml", secrets.Group{
 		Name:      "Shared",
 		PublicKey: "PUBKEY",
@@ -337,18 +342,34 @@ func TestPackStandardizesManifest(t *testing.T) {
 		keepCipher bool
 	}{
 		{
-			"keeps other settings",
-			"secrets:\n  path: private/vault.yaml\n  cipher: nacl-box\n",
-			true,
+			name: "keeps other settings",
+			block: testutil.YAML(`
+				secrets:
+				  path: private/vault.yaml
+				  cipher: nacl-box
+			`),
+			keepCipher: true,
 		},
-		{"drops empty block", "secrets:\n  path: private/vault.yaml\n", false},
+		{
+			name: "drops empty block",
+			block: testutil.YAML(`
+				secrets:
+				  path: private/vault.yaml
+			`),
+			keepCipher: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, "production")
-			f.ws.Path = f.write(t, "config.yaml", "environments: [production]\n"+
-				tt.block+"projects:\n  app:\n    includes: [env/app]\n")
+			f.ws.Path = f.write(t, "config.yaml",
+				"environments: [production]\n"+tt.block+testutil.YAML(`
+					projects:
+					  app:
+					    includes: [env/app]
+				`),
+			)
 			f.project("app", "env/app")
 			f.write(t, "env/app.yaml", "TOKEN: secret://shared/token\n")
 			f.useStore(t, "private/vault.yaml", secrets.Group{
@@ -432,10 +453,14 @@ func TestPackNeverBundlesLocalFiles(t *testing.T) {
 func TestPackDropsLocalPaths(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "production")
-	f.ws.Path = f.write(t, "envx.yaml", "environments: [production]\n"+
-		"localEnvPath: ../machine.env\n"+
-		"localKeysPath: ../machine.keys\n"+
-		"projects:\n  app:\n    includes: [env/app]\n")
+	f.ws.Path = f.write(t, "envx.yaml", testutil.YAML(`
+		environments: [production]
+		localEnvPath: ../machine.env
+		localKeysPath: ../machine.keys
+		projects:
+		  app:
+		    includes: [env/app]
+	`))
 	f.project("app", "env/app")
 	f.write(t, "env/app.yaml", "A: b\n")
 	out := filepath.Join(t.TempDir(), "dist")

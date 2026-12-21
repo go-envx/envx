@@ -14,6 +14,7 @@ import (
 	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
 	workspaceStore "github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
 	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // fakeFactory builds a pack service from the workspace at the requested path
@@ -81,11 +82,20 @@ func writePackWorkspace(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{
-		"envx.yaml": "environments: [development, production]\n" +
-			"projects:\n" +
-			"  app:\n    includes: [env/app]\n" +
-			"  web:\n    includes: [env/web]\n",
-		"env/app.yaml": "a:\n  $default: base\n  development: dev\n  production: prod\n",
+		"envx.yaml": testutil.YAML(`
+			environments: [development, production]
+			projects:
+			  app:
+			    includes: [env/app]
+			  web:
+			    includes: [env/web]
+		`),
+		"env/app.yaml": testutil.YAML(`
+			a:
+			  $default: base
+			  development: dev
+			  production: prod
+		`),
 		"env/web.yaml": "w: base\n",
 	}
 	for path, body := range files {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/env/filestore"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // writeFile writes content to dir/name.
@@ -25,7 +26,10 @@ func TestLoad(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	const content = "host: localhost\nport: 5432\n"
+	content := testutil.YAML(`
+		host: localhost
+		port: 5432
+	`)
 	path := writeFile(t, dir, "app.yaml", content)
 	writeFile(t, dir, "empty.yaml", "")
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
@@ -15,7 +16,11 @@ func TestMarshalPreservesIndentAndComments(t *testing.T) {
 
 	var doc yaml.Node
 	if err := yaml.Unmarshal(
-		[]byte("root:\n  # keep me\n  child: value\n"),
+		[]byte(testutil.YAML(`
+			root:
+			  # keep me
+			  child: value
+		`)),
 		&doc,
 	); err != nil {
 		t.Fatalf("Unmarshal() error = %v", err)

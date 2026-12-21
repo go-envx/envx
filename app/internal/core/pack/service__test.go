@@ -9,6 +9,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
@@ -43,29 +44,33 @@ func newFixture(t *testing.T, environments ...string) *fixture {
 func newSampleFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t, "development", "production")
-	f.write(t, "envx.yaml", "environments: [development, production]\n"+
-		"projects:\n"+
-		"  api:\n    includes: [env/app, env/api]\n"+
-		"  web:\n    includes: [env/app]\n")
+	f.write(t, "envx.yaml", testutil.YAML(`
+		environments: [development, production]
+		projects:
+		  api:
+		    includes: [env/app, env/api]
+		  web:
+		    includes: [env/app]
+	`))
 	f.project("api", "env/app", "env/api")
 	f.project("web", "env/app")
-	f.write(t, "env/app.yaml",
-		"# Shared app config\n"+
-			"a:\n"+
-			"  $default: base\n"+
-			"  development: dev\n"+
-			"  production: prod\n"+
-			"\n"+
-			"token:\n"+
-			"  $internal: true\n"+
-			"  development: secret://dev/token\n"+
-			"  production: secret://shared/token\n",
-	)
-	f.write(t, "env/api.yaml",
-		"b:\n"+
-			"  $default: base\n"+
-			"  development: dev\n",
-	)
+	f.write(t, "env/app.yaml", testutil.YAML(`
+		# Shared app config
+		a:
+		  $default: base
+		  development: dev
+		  production: prod
+
+		token:
+		  $internal: true
+		  development: secret://dev/token
+		  production: secret://shared/token
+	`))
+	f.write(t, "env/api.yaml", testutil.YAML(`
+		b:
+		  $default: base
+		  development: dev
+	`))
 	f.useStore(t, "envx.secrets.yaml",
 		secrets.Group{
 			Name:      "shared",

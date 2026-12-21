@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/lib/strictyaml"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // sampleRoot is a test fixture struct representing a top-level YAML document.
@@ -32,7 +33,12 @@ type sampleSettings struct {
 func TestDecoderSuccess(t *testing.T) {
 	t.Parallel()
 
-	input := "name: test\nsettings:\n  timeout: 30\n  enabled: true\n"
+	input := testutil.YAML(`
+		name: test
+		settings:
+		  timeout: 30
+		  enabled: true
+	`)
 	dec := strictyaml.New(
 		strictyaml.WithSchema[sampleRoot]("root field"),
 	)
@@ -51,7 +57,12 @@ func TestDecoderSuccess(t *testing.T) {
 func TestDecoderSuccessWithPointerSchema(t *testing.T) {
 	t.Parallel()
 
-	input := "name: test\nsettings:\n  timeout: 30\n  enabled: true\n"
+	input := testutil.YAML(`
+		name: test
+		settings:
+		  timeout: 30
+		  enabled: true
+	`)
 	dec := strictyaml.New(
 		strictyaml.WithSchema[*sampleRoot]("root field"),
 		strictyaml.WithSchema[*sampleSettings]("setting"),
@@ -71,7 +82,11 @@ func TestDecoderSuccessWithPointerSchema(t *testing.T) {
 func TestDecoderUnknownFieldWithSuggestion(t *testing.T) {
 	t.Parallel()
 
-	input := "name: test\nsettings:\n  time-out: 30\n"
+	input := testutil.YAML(`
+		name: test
+		settings:
+		  time-out: 30
+	`)
 	dec := strictyaml.New(
 		strictyaml.WithSchema[sampleSettings]("setting"),
 	)
@@ -122,7 +137,10 @@ func TestDecoderUnknownFieldWithSuggestion(t *testing.T) {
 func TestDecoderUnknownFieldNoSuggestion(t *testing.T) {
 	t.Parallel()
 
-	input := "name: test\nbogus_key: 123\n"
+	input := testutil.YAML(`
+		name: test
+		bogus_key: 123
+	`)
 	dec := strictyaml.New(
 		strictyaml.WithSchema[sampleRoot]("root field"),
 	)
@@ -185,7 +203,11 @@ func TestDecoderUnknownContextFallback(t *testing.T) {
 func TestDecoderCustomThreshold(t *testing.T) {
 	t.Parallel()
 
-	input := "name: test\nsettings:\n  time-out: 30\n"
+	input := testutil.YAML(`
+		name: test
+		settings:
+		  time-out: 30
+	`)
 	// Edit distance between "time-out" and "timeout" is 1.
 	dec := strictyaml.New(
 		strictyaml.WithSchema[sampleSettings]("setting"),
@@ -215,7 +237,11 @@ func TestDecoderOtherErrorsPassthrough(t *testing.T) {
 
 	// A type error that is not an unknown field error
 	// (e.g. string value where int expected).
-	input := "name: test\nsettings:\n  timeout: not-a-number\n"
+	input := testutil.YAML(`
+		name: test
+		settings:
+		  timeout: not-a-number
+	`)
 	dec := strictyaml.New(
 		strictyaml.WithSchema[sampleRoot]("root field"),
 		strictyaml.WithSchema[sampleSettings]("setting"),

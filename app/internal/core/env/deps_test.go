@@ -12,7 +12,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 	"github.com/go-envx/envx/v3/app/internal/lib/process"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
-	"github.com/go-envx/envx/v3/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // secretPrefix marks values the fake resolver treats as secret references.
@@ -68,7 +68,7 @@ func newFakeNamespaces() *fakeNamespaces {
 // base sets an include's single-file namespace document from YAML.
 func (f *fakeNamespaces) base(t *testing.T, include, text string) *fakeNamespaces {
 	t.Helper()
-	f.files[include] = []byte(str.Dedent(text))
+	f.files[include] = []byte(testutil.YAML(text))
 	return f
 }
 

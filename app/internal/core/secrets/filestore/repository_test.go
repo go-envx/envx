@@ -10,7 +10,6 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets/filestore"
 	"github.com/go-envx/envx/v3/app/internal/lib/filex"
-	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
@@ -22,7 +21,7 @@ const (
 )
 
 // sampleDocument is a multi-group secrets YAML fixture with comments.
-var sampleDocument = str.Dedent(`
+var sampleDocument = testutil.YAML(`
 	# managed by envx
 	public-keys:
 	  API: pub-api
@@ -34,7 +33,7 @@ var sampleDocument = str.Dedent(`
 	    OLD: legacy
 	  web:
 	    KEY: encrypted-age-pq1:00000000:AwQF
-`) + "\n"
+`)
 
 // newRepository returns a repository over a temp document seeded with content.
 func newRepository(

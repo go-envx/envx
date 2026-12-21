@@ -26,11 +26,11 @@ func Dedent(s string, indent ...int) string {
 		}
 	}
 
-	if minIndent != 0 && minIndent != math.MaxInt {
-		for i, line := range lines {
-			if len(line) >= minIndent {
-				lines[i] = line[minIndent:]
-			}
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			lines[i] = ""
+		} else if minIndent != 0 && minIndent != math.MaxInt {
+			lines[i] = line[minIndent:]
 		}
 	}
 

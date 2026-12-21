@@ -189,14 +189,18 @@ func secretWorkspace(t *testing.T) (cfg, privateKeyEnv string) {
 	t.Helper()
 	work := t.TempDir()
 	cfg = filepath.Join(work, "envx.yaml")
-	writeFile(t, cfg, "environments: [production]\n"+
-		"secrets:\n  cipher: age-pq1\n"+
-		"projects:\n  app:\n    includes: [env/app]\n")
-	writeFile(
-		t,
-		filepath.Join(work, "env", "app.yaml"),
-		"GREETING: hello\nAPI_KEY: secret://app/api_key\n",
-	)
+	writeYAML(t, cfg, `
+		environments: [production]
+		secrets:
+		  cipher: age-pq1
+		projects:
+		  app:
+		    includes: [env/app]
+	`)
+	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+		GREETING: hello
+		API_KEY: secret://app/api_key
+	`)
 
 	mustEnvx(t, nil, "keypair", "generate", "app", "--config", cfg)
 	mustEnvx(t, nil, "secrets", "set", "app", "api_key", "s3cr3t", "--config", cfg)
@@ -207,6 +211,12 @@ func secretWorkspace(t *testing.T) (cfg, privateKeyEnv string) {
 		}
 	}
 	return cfg, privateKeyEnv
+}
+
+// writeYAML dedents body as a YAML block and writes it to path.
+func writeYAML(t *testing.T, path, body string) {
+	t.Helper()
+	writeFile(t, path, testutil.YAML(body))
 }
 
 // writeFile writes body to path, creating parent directories.

@@ -66,7 +66,10 @@ func TestRunPropagatesExitStatus(t *testing.T) {
 func TestRunWarnings(t *testing.T) {
 	t.Parallel()
 
-	s, executor := runFixture(t, "dangling: secret://db/missing\nok: fine")
+	s, executor := runFixture(t, `
+		dangling: secret://db/missing
+		ok: fine
+	`)
 	var seen []diagnostic.Finding
 	err := s.Run(RunParams{
 		Args:         []string{"x"},

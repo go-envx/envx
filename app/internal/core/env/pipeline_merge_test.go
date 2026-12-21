@@ -107,7 +107,10 @@ func TestMergeAcrossNamespaces(t *testing.T) {
 func TestMergeErrors(t *testing.T) {
 	t.Parallel()
 
-	collision := newFakeNamespaces().base(t, appInclude, "log-level: a\nlog_level: b")
+	collision := newFakeNamespaces().base(t, appInclude, `
+		log-level: a
+		log_level: b
+	`)
 	_, err := mergeFixture(
 		t, collision, "development", []string{appInclude}, resolvedSettings{},
 	)
@@ -226,7 +229,11 @@ func TestNamespaceKeyConflictPolicy(t *testing.T) {
 	t.Parallel()
 
 	namespaces := newFakeNamespaces().
-		base(t, appInclude, "port:\n  $type: integer\n  $default: 3000\n").
+		base(t, appInclude, `
+			port:
+			  $type: integer
+			  $default: 3000
+		`).
 		base(t, webInclude, "port: 4000\n")
 
 	wsStrict := testWorkspace()

@@ -92,19 +92,19 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [development]\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
-		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"CYCLE_A: \"{{CYCLE_B}}\"\n"+
-				"CYCLE_B: \"{{CYCLE_A}}\"\n"+
-				"MISSING_VAR: \"{{DOES_NOT_EXIST}}\"\n"+
-				"DANGLING_SECRET: secret://app/missing\n"+
-				"BAD_SECRET: secret://\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [development]
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
+		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+			CYCLE_A: "{{CYCLE_B}}"
+			CYCLE_B: "{{CYCLE_A}}"
+			MISSING_VAR: "{{DOES_NOT_EXIST}}"
+			DANGLING_SECRET: secret://app/missing
+			BAD_SECRET: secret://
+		`)
 
 		report, code := runValidateJSON(t, nil, cfg)
 		if code == 0 || !report.Summary.Failed {
@@ -132,17 +132,22 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [development, production]\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/a, env/b]\n",
-		)
-		writeFile(t, filepath.Join(work, "env", "a.yaml"),
-			"port:\n  $type: port\n  development: 99999\n  production: 8080\n"+
-				"required_var:\n  $required: true\n  development: ok\n"+
-				"shared: from-a\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [development, production]
+			projects:
+			  app:
+			    includes: [env/a, env/b]
+		`)
+		writeYAML(t, filepath.Join(work, "env", "a.yaml"), `
+			port:
+			  $type: port
+			  development: 99999
+			  production: 8080
+			required_var:
+			  $required: true
+			  development: ok
+			shared: from-a
+		`)
 		writeFile(t, filepath.Join(work, "env", "b.yaml"),
 			"shared: from-b\n",
 		)
@@ -166,12 +171,12 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
 			"API_KEY: secret://app/api_key\n",
 		)
@@ -205,14 +210,14 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		// Reference the encrypted key, the plaintext key, the unsupported and
 		// group-mismatched keys, and the missing-public-key group's key; leave
 		// "orphan" unreferenced.
-		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"API_KEY: secret://app/api_key\n"+
-				"PLAIN: secret://app/plain\n"+
-				"WRONG_ALG: secret://app/wrong_alg\n"+
-				"WRONG_GROUP_ALG: secret://app/wrong_group_alg\n"+
-				"STALE_KEY: secret://app/stale_key\n"+
-				"NO_PUB: secret://nopub/token\n",
-		)
+		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+			API_KEY: secret://app/api_key
+			PLAIN: secret://app/plain
+			WRONG_ALG: secret://app/wrong_alg
+			WRONG_GROUP_ALG: secret://app/wrong_group_alg
+			STALE_KEY: secret://app/stale_key
+			NO_PUB: secret://nopub/token
+		`)
 
 		// Append test records directly to envx.secrets.yaml while keeping the real
 		// encrypted app/api_key and public keys intact.
@@ -276,14 +281,14 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  cipher: nacl-box\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  cipher: nacl-box
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
 			"TOKEN: secret://legacy/token\n",
 		)
@@ -292,14 +297,14 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 
 		// Switching the workspace cipher to age-pq1 keeps existing nacl-box
 		// groups valid under default validate --strict.
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  cipher: age-pq1\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  cipher: age-pq1
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		cleanReport, cleanCode := runValidateJSON(t, nil, cfg, "--strict")
 		if cleanCode != 0 || cleanReport.Summary.Failed || len(cleanReport.Findings) != 0 {
 			t.Fatalf(
@@ -309,16 +314,16 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		}
 
 		// Opting into algorithmMismatch flags both the public key and stored secret.
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  cipher: age-pq1\n"+
-				"validate:\n"+
-				"  algorithmMismatch: warn\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  cipher: age-pq1
+			validate:
+			  algorithmMismatch: warn
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		warnReport, warnCode := runValidateJSON(t, nil, cfg)
 		if warnCode != 0 || warnReport.Summary.Failed || warnReport.Summary.Warnings != 2 {
 			t.Fatalf(
@@ -371,16 +376,16 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		cfg, _ := secretWorkspace(t)
 		work := filepath.Dir(cfg)
 
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  cipher: age-pq1\n"+
-				"validate:\n"+
-				"  privateKeyIsUnavailable: warn\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  cipher: age-pq1
+			validate:
+			  privateKeyIsUnavailable: warn
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		// Clear the local keys file so app's private key is unavailable.
 		writeFile(t, filepath.Join(work, "envx.local.keys"), "")
 
@@ -403,12 +408,12 @@ func TestValidateExternalProviderChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
 			"TOKEN: op://vault/item/field\n",
 		)
@@ -426,18 +431,18 @@ func TestValidateExternalProviderChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  op: {}\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
-		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"GOOD_REF: op://vault/item/field\n"+
-				"BAD_REF: op://incomplete\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  op: {}
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
+		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+			GOOD_REF: op://vault/item/field
+			BAD_REF: op://incomplete
+		`)
 
 		// Empty PATH ensures the op binary cannot be found.
 		env := []string{"PATH=" + t.TempDir()}
@@ -461,19 +466,19 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 
 	work := t.TempDir()
 	cfg := filepath.Join(work, "envx.yaml")
-	writeFile(t, cfg,
-		"environments: [development]\n"+
-			"validate:\n"+
-			"  unresolvedVariableReference: warn\n"+
-			"  secretReferenceNotFound: off\n"+
-			"projects:\n"+
-			"  app:\n"+
-			"    includes: [env/app]\n",
-	)
-	writeFile(t, filepath.Join(work, "env", "app.yaml"),
-		"MISSING_VAR: \"{{NOPE}}\"\n"+
-			"DANGLING: secret://app/missing\n",
-	)
+	writeYAML(t, cfg, `
+		environments: [development]
+		validate:
+		  unresolvedVariableReference: warn
+		  secretReferenceNotFound: off
+		projects:
+		  app:
+		    includes: [env/app]
+	`)
+	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+		MISSING_VAR: "{{NOPE}}"
+		DANGLING: secret://app/missing
+	`)
 
 	// Without --strict, a warning-only report exits 0 and off checks are dropped.
 	report, code := runValidateJSON(t, nil, cfg)

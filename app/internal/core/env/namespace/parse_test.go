@@ -3,6 +3,8 @@ package namespace
 import (
 	"strings"
 	"testing"
+
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // TestParseValidation verifies parse-time validation of flat keys, $ metadata
@@ -17,68 +19,119 @@ func TestParseValidation(t *testing.T) {
 		wantSub string
 	}{
 		{
-			name:    "unknown meta key with suggestion",
-			yaml:    "port:\n  $require: true\n",
+			name: "unknown meta key with suggestion",
+			yaml: testutil.YAML(`
+				port:
+				  $require: true
+			`),
 			wantSub: `did you mean "$required"?`,
 		},
 		{
-			name:    "undeclared environment with suggestion",
-			yaml:    "port:\n  developmnt: 3000\n",
+			name: "undeclared environment with suggestion",
+			yaml: testutil.YAML(`
+				port:
+				  developmnt: 3000
+			`),
 			wantSub: `did you mean "development"?`,
 		},
 		{
-			name:    "intra-file key collision",
-			yaml:    "app-env: a\napp_env: b\n",
+			name: "intra-file key collision",
+			yaml: testutil.YAML(`
+				app-env: a
+				app_env: b
+			`),
 			wantSub: "key collision detected",
 		},
 		{
-			name:    "nested prefix map rejected",
-			yaml:    "db:\n  development:\n    host: localhost\n",
+			name: "nested prefix map rejected",
+			yaml: testutil.YAML(`
+				db:
+				  development:
+				    host: localhost
+			`),
 			wantSub: "must be a scalar or list of scalars",
 		},
 		{
-			name:    "pattern unsupported on integer",
-			yaml:    "port:\n  $type: integer\n  $pattern: '^[0-9]+$'\n",
+			name: "pattern unsupported on integer",
+			yaml: testutil.YAML(`
+				port:
+				  $type: integer
+				  $pattern: '^[0-9]+$'
+			`),
 			wantSub: `$pattern is not supported for $type "integer"`,
 		},
 		{
-			name:    "invalid regex pattern",
-			yaml:    "name:\n  $type: string\n  $pattern: '[unclosed'\n",
+			name: "invalid regex pattern",
+			yaml: testutil.YAML(`
+				name:
+				  $type: string
+				  $pattern: '[unclosed'
+			`),
 			wantSub: "invalid $pattern",
 		},
 		{
-			name:    "min unsupported on string",
-			yaml:    "name:\n  $type: string\n  $min: 1\n",
+			name: "min unsupported on string",
+			yaml: testutil.YAML(`
+				name:
+				  $type: string
+				  $min: 1
+			`),
 			wantSub: `$min is not supported for $type "string"`,
 		},
 		{
-			name:    "max less than min",
-			yaml:    "threads:\n  $type: integer\n  $min: 10\n  $max: 2\n",
+			name: "max less than min",
+			yaml: testutil.YAML(`
+				threads:
+				  $type: integer
+				  $min: 10
+				  $max: 2
+			`),
 			wantSub: "$max (2) must be >= $min (10)",
 		},
 		{
-			name:    "enum forbidden on boolean",
-			yaml:    "flag:\n  $type: boolean\n  $enum: [true, false]\n",
+			name: "enum forbidden on boolean",
+			yaml: testutil.YAML(`
+				flag:
+				  $type: boolean
+				  $enum: [true, false]
+			`),
 			wantSub: `$enum is not supported for $type "boolean"`,
 		},
 		{
-			name:    "enum forbidden on json",
-			yaml:    "cfg:\n  $type: json\n  $enum: ['{}']\n",
+			name: "enum forbidden on json",
+			yaml: testutil.YAML(`
+				cfg:
+				  $type: json
+				  $enum: ['{}']
+			`),
 			wantSub: `$enum is not supported for $type "json"`,
 		},
 		{
-			name:    "enum choice violates type",
-			yaml:    "port:\n  $type: port\n  $enum: [80, 99999]\n",
+			name: "enum choice violates type",
+			yaml: testutil.YAML(`
+				port:
+				  $type: port
+				  $enum: [80, 99999]
+			`),
 			wantSub: "must be a valid port",
 		},
 		{
-			name:    "enum choice violates bounds",
-			yaml:    "workers:\n  $type: integer\n  $min: 1\n  $max: 8\n  $enum: [2, 16]\n",
+			name: "enum choice violates bounds",
+			yaml: testutil.YAML(`
+				workers:
+				  $type: integer
+				  $min: 1
+				  $max: 8
+				  $enum: [2, 16]
+			`),
 			wantSub: "must be <= 8",
 		},
 		{
-			name:    "unknown type with suggestion",
-			yaml:    "port:\n  $type: interger\n",
+			name: "unknown type with suggestion",
+			yaml: testutil.YAML(`
+				port:
+				  $type: interger
+			`),
 			wantSub: `did you mean "integer"?`,
 		},
 	}

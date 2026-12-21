@@ -13,6 +13,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/env"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // entry builds a resolved entry.
@@ -131,9 +132,15 @@ func TestRenderSecretBundleKey(t *testing.T) {
 		Target: emit.TargetKubernetesBundle, Only: emit.OnlySecrets,
 	})
 	body := "{\n  \"API_KEY\": \"abc123\",\n  \"DB_PASSWORD\": \"s3cr3t\"\n}\n"
-	want := "apiVersion: v1\nkind: Secret\nmetadata:\n  name: api-secrets\n" +
-		"type: Opaque\ndata:\n  secrets.json: " +
-		base64.StdEncoding.EncodeToString([]byte(body)) + "\n"
+	want := testutil.YAML(`
+		apiVersion: v1
+		kind: Secret
+		metadata:
+		  name: api-secrets
+		type: Opaque
+		data:
+		  secrets.json: ` + base64.StdEncoding.EncodeToString([]byte(body)) + `
+	`)
 	if got != want {
 		t.Errorf("bundle = %q, want %q", got, want)
 	}
@@ -154,8 +161,14 @@ func TestRenderEmpty(t *testing.T) {
 		{options: emit.EmitOptions{Target: emit.TargetKubernetes}},
 		{
 			options: emit.EmitOptions{Target: emit.TargetKubernetes, Only: emit.OnlySecrets},
-			want: "apiVersion: v1\nkind: Secret\nmetadata:\n  name: api-secrets\n" +
-				"type: Opaque\ndata: {}\n",
+			want: testutil.YAML(`
+				apiVersion: v1
+				kind: Secret
+				metadata:
+				  name: api-secrets
+				type: Opaque
+				data: {}
+			`),
 		},
 	}
 	for _, tt := range tests {

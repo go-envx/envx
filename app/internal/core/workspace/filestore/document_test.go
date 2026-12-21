@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
-	"github.com/go-envx/envx/v3/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // TestParseDocumentDetectsIndent verifies parseDocument reports the source
@@ -21,7 +21,7 @@ func TestParseDocumentDetectsIndent(t *testing.T) {
 		want int
 	}{
 		"two spaces": {
-			body: str.Dedent(`
+			body: testutil.YAML(`
 				environments:
 				  - development
 				projects:
@@ -32,7 +32,7 @@ func TestParseDocumentDetectsIndent(t *testing.T) {
 			want: 2,
 		},
 		"four spaces": {
-			body: str.Dedent(`
+			body: testutil.YAML(`
 				environments:
 				    - development
 				projects:
@@ -43,7 +43,7 @@ func TestParseDocumentDetectsIndent(t *testing.T) {
 			want: 4,
 		},
 		"flow style defaults to two": {
-			body: str.Dedent(`
+			body: testutil.YAML(`
 				environments: [development]
 				projects: {api: {includes: [env/x]}}
 			`),
@@ -72,12 +72,12 @@ func TestParseDocumentAppliesDefaults(t *testing.T) {
 
 	const manifestPath = "/work/envx.yaml"
 	root := filepath.Dir(manifestPath)
-	base := str.Dedent(`
+	base := testutil.YAML(`
 		environments: [dev]
 		projects:
 		  api:
 		    includes: [env/x]
-	`) + "\n"
+	`)
 
 	tests := map[string]struct {
 		body    string
@@ -91,7 +91,7 @@ func TestParseDocumentAppliesDefaults(t *testing.T) {
 			},
 		},
 		"custom store and cipher": {
-			body: base + str.Dedent(`
+			body: base + testutil.YAML(`
 				secrets:
 				  path: private/secrets.yaml
 				  cipher: nacl-box
@@ -142,19 +142,19 @@ func TestParseDocumentInvalid(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]string{
-		"no environments": str.Dedent(`
+		"no environments": testutil.YAML(`
 			projects:
 			  api:
 			    includes: [env/x]
 		`),
 		"no projects": "environments: [development]",
-		"empty include": str.Dedent(`
+		"empty include": testutil.YAML(`
 			environments: [development]
 			projects:
 			  api:
 			    includes: [""]
 		`),
-		"no includes": str.Dedent(`
+		"no includes": testutil.YAML(`
 			environments: [development]
 			projects:
 			  api:
@@ -181,7 +181,7 @@ func TestParseDocumentRejectsUnknownFields(t *testing.T) {
 		wantLabel string
 	}{
 		"unknown top-level key": {
-			body: str.Dedent(`
+			body: testutil.YAML(`
 				environments: [development]
 				projects:
 				  api:
@@ -191,7 +191,7 @@ func TestParseDocumentRejectsUnknownFields(t *testing.T) {
 			wantLabel: "manifest key",
 		},
 		"unknown settings key": {
-			body: str.Dedent(`
+			body: testutil.YAML(`
 				environments: [development]
 				settings:
 				  not_a_setting: true
@@ -202,7 +202,7 @@ func TestParseDocumentRejectsUnknownFields(t *testing.T) {
 			wantLabel: "setting",
 		},
 		"unknown secrets key": {
-			body: str.Dedent(`
+			body: testutil.YAML(`
 				environments: [development]
 				secrets:
 				  not_a_secret: true
@@ -239,7 +239,7 @@ func TestParseDocumentRejectsUnknownFields(t *testing.T) {
 func TestParseDocumentSuggestsNearestKey(t *testing.T) {
 	t.Parallel()
 
-	body := str.Dedent(`
+	body := testutil.YAML(`
 		environments: [development]
 		settings:
 		  referencePatern: '<<(.+)>>'
@@ -262,7 +262,7 @@ func TestParseDocumentSuggestsNearestKey(t *testing.T) {
 func TestParseDocumentCamelSettingsKeys(t *testing.T) {
 	t.Parallel()
 
-	body := str.Dedent(`
+	body := testutil.YAML(`
 		environments: [development]
 		settings:
 		  referencePattern: '<<(.+)>>'

@@ -199,8 +199,11 @@ func TestLocalFiles(t *testing.T) {
 
 			cfg, privateKey := secretWorkspace(t)
 			work := filepath.Dir(cfg)
-			writeFile(t, filepath.Join(work, "env", "app.yaml"),
-				"API_KEY: secret://app/api_key\nURL: \"api.{{REGION}}\"\nDECLARED: ns\n")
+			writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+				API_KEY: secret://app/api_key
+				URL: "api.{{REGION}}"
+				DECLARED: ns
+			`)
 
 			key := strings.TrimPrefix(privateKey, "ENVX_PRIVATE_KEY=")
 			if err := os.Remove(filepath.Join(work, "envx.local.keys")); err != nil {
