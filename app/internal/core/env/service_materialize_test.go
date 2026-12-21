@@ -306,6 +306,60 @@ func TestTwoPhaseValidation(t *testing.T) {
 	}
 }
 
+// TestTwoPhaseValidationMixedLists verifies offline validation determines
+// static eligibility independently for each item in a substituted list.
+func TestTwoPhaseValidationMixedLists(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		static_bad:
+		  $default: 70000
+		ports_host_mix:
+		  $type: port
+		  $default: [70000, "{{ REVIEW_PORT }}"]
+		ports_secret_mix:
+		  $type: port
+		  $default: [secret://app/port, "{{ STATIC_BAD }}"]
+		ports_host_bad:
+		  $type: port
+		  $default: [80, "{{ BAD_HOST_PORT }}"]
+	`)
+	opener := &fakeOpener{plaintext: map[string]string{"secret://app/port": "99999"}}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces:    namespaces,
+		HostEnvLookup:    hostOf("REVIEW_PORT=80", "BAD_HOST_PORT=70000"),
+		NewValueResolver: opener.open,
+	})
+
+	masked := explainEntries(t, s, ExplainParams{Reveal: false})
+	if d := masked["PORTS_HOST_MIX"].Evaluation.Diagnostic; d.Code !=
+		diagnostic.InvalidVariableValue || !strings.Contains(d.Message, "list item 1") {
+		t.Errorf(
+			"masked PORTS_HOST_MIX = %+v, want INVALID_VARIABLE_VALUE for list item 1",
+			d,
+		)
+	}
+	if d := masked["PORTS_SECRET_MIX"].Evaluation.Diagnostic; d.Code !=
+		diagnostic.InvalidVariableValue || !strings.Contains(d.Message, "list item 2") {
+		t.Errorf(
+			"masked PORTS_SECRET_MIX = %+v, want INVALID_VARIABLE_VALUE for list item 2",
+			d,
+		)
+	}
+	if code := masked["PORTS_HOST_BAD"].Evaluation.Diagnostic.Code; code != "" {
+		t.Errorf("masked PORTS_HOST_BAD code = %q, want empty (unrevealed host ref)", code)
+	}
+
+	revealed := explainEntries(t, s, ExplainParams{Reveal: true})
+	if d := revealed["PORTS_HOST_BAD"].Evaluation.Diagnostic; d.Code !=
+		diagnostic.InvalidVariableValue || !strings.Contains(d.Message, "list item 2") {
+		t.Errorf(
+			"revealed PORTS_HOST_BAD = %+v, want INVALID_VARIABLE_VALUE for list item 2",
+			d,
+		)
+	}
+}
+
 // TestHostFallbackRecordsFile verifies the fallback winner names the file.
 func TestHostFallbackRecordsFile(t *testing.T) {
 	t.Parallel()

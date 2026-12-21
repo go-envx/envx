@@ -262,6 +262,27 @@ func (e *evaluator) isStaticItem(item string) bool {
 	return out.Kind == value.Config && out.Resolved && out.Diagnostic.IsZero()
 }
 
+// isStaticItemGraph reports whether item and every variable it transitively
+// references are static plaintext literals (no secrets, external providers, or
+// host opaque values).
+func (e *evaluator) isStaticItemGraph(
+	item string, visiting map[string]bool,
+) bool {
+	if !e.isStaticItem(item) {
+		return false
+	}
+	for _, ref := range e.op.grammar.References(item) {
+		if !e.merged.present[ref] {
+			// References a host-only variable, which is unrevealed offline.
+			return false
+		}
+		if !e.isStaticGraph(ref, visiting) {
+			return false
+		}
+	}
+	return true
+}
+
 // isStaticGraph reports whether key and every variable it transitively
 // references are static plaintext literals (no secrets, external providers, or
 // host opaque values).
@@ -277,24 +298,66 @@ func (e *evaluator) isStaticGraph(key string, visiting map[string]bool) bool {
 	defer delete(visiting, key)
 
 	for _, item := range leaf.Items {
-		if !e.isStaticItem(item) {
+		if !e.isStaticItemGraph(item, visiting) {
 			return false
-		}
-		for _, ref := range e.op.grammar.References(item) {
-			if !e.merged.present[ref] {
-				// References a host-only variable, which is unrevealed offline.
-				return false
-			}
-			if !e.isStaticGraph(ref, visiting) {
-				return false
-			}
 		}
 	}
 	return true
 }
 
+// validateStaticComposed checks statically-resolvable items of a substituted
+// leaf in offline/masked mode, skipping items that depend on secrets, external
+// providers, or host values.
+func (e *evaluator) validateStaticComposed(
+	key string,
+	composed composedLeaf,
+	schema *namespace.Schema,
+	eval *value.Evaluation,
+	findings *[]diagnostic.Finding,
+) {
+	leaf := e.merged.values[key]
+	staticItem := make([]bool, len(leaf.Items))
+	allStatic := true
+	for i, rawItem := range leaf.Items {
+		staticItem[i] = e.isStaticItemGraph(rawItem, map[string]bool{key: true})
+		if !staticItem[i] {
+			allStatic = false
+		}
+	}
+	if allStatic && schema.Required && strings.TrimSpace(composed.rendered) == "" {
+		f := e.finding(
+			diagnostic.MissingRequiredVariable,
+			"required variable is unset or blank",
+		)
+		if f.Outranks(eval.Diagnostic) {
+			eval.Diagnostic = f
+		}
+		if !slices.Contains(*findings, f) {
+			*findings = append(*findings, f)
+		}
+		return
+	}
+	for i, item := range composed.items {
+		if !staticItem[i] {
+			continue
+		}
+		if msg := schema.ValidateItem(item, true); msg != "" {
+			if composed.list {
+				msg = fmt.Sprintf("list item %d %s", i+1, msg)
+			}
+			f := e.finding(diagnostic.InvalidVariableValue, msg)
+			if f.Outranks(eval.Diagnostic) {
+				eval.Diagnostic = f
+			}
+			if !slices.Contains(*findings, f) {
+				*findings = append(*findings, f)
+			}
+		}
+	}
+}
+
 // substitution evaluates a value through the engine and validates the composed
-// value when revealed (or when statically plaintext offline).
+// value when revealed (or each statically plaintext item offline).
 func (e *evaluator) substitution(
 	key string, variable bool, schema *namespace.Schema,
 ) (value.Evaluation, []diagnostic.Finding) {
@@ -313,7 +376,7 @@ func (e *evaluator) substitution(
 		return eval, []diagnostic.Finding{eval.Diagnostic}
 	}
 
-	if e.reveal || e.isStaticGraph(key, make(map[string]bool)) {
+	if e.reveal {
 		code, msg := schema.ValidateItems(
 			composed.items, composed.list, composed.rendered,
 		)
@@ -322,13 +385,14 @@ func (e *evaluator) substitution(
 			eval.Diagnostic = f
 			return eval, []diagnostic.Finding{f}
 		}
-	}
-
-	if e.reveal {
 		eval.Value = composed.rendered
 		eval.Resolved = true
+		return eval, nil
 	}
-	return eval, nil
+
+	var findings []diagnostic.Finding
+	e.validateStaticComposed(key, composed, schema, &eval, &findings)
+	return eval, findings
 }
 
 // leaf evaluates each item of a leaf through the resolver, keeping the worst
