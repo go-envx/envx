@@ -8,6 +8,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
+// TestKind_String verifies String returns the canonical name for each Kind.
 func TestKind_String(t *testing.T) {
 	t.Parallel()
 
@@ -28,6 +29,7 @@ func TestKind_String(t *testing.T) {
 	}
 }
 
+// TestKind_Constants verifies the numeric values of Kind constants.
 func TestKind_Constants(t *testing.T) {
 	t.Parallel()
 
@@ -42,6 +44,8 @@ func TestKind_Constants(t *testing.T) {
 	}
 }
 
+// TestEvaluation_Structure verifies Evaluation preserves all fields across
+// value kinds.
 func TestEvaluation_Structure(t *testing.T) {
 	t.Parallel()
 
@@ -130,6 +134,8 @@ func TestEvaluation_Structure(t *testing.T) {
 	}
 }
 
+// TestEvaluation_IsZero verifies IsZero reports true only for the zero
+// Evaluation.
 func TestEvaluation_IsZero(t *testing.T) {
 	t.Parallel()
 

@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for "keypair new".
 const (
 	newUsage = "new"
 	newShort = "Create a standalone native keypair for use outside envx"
@@ -81,8 +82,11 @@ func newKeypairNewCommand(f Factory) *cobra.Command {
 
 // keypairNewJSON is the machine-readable form of a new keypair.
 type keypairNewJSON struct {
-	Cipher     string `json:"cipher"`
-	PublicKey  string `json:"public_key"`
+	// Cipher names the cryptographic algorithm used to generate the keypair.
+	Cipher string `json:"cipher"`
+	// PublicKey is the native-format public key.
+	PublicKey string `json:"public_key"`
+	// PrivateKey is the native-format private key.
 	PrivateKey string `json:"private_key"`
 }
 

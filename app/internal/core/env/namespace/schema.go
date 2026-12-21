@@ -34,6 +34,7 @@ const (
 	TypeIP       VarType = "ip"
 )
 
+// validVarTypes lists the string names of all supported $type values.
 var validVarTypes = []string{
 	string(TypeString),
 	string(TypeInteger),
@@ -49,22 +50,38 @@ var validVarTypes = []string{
 
 // Schema holds the validated schema rules declared for a single variable.
 type Schema struct {
-	Type     VarType
+	// Type is the declared $type constraint, defaulting to TypeString.
+	Type VarType
+	// Required reports whether the variable must have a non-blank value.
 	Required bool
+	// Internal reports whether the variable is marked $internal.
 	Internal bool
-	Enum     []string
-	Pattern  string
-	pattern  *regexp.Regexp
-	HasMin   bool
-	MinRaw   string
-	minInt   int64
+	// Enum lists the allowed scalar values when $enum is declared.
+	Enum []string
+	// Pattern is the raw regular expression string declared by $pattern.
+	Pattern string
+	// pattern is the compiled regular expression for Pattern.
+	pattern *regexp.Regexp
+	// HasMin reports whether a $min lower bound is declared.
+	HasMin bool
+	// MinRaw is the raw string form of the $min bound.
+	MinRaw string
+	// minInt holds the parsed $min bound for integer and port types.
+	minInt int64
+	// minFloat holds the parsed $min bound for float types.
 	minFloat float64
-	minDur   time.Duration
-	HasMax   bool
-	MaxRaw   string
-	maxInt   int64
+	// minDur holds the parsed $min bound for duration types.
+	minDur time.Duration
+	// HasMax reports whether a $max upper bound is declared.
+	HasMax bool
+	// MaxRaw is the raw string form of the $max bound.
+	MaxRaw string
+	// maxInt holds the parsed $max bound for integer and port types.
+	maxInt int64
+	// maxFloat holds the parsed $max bound for float types.
 	maxFloat float64
-	maxDur   time.Duration
+	// maxDur holds the parsed $max bound for duration types.
+	maxDur time.Duration
 }
 
 // effectiveType returns the schema's $type, defaulting to "string".
@@ -170,6 +187,7 @@ func (s *Schema) compileAndValidate(rawKey string) error {
 	return nil
 }
 
+// parseMin parses MinRaw into the typed lower bound for s.Type.
 func (s *Schema) parseMin() error {
 	switch s.Type {
 	case TypeInteger:
@@ -202,6 +220,7 @@ func (s *Schema) parseMin() error {
 	return nil
 }
 
+// parseMax parses MaxRaw into the typed upper bound for s.Type.
 func (s *Schema) parseMax() error {
 	switch s.Type {
 	case TypeInteger:
@@ -234,6 +253,7 @@ func (s *Schema) parseMax() error {
 	return nil
 }
 
+// maxLessThanMin reports whether the parsed upper bound is below the lower bound.
 func (s *Schema) maxLessThanMin() bool {
 	switch s.Type {
 	case TypeInteger, TypePort:

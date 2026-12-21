@@ -8,7 +8,7 @@ type Service struct {
 	deps Dependencies
 }
 
-// New verifies every dependency is present.
+// New validates deps and returns a Service.
 func New(deps Dependencies) (*Service, error) {
 	if deps.Env == nil {
 		return nil, errors.New("explainer is required")

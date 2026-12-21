@@ -11,6 +11,8 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 )
 
+// writeNamed writes content to name inside a temporary directory and returns
+// its path.
 func writeNamed(t *testing.T, name, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
@@ -20,6 +22,9 @@ func writeNamed(t *testing.T, name, content string) string {
 	return path
 }
 
+// TestFromParsesEnviron verifies From parses KEY=value entries, preserves empty
+// values and embedded equals signs, ignores malformed entries, and keeps the
+// last duplicate key.
 func TestFromParsesEnviron(t *testing.T) {
 	t.Parallel()
 
@@ -36,6 +41,8 @@ func TestFromParsesEnviron(t *testing.T) {
 	}
 }
 
+// TestNilLookupIsEmpty verifies a nil Lookup returns empty results without
+// error.
 func TestNilLookupIsEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -52,6 +59,8 @@ func TestNilLookupIsEmpty(t *testing.T) {
 	}
 }
 
+// TestDefaultEnvironUsesProcess verifies NewLookup falls back to os.Environ
+// when Options.Environ is nil.
 func TestDefaultEnvironUsesProcess(t *testing.T) {
 	t.Setenv("LIB_HOSTENV_PRESENT", "yes")
 
@@ -61,6 +70,8 @@ func TestDefaultEnvironUsesProcess(t *testing.T) {
 	}
 }
 
+// TestAllReturnsCopy verifies mutating the map returned by All does not affect
+// cached variables.
 func TestAllReturnsCopy(t *testing.T) {
 	t.Parallel()
 
@@ -73,6 +84,8 @@ func TestAllReturnsCopy(t *testing.T) {
 	}
 }
 
+// TestValuesReturnsValuesByName verifies Values extracts raw string values and
+// handles a nil Lookup.
 func TestValuesReturnsValuesByName(t *testing.T) {
 	t.Parallel()
 
@@ -86,6 +99,8 @@ func TestValuesReturnsValuesByName(t *testing.T) {
 	}
 }
 
+// TestPrecedence verifies process environment variables override dotenv file
+// values, including when the process value is empty.
 func TestPrecedence(t *testing.T) {
 	t.Parallel()
 
@@ -116,6 +131,8 @@ func TestPrecedence(t *testing.T) {
 	}
 }
 
+// TestMissingFileIsEmpty verifies a nonexistent dotenv file is treated as empty
+// without error.
 func TestMissingFileIsEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -129,6 +146,8 @@ func TestMissingFileIsEmpty(t *testing.T) {
 	}
 }
 
+// TestUnreadableFileErrors verifies an unreadable file path returns an error
+// naming the path.
 func TestUnreadableFileErrors(t *testing.T) {
 	t.Parallel()
 
@@ -143,6 +162,8 @@ func TestUnreadableFileErrors(t *testing.T) {
 	}
 }
 
+// TestParseDotenv verifies dotenv comments, quoting, exports, empty values, and
+// duplicate keys are parsed accurately.
 func TestParseDotenv(t *testing.T) {
 	t.Parallel()
 
@@ -185,6 +206,8 @@ func TestParseDotenv(t *testing.T) {
 	}
 }
 
+// TestMalformedFileNamesFile verifies syntax errors include the dotenv file
+// path.
 func TestMalformedFileNamesFile(t *testing.T) {
 	t.Parallel()
 
@@ -195,6 +218,8 @@ func TestMalformedFileNamesFile(t *testing.T) {
 	}
 }
 
+// TestFileVarOverridesFile verifies Options.FileVar replaces Options.File when
+// set to a non-empty process variable.
 func TestFileVarOverridesFile(t *testing.T) {
 	t.Parallel()
 
@@ -235,6 +260,8 @@ func TestFileVarOverridesFile(t *testing.T) {
 	}
 }
 
+// TestReadsOnceAndMemoizesErrors verifies the environment is read once and load
+// errors are memoized across calls.
 func TestReadsOnceAndMemoizesErrors(t *testing.T) {
 	t.Parallel()
 
@@ -265,6 +292,8 @@ func TestReadsOnceAndMemoizesErrors(t *testing.T) {
 	}
 }
 
+// TestConcurrentFirstReads verifies concurrent initial reads invoke the
+// environment loader only once.
 func TestConcurrentFirstReads(t *testing.T) {
 	t.Parallel()
 

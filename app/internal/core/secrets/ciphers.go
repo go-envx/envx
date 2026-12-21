@@ -9,8 +9,11 @@ import (
 // Ciphers holds the workspace's supported cryptographic engines alongside the
 // configured target cipher used for new keypairs.
 type Ciphers struct {
-	target      Cipher
-	ordered     []Cipher
+	// target is the cipher selected for new keypairs.
+	target Cipher
+	// ordered holds registered ciphers in registration order.
+	ordered []Cipher
+	// byAlgorithm maps algorithm identifiers to their registered ciphers.
 	byAlgorithm map[string]Cipher
 }
 
@@ -62,6 +65,7 @@ func (c *Ciphers) Algorithms() []string {
 	return algorithms
 }
 
+// unsupportedAlgorithmError formats an error listing the supported algorithms.
 func unsupportedAlgorithmError(algorithm string, supported []string) error {
 	return fmt.Errorf(
 		"unsupported cipher algorithm: %q (supported: %s)",

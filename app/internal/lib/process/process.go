@@ -21,8 +21,11 @@ var ErrNoCommand = errors.New("no command specified")
 // Command specifies a subprocess invocation, its injected environment,
 // and its stream bundle.
 type Command struct {
-	Args    []string
-	Env     map[string]string
+	// Args holds the program and its arguments; no shell is involved.
+	Args []string
+	// Env is the complete child environment; nil or empty produces an empty one.
+	Env map[string]string
+	// Streams routes the child's standard input, output, and error streams.
 	Streams stdio.Streams
 }
 
@@ -55,7 +58,7 @@ func Run(command Command) error {
 	cmd.Stderr = streams.ErrOut
 	cmd.Env = mapToEnv(command.Env)
 
-	// Registered before Start so a signal arriving during startup cannot orphan the child.
+	// Register before Start so a signal during startup cannot orphan the child.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, forwardedSignals...)
 	defer signal.Stop(sigCh)

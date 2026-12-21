@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the explain command.
 const (
 	explainUsage = "explain <project> [key]"
 	explainShort = "Show where each resolved value came from"
@@ -46,24 +47,20 @@ func NewExplainCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(explainExample, 2),
 		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments.
 			project := args[0]
 			key := arg.Optional(args, 1)
 
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			reveal := revealFlag.Value(cmd)
 			absolute := absoluteFlag.Value(cmd)
 			output := outputFlag.Value(cmd)
 			settings := workspacecli.Settings(cmd)
 
-			// Obtain the environment service using the configuration path.
 			envService, err := f.NewEnvService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Perform the environment explain operation.
 			result, err := envService.Explain(env.ExplainParams{
 				Project: project,
 				Key:     key,
@@ -74,18 +71,15 @@ func NewExplainCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the environment explain operation.
 			return outputExplain(console, &result, output, reveal, absolute)
 		},
 	}
 
-	// Bind the command-line flags.
 	outputFlag.Bind(cmd)
 	revealFlag.Bind(cmd)
 	absoluteFlag.Bind(cmd)
@@ -96,8 +90,11 @@ func NewExplainCommand(f Factory) *cobra.Command {
 
 // explainRenderer renders an ExplainResult to the console.
 type explainRenderer struct {
-	console  *printer.Printer
-	reveal   bool
+	// console writes formatted output to the command streams.
+	console *printer.Printer
+	// reveal includes resolved plaintext values in the output.
+	reveal bool
+	// absolute formats source paths as absolute paths instead of relative ones.
 	absolute bool
 }
 

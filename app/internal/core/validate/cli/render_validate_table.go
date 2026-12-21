@@ -45,10 +45,8 @@ func (r validateRenderer) table(report validate.Report) error {
 	return nil
 }
 
-// scope renders a finding's scope: the "project/environment" it was observed in
-// for a reference finding, or "secrets" for a store-level finding. "store" is an
-// internal term; users know the secrets store as envx.secrets.yaml, so the scope reads
-// "secrets" rather than exposing the implementation concept.
+// scope renders a finding's scope as "project/environment" for resolution
+// findings, or "secrets" for store-level findings.
 func (r validateRenderer) scope(f diagnostic.Finding) string {
 	if f.Project == "" && f.Environment == "" {
 		return "secrets"

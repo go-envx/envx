@@ -100,8 +100,7 @@ func writePackWorkspace(t *testing.T) string {
 	return filepath.Join(root, "envx.yaml")
 }
 
-// seedPackDir creates dir and writes one stale file into it, returning the stale
-// file's path so a test can assert whether it survived.
+// seedPackDir creates dir, writes a stale file into it, and returns its path.
 func seedPackDir(t *testing.T, dir string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o750); err != nil {

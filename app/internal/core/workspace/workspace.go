@@ -16,9 +16,7 @@ import (
 // keys and ensuring predictable cross-platform naming.
 var environmentNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
-// SchemaDocsURL is the manifest schema reference pointed to when a key is
-// rejected, so a user gets the authoritative key list without the error naming
-// internal Go types.
+// SchemaDocsURL is the URL of the workspace manifest schema reference.
 const SchemaDocsURL = "https://go-envx.github.io/envx/configuration/schema/"
 
 // LocalFilePattern matches every machine-local envx file that must never be committed.
@@ -26,14 +24,21 @@ const LocalFilePattern = "envx.local.*"
 
 // Workspace represents the validated workspace domain entity.
 type Workspace struct {
+	// Path is the absolute path to the workspace manifest file.
 	Path string
+	// Root is the workspace root directory containing the manifest.
 	Root string
 	// Indent is the block indentation for rewritten YAML, within 2 to 9.
-	Indent             int
-	Environments       []string
-	Projects           map[string]Project
-	Settings           Settings
-	Secrets            SecretsConfig
+	Indent int
+	// Environments lists the declared environment names in declaration order.
+	Environments []string
+	// Projects maps declared project names to their definitions.
+	Projects map[string]Project
+	// Settings holds workspace-level resolution defaults.
+	Settings Settings
+	// Secrets configures the workspace secrets store and external providers.
+	Secrets SecretsConfig
+	// ValidateSeverities maps diagnostic check names to configured severities.
 	ValidateSeverities map[string]string
 	// LocalEnvPath is the absolute machine-local variables file; it may not exist.
 	LocalEnvPath string
@@ -48,24 +53,33 @@ type Project struct {
 	Includes []string
 	// IncludePaths are Includes joined onto the workspace root, in the same order.
 	IncludePaths []string
-	Settings     Settings
+	// Settings holds project-level resolution overrides.
+	Settings Settings
 }
 
 // Settings holds global and project-level workspace resolution options.
 type Settings struct {
-	Delimiter        *string
-	Env              *string
-	Overload         *bool
-	Prefix           *string
+	// Delimiter joins list-valued leaves into a single string.
+	Delimiter *string
+	// Env selects the target environment.
+	Env *string
+	// Overload lets file values override existing host environment variables.
+	Overload *bool
+	// Prefix is prepended to every resolved variable key.
+	Prefix *string
+	// ReferencePattern overrides the variable interpolation regex pattern.
 	ReferencePattern *string
-	Suffix           *string
+	// Suffix is appended to every resolved variable key.
+	Suffix *string
 }
 
 // SecretsConfig configures the workspace-level secrets store. A loaded workspace
 // carries an absolute SecretsPath and a non-empty Cipher.
 type SecretsConfig struct {
+	// SecretsPath is the absolute path to the secrets store file.
 	SecretsPath string
-	Cipher      string
+	// Cipher is the configured encryption algorithm name.
+	Cipher string
 	// Providers declares the enabled external providers.
 	Providers ProvidersConfig
 }

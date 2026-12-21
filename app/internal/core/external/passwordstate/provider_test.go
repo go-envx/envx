@@ -46,12 +46,14 @@ type requests struct {
 	paths []string
 }
 
+// add appends path to the recorded request list.
 func (r *requests) add(path string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.paths = append(r.paths, path)
 }
 
+// all returns a copy of all recorded request paths.
 func (r *requests) all() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -129,6 +131,8 @@ func fetch(p *passwordstate.Provider, raw, environment string) (string, error) {
 	return p.Fetch(context.Background(), qualified)
 }
 
+// TestFetchFields verifies password ID fetches with default and explicit
+// case-insensitive fields.
 func TestFetchFields(t *testing.T) {
 	t.Parallel()
 
@@ -150,6 +154,8 @@ func TestFetchFields(t *testing.T) {
 	}
 }
 
+// TestRejectsInvalidReference verifies malformed and unqualified references
+// fail without issuing HTTP requests.
 func TestRejectsInvalidReference(t *testing.T) {
 	t.Parallel()
 
@@ -172,6 +178,8 @@ func TestRejectsInvalidReference(t *testing.T) {
 	}
 }
 
+// TestQualifyOffline verifies offline availability checking and reference
+// qualification across environments.
 func TestQualifyOffline(t *testing.T) {
 	t.Parallel()
 
@@ -208,6 +216,8 @@ func TestQualifyOffline(t *testing.T) {
 	}
 }
 
+// TestFetchTitles verifies title lookups, percent decoding, and per-list
+// listing caches.
 func TestFetchTitles(t *testing.T) {
 	t.Parallel()
 
@@ -242,6 +252,8 @@ func TestFetchTitles(t *testing.T) {
 	}
 }
 
+// TestFetchTitleErrors verifies missing, case-mismatched, duplicate, and
+// missing-field title errors without leaking secret values.
 func TestFetchTitleErrors(t *testing.T) {
 	t.Parallel()
 
@@ -266,6 +278,8 @@ func TestFetchTitleErrors(t *testing.T) {
 	}
 }
 
+// TestFetchDefaultField verifies custom default field selection and per-ref
+// field overrides.
 func TestFetchDefaultField(t *testing.T) {
 	t.Parallel()
 
@@ -284,6 +298,8 @@ func TestFetchDefaultField(t *testing.T) {
 	}
 }
 
+// TestFetchUnavailable verifies configuration and missing-key errors return
+// ErrProviderUnavailable.
 func TestFetchUnavailable(t *testing.T) {
 	t.Parallel()
 
@@ -326,6 +342,8 @@ func TestFetchUnavailable(t *testing.T) {
 	}
 }
 
+// TestFetchResponseErrors verifies HTTP status, payload shape, and field-type
+// error handling without leaking response bodies.
 func TestFetchResponseErrors(t *testing.T) {
 	t.Parallel()
 
@@ -386,6 +404,8 @@ func TestFetchResponseErrors(t *testing.T) {
 	}
 }
 
+// TestFetchRequestFailure verifies transport errors return
+// ErrProviderUnavailable.
 func TestFetchRequestFailure(t *testing.T) {
 	t.Parallel()
 

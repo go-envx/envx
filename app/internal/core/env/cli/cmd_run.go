@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the run command.
 const (
 	runUsage = "run [project] -- <command> [args...]"
 	runShort = "Run a command with the merged environment for a project"
@@ -62,40 +63,31 @@ func NewRunCommand(f Factory) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments. Args validation guarantees at most one
-			// project before "--". With none, the project stays empty and the service
-			// selects the only declared one.
+			// Args validation guarantees at most one project before "--"; when
+			// omitted, project stays empty so the service selects the sole declared
+			// project.
 			var project string
 			execArgs := args
 			if cmd.ArgsLenAtDash() == 1 {
 				project, execArgs = args[0], args[1:]
 			}
 
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			ignoreErrors := ignoreErrorsFlag.Value(cmd)
 			settings := workspacecli.Settings(cmd)
 
-			// Obtain the environment service using the configuration path.
 			envService, err := f.NewEnvService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Materialize the environment and run the child with exactly it. By
-			// default a single unresolved value aborts before the child starts, so it
-			// can never receive an unresolved reference as plaintext. Under
-			// --ignore-errors each resolution failure is printed as a warning and its
-			// key is omitted, so the child still starts and inherits the omitted key
-			// from the ambient environment. Structural failures stay fatal in both
-			// modes. A non-zero or signal-terminated child exit surfaces as an
-			// *exitcode.Error so main.go can propagate it.
+			// Run returns a non-zero or signal-terminated child exit as an
+			// *exitcode.Error to preserve the child exit status.
 			return envService.Run(env.RunParams{
 				Project: project,
 				Args:    execArgs,
@@ -113,7 +105,6 @@ func NewRunCommand(f Factory) *cobra.Command {
 		},
 	}
 
-	// Bind the command-line flags.
 	ignoreErrorsFlag.Bind(cmd)
 	workspacecli.BindSettings(cmd)
 

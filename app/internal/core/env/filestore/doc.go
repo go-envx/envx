@@ -1,3 +1,2 @@
-// Package filestore implements env namespace reading and overlay writing
-// against local YAML files.
+// Package filestore reads namespace definitions from local YAML files.
 package filestore

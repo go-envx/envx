@@ -25,11 +25,12 @@ type Factory struct {
 	Environ func() []string
 }
 
-// workspaceOptions is a loaded workspace with the host lookup its services
-// share.
+// workspaceOptions pairs a loaded workspace with its host environment lookup.
 type workspaceOptions struct {
+	// workspace is the loaded workspace manifest.
 	workspace workspace.Workspace
-	hostEnv   *hostenv.Lookup
+	// hostEnv resolves variables from the process environment and local env file.
+	hostEnv *hostenv.Lookup
 }
 
 // loadWorkspaceOptions loads the workspace at configPath and pairs it with the

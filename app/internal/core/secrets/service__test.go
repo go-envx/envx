@@ -41,6 +41,7 @@ func newMultiCipherFixture(
 	)
 }
 
+// newCipherFixture returns a service wired with target and supported ciphers.
 func newCipherFixture(
 	t *testing.T,
 	target string,

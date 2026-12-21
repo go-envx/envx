@@ -12,14 +12,16 @@ import (
 )
 
 const (
+	// publicKeysField is the top-level YAML key for group public keys.
 	publicKeysField = "public-keys"
-	secretsField    = "secrets"
+	// secretsField is the top-level YAML key for group secret values.
+	secretsField = "secrets"
 
 	// suggestionThreshold is the largest edit distance for field suggestions.
 	suggestionThreshold = 3
 )
 
-// schema is the root shape of a secrets document, used for strict decoding.
+// schema defines the top-level structure of a secrets YAML document.
 type schema struct {
 	// PublicKeys maps group names to public keys.
 	PublicKeys map[string]string `yaml:"public-keys"`
@@ -32,7 +34,7 @@ type schema struct {
 type document struct {
 	// root is the editable YAML node tree.
 	root yaml.Node
-	// source is the original file content, used to restore blank lines.
+	// source holds the original file bytes for blank-line preservation.
 	source []byte
 }
 

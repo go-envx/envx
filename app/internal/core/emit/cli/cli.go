@@ -46,5 +46,6 @@ var (
 
 // Factory defines the capabilities required for the emit command.
 type Factory interface {
+	// NewEmitService builds an emit Service for the workspace at configPath.
 	NewEmitService(configPath string) (*emit.Service, error)
 }

@@ -68,6 +68,7 @@ func helper(t *testing.T, args ...string) []string {
 	return append([]string{self, helperArg}, args...)
 }
 
+// TestRunNoCommand verifies Run returns ErrNoCommand when Args is empty.
 func TestRunNoCommand(t *testing.T) {
 	t.Parallel()
 
@@ -77,6 +78,7 @@ func TestRunNoCommand(t *testing.T) {
 	}
 }
 
+// TestRunDefaultsNilStreams verifies Run succeeds when Streams is zero-valued.
 func TestRunDefaultsNilStreams(t *testing.T) {
 	t.Parallel()
 
@@ -88,6 +90,8 @@ func TestRunDefaultsNilStreams(t *testing.T) {
 	}
 }
 
+// TestRunUsesInjectedStreams verifies Run wires stdin, stdout, and stderr to
+// the provided stream bundle.
 func TestRunUsesInjectedStreams(t *testing.T) {
 	t.Parallel()
 
@@ -112,6 +116,8 @@ func TestRunUsesInjectedStreams(t *testing.T) {
 	}
 }
 
+// TestRunInjectsEnv verifies Run passes the configured environment map to the
+// child process.
 func TestRunInjectsEnv(t *testing.T) {
 	t.Parallel()
 
@@ -134,6 +140,8 @@ func TestRunInjectsEnv(t *testing.T) {
 	}
 }
 
+// TestRunNilEnvDoesNotInheritAmbient verifies nil and empty Env maps do not
+// inherit ambient process variables.
 func TestRunNilEnvDoesNotInheritAmbient(t *testing.T) {
 	// Not parallel because t.Setenv mutates the process environment.
 	ambientKey := "TEST_ENVX_AMBIENT_VAR"
@@ -173,6 +181,8 @@ func TestRunNilEnvDoesNotInheritAmbient(t *testing.T) {
 	}
 }
 
+// TestRunPropagatesExitCode verifies Run maps a non-zero child exit status to
+// an *exitcode.Error with the matching code.
 func TestRunPropagatesExitCode(t *testing.T) {
 	t.Parallel()
 
@@ -195,6 +205,8 @@ func TestRunPropagatesExitCode(t *testing.T) {
 	}
 }
 
+// TestRunCommandNotFound verifies a missing executable yields exit code 127
+// wrapping exec.ErrNotFound without writing to stderr.
 func TestRunCommandNotFound(t *testing.T) {
 	t.Parallel()
 
@@ -219,12 +231,14 @@ func TestRunCommandNotFound(t *testing.T) {
 	if !errors.Is(err, exec.ErrNotFound) {
 		t.Errorf("expected cause to be exec.ErrNotFound, got %v", exitErr.Cause)
 	}
-	// process runner does not print application diagnostics
+	// Run does not write diagnostics to stderr on start failure.
 	if stderr.Len() != 0 {
 		t.Errorf("expected empty stderr, got %q", stderr.String())
 	}
 }
 
+// TestRunCommandNotExecutable verifies a non-executable target yields exit code
+// 126.
 func TestRunCommandNotExecutable(t *testing.T) {
 	t.Parallel()
 
@@ -250,6 +264,8 @@ func TestRunCommandNotExecutable(t *testing.T) {
 	}
 }
 
+// TestMapToEnv verifies mapToEnv returns a non-nil empty slice for empty maps
+// and sorted KEY=VALUE entries otherwise.
 func TestMapToEnv(t *testing.T) {
 	t.Parallel()
 
@@ -290,6 +306,7 @@ func TestMapToEnv(t *testing.T) {
 	})
 }
 
+// TestStartFailureCode verifies start errors map to exit code 127 or 126.
 func TestStartFailureCode(t *testing.T) {
 	t.Parallel()
 
@@ -307,6 +324,8 @@ func TestStartFailureCode(t *testing.T) {
 	}
 }
 
+// TestStdinIsTerminal verifies non-file readers, pipes, and nil are not
+// reported as terminals.
 func TestStdinIsTerminal(t *testing.T) {
 	t.Parallel()
 

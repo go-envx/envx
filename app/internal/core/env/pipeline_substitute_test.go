@@ -81,8 +81,8 @@ func TestSubstituterPrecedence(t *testing.T) {
 	}
 }
 
-// TestSubstituterOpaqueHost verifies an opaque host symbol never runs
-// substitution on its value.
+// TestSubstituterSupersededFailure verifies a non-namespace reference resolves
+// from the host environment.
 func TestSubstituterSupersededFailure(t *testing.T) {
 	t.Parallel()
 

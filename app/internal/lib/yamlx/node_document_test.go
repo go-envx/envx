@@ -7,6 +7,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// newDocumentNode builds a DocumentNode containing the provided root nodes.
 func newDocumentNode(roots ...*yaml.Node) *yaml.Node {
 	return &yaml.Node{
 		Kind:    yaml.DocumentNode,
@@ -14,6 +15,8 @@ func newDocumentNode(roots ...*yaml.Node) *yaml.Node {
 	}
 }
 
+// TestEnsureDocumentMapping verifies document normalization and root-mapping
+// validation.
 func TestEnsureDocumentMapping(t *testing.T) {
 	t.Parallel()
 

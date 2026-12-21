@@ -14,27 +14,33 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/git"
 )
 
-// Template names, each matching a subdirectory of templates/.
+// Built-in template names, each matching a subdirectory of templates/.
 const (
+	// QuickStartTemplate is the multi-project starter template.
 	QuickStartTemplate = "quick-start"
-	MinimalTemplate    = "minimal"
+	// MinimalTemplate is the single-project starter template.
+	MinimalTemplate = "minimal"
 )
 
-// Each subdirectory of templates/ is one named workspace laid out exactly as it
-// should appear on disk.
+// embedded holds the built-in workspace templates under templates/, each laid
+// out as a subdirectory matching its on-disk structure.
 //
 //go:embed all:templates
 var embedded embed.FS
 
 // CreateParams defines input parameters for scaffolding a workspace template.
 type CreateParams struct {
-	Template  string
+	// Template is the name of the template to extract.
+	Template string
+	// TargetDir is the destination directory for the scaffolded files.
 	TargetDir string
-	Force     bool
+	// Force overwrites existing destination files when true.
+	Force bool
 }
 
 // CreateResult represents the outcome of scaffolding a workspace template.
 type CreateResult struct {
+	// Written lists the destination paths of all files created.
 	Written []string
 }
 
@@ -147,8 +153,8 @@ func destination(targetDir, rel string) (string, error) {
 	return filepath.Join(targetDir, local), nil
 }
 
-// checkConflicts returns an error naming every destination file that already
-// exists, so create never clobbers a user's files unless forced.
+// checkConflicts returns an error listing every path in dests that already
+// exists.
 func checkConflicts(dests []string) error {
 	var conflicts []string
 	for _, dest := range dests {

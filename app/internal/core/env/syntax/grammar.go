@@ -64,8 +64,7 @@ func (g Grammar) References(text string) []string {
 	return names
 }
 
-// HasEscape reports whether text carries an escaped reference, so substitution
-// would change it even without a live reference.
+// HasEscape reports whether text contains at least one escaped reference.
 func (g Grammar) HasEscape(text string) bool {
 	for i := 0; i+1 < len(text); i++ {
 		if text[i] != escape {

@@ -7,6 +7,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// TestNewScalarNode verifies NewScalarNode creates a tagged scalar node.
 func TestNewScalarNode(t *testing.T) {
 	t.Parallel()
 
@@ -19,6 +20,8 @@ func TestNewScalarNode(t *testing.T) {
 	}
 }
 
+// TestSetScalarNode verifies scalar formatting, tag derivation, and comment
+// preservation across supported primitive types.
 func TestSetScalarNode(t *testing.T) {
 	t.Parallel()
 
@@ -185,6 +188,8 @@ func TestSetScalarNode(t *testing.T) {
 	})
 }
 
+// TestIsScalarNode verifies tag-checked scalar node detection across node
+// kinds.
 func TestIsScalarNode(t *testing.T) {
 	t.Parallel()
 

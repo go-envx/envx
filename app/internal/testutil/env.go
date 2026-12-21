@@ -6,8 +6,7 @@ import (
 )
 
 // UnsetEnvPrefix removes every process environment variable whose name starts
-// with prefix. Call it from TestMain so ambient settings cannot reach parallel
-// tests, which cannot use t.Setenv.
+// with prefix.
 func UnsetEnvPrefix(prefix string) {
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")

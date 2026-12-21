@@ -5,9 +5,7 @@ import (
 	"runtime"
 )
 
-// BuildInfo carries the build metadata injected at link time (see main's
-// -ldflags). It is passed to NewRootCommand and rendered by the --version flag so a
-// released binary can be traced back to the exact revision it was built from.
+// BuildInfo holds link-time build metadata rendered by the --version flag.
 type BuildInfo struct {
 	// Version is the semantic version or VCS tag of the build.
 	Version string
@@ -17,9 +15,8 @@ type BuildInfo struct {
 	Date string
 }
 
-// formatVersion renders BuildInfo into the string Cobra prints for --version,
-// appending the Go toolchain version and target platform so a bug report carries
-// the full build context.
+// formatVersion formats info into a multi-line version string including the Go
+// toolchain version and target platform.
 func formatVersion(info BuildInfo) string {
 	return fmt.Sprintf(
 		"%s\ncommit: %s\nbuilt:  %s\n%s %s/%s",

@@ -8,6 +8,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// TestParse verifies YAML AST parsing, duplicate-key rejection, and
+// trailing-document rejection.
 func TestParse(t *testing.T) {
 	t.Parallel()
 

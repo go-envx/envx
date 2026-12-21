@@ -26,8 +26,8 @@
 //     PRIVATE_KEY_IS_UNAVAILABLE come only from the audit.
 //   - secrets_provider: EXTERNAL_PROVIDER_UNAVAILABLE comes only from the offline
 //     provider check, once per declared provider some winner references.
-//   - env_resolution: reference and substitution codes, plus
-//     PROPERTY_NOT_DECLARED_IN_BASE, come only from the explanation.
+//   - env_resolution: all remaining diagnostic codes (reference, substitution,
+//     schema, and merge findings) come only from the explanation.
 //
 // Findings are further deduplicated by code and subject, then sorted errors
 // first, by group, code, project, environment, and key.

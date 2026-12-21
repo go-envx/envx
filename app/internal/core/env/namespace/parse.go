@@ -55,15 +55,19 @@ type Spec struct {
 	// RawKey is the top-level YAML key as written in the namespace file.
 	RawKey string
 	// Schema holds the variable's validated metadata and constraints.
-	Schema     Schema
-	shorthand  bool
+	Schema Schema
+	// shorthand reports whether the variable was declared as a bare scalar or list.
+	shorthand bool
+	// hasDefault reports whether a $default or shorthand value is defined.
 	hasDefault bool
+	// defaultVal holds the fallback leaf when no environment entry matches.
 	defaultVal Leaf
-	byEnv      map[string]Leaf
+	// byEnv maps declared environment names to their explicit leaves.
+	byEnv map[string]Leaf
 }
 
 // ResolveForEnv selects the active value for env: explicit env -> $default -> unset.
-// It returns the leaf, the provenance Source.Key path, and whether a value is set.
+// It returns the leaf, the dotted provenance key path, and whether a value is set.
 func (s Spec) ResolveForEnv(env string) (leaf Leaf, sourceKey string, present bool) {
 	if v, ok := s.byEnv[env]; ok {
 		return v, s.RawKey + "." + env, true
@@ -77,6 +81,7 @@ func (s Spec) ResolveForEnv(env string) (leaf Leaf, sourceKey string, present bo
 	return Leaf{}, s.RawKey, false
 }
 
+// supportedMetaKeys lists the $-prefixed metadata keys recognized in a spec.
 var supportedMetaKeys = []string{
 	"$default",
 	"$required",

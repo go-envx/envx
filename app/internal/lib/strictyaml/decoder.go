@@ -18,8 +18,7 @@ import (
 const DefaultSuggestionThreshold = 3
 
 // unknownFieldPattern matches yaml.v3's "field <name> not found in type <type>"
-// diagnostic so the offending key, its line, and its owning struct can be
-// recovered and reported.
+// diagnostic, capturing the line number, field name, and struct type name.
 var unknownFieldPattern = regexp.MustCompile(
 	`^line (\d+): field (.+) not found in type (\S+)$`,
 )
@@ -32,9 +31,9 @@ type UnknownField struct {
 	Field string
 	// TypeName is the Go struct type name reported by yaml.v3.
 	TypeName string
-	// Label is the human-readable block descriptor (e.g. "setting"), or "key" by default.
+	// Label is the human-readable field descriptor, defaulting to "key".
 	Label string
-	// Suggestion is the nearest valid key within the edit distance threshold, if any.
+	// Suggestion is the nearest valid key within the edit distance threshold.
 	Suggestion string
 }
 
@@ -42,7 +41,7 @@ type UnknownField struct {
 type DecodeError struct {
 	// UnknownFields lists every rejected field with suggestions and line numbers.
 	UnknownFields []UnknownField
-	// OtherErrors captures any non-unknown-field decode errors (e.g. type mismatches).
+	// OtherErrors captures non-unknown-field decode errors such as type mismatches.
 	OtherErrors []string
 }
 
@@ -67,7 +66,9 @@ func (e *DecodeError) HasUnknownFields() bool {
 
 // fieldContext describes a struct schema for unknown-field error reporting.
 type fieldContext struct {
-	label  string
+	// label is the human-readable descriptor for fields in this struct.
+	label string
+	// schema is the reflected struct type used to collect valid YAML keys.
 	schema reflect.Type
 }
 
@@ -99,11 +100,15 @@ func WithSuggestionThreshold(threshold int) Option {
 	}
 }
 
-// Decoder performs strict YAML decoding with unknown-field diagnostics and suggestions.
+// Decoder performs strict YAML decoding with unknown-field diagnostics and
+// nearest-key suggestions.
 type Decoder struct {
-	pattern             *regexp.Regexp
+	// pattern matches yaml.v3 unknown-field diagnostic lines.
+	pattern *regexp.Regexp
+	// suggestionThreshold is the maximum edit distance for key suggestions.
 	suggestionThreshold int
-	contexts            map[string]fieldContext
+	// contexts maps struct type names to their registered field contexts.
+	contexts map[string]fieldContext
 }
 
 // New constructs a Decoder configured with the given options.
@@ -131,7 +136,8 @@ func (d *Decoder) Decode(data []byte, target any) error {
 }
 
 // wrapError inspects err and, if it is a yaml.TypeError, rewrites it into a
-// structured *DecodeError containing parsed unknown-field diagnostics and other errors.
+// structured *DecodeError containing parsed unknown-field diagnostics and
+// other errors.
 func (d *Decoder) wrapError(err error) error {
 	var typeErr *yaml.TypeError
 	if !errors.As(err, &typeErr) {

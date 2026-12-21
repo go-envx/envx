@@ -21,6 +21,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
+// createdCommentRe matches a Retain creation timestamp comment for group "api".
 var createdCommentRe = regexp.MustCompile(
 	`(?m)^# api created at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$`,
 )
@@ -477,8 +478,8 @@ func TestRetainTightensPermissions(t *testing.T) {
 	testutil.AssertPerm(t, path, 0o600)
 }
 
-// TestRetainRejectsWithoutWriting verifies invalid input, a malformed existing
-// file are rejected before any key is written.
+// TestRetainRejectsWithoutWriting verifies invalid input and a malformed
+// existing file are rejected before any key is written.
 func TestRetainRejectsWithoutWriting(t *testing.T) {
 	t.Parallel()
 

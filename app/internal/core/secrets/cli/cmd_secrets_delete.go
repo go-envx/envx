@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for "secrets delete".
 const (
 	deleteUsage = "delete <group> <key>"
 	deleteShort = "Remove one stored secret value"
@@ -33,32 +34,25 @@ func newSecretsDeleteCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(deleteExample, 2),
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments for group and key.
 			group := args[0]
 			key := args[1]
-
-			// Extract the configuration path from the command flags.
 			configPath := workspacecli.ConfigPath(cmd)
 
-			// Obtain the secrets service using the configuration path.
 			secretsService, err := f.NewSecretsService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Delete the secret value using the secrets service.
 			result, err := secretsService.DeleteSecret(group, key)
 			if err != nil {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the secret deletion operation.
 			return outputSecretsDelete(console, result)
 		},
 	}

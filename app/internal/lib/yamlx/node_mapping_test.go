@@ -7,6 +7,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// TestIsMappingNode verifies IsMappingNode identifies mapping nodes.
 func TestIsMappingNode(t *testing.T) {
 	t.Parallel()
 
@@ -47,6 +48,8 @@ func TestIsMappingNode(t *testing.T) {
 	}
 }
 
+// TestNewMappingNode verifies NewMappingNode returns an initialized mapping
+// node.
 func TestNewMappingNode(t *testing.T) {
 	t.Parallel()
 
@@ -59,6 +62,8 @@ func TestNewMappingNode(t *testing.T) {
 	}
 }
 
+// TestAppendMappingEntry verifies appending entries to a mapping node and
+// panicking on invalid target nodes.
 func TestAppendMappingEntry(t *testing.T) {
 	t.Parallel()
 
@@ -86,6 +91,7 @@ func TestAppendMappingEntry(t *testing.T) {
 	})
 }
 
+// TestFindMappingEntry verifies exact and case-insensitive mapping lookups.
 func TestFindMappingEntry(t *testing.T) {
 	t.Parallel()
 
@@ -158,6 +164,8 @@ func TestFindMappingEntry(t *testing.T) {
 	}
 }
 
+// TestFindMappingEntryReturnsNotFoundForInvalidNodes verifies non-mapping and
+// nil nodes return no match.
 func TestFindMappingEntryReturnsNotFoundForInvalidNodes(t *testing.T) {
 	t.Parallel()
 
@@ -179,17 +187,17 @@ func TestFindMappingEntryReturnsNotFoundForInvalidNodes(t *testing.T) {
 	}
 }
 
+// TestDeleteMappingEntry verifies removing mapping entries by exact or
+// case-insensitive key and panicking on invalid nodes.
 func TestDeleteMappingEntry(t *testing.T) {
 	t.Parallel()
 
 	mapping := testMapping("First", "one", "Second", "two", "Third", "three")
 
-	// Delete non-existent
 	if yamlx.DeleteMappingEntry(mapping, "nonexistent") {
 		t.Error("DeleteMappingEntry returned true for nonexistent key")
 	}
 
-	// Delete Second with IgnoreCase
 	if !yamlx.DeleteMappingEntry(mapping, "second", yamlx.IgnoreCase) {
 		t.Fatal("DeleteMappingEntry failed to delete 'second'")
 	}
@@ -201,7 +209,6 @@ func TestDeleteMappingEntry(t *testing.T) {
 		t.Errorf("unexpected content order after delete: %#v", mapping.Content)
 	}
 
-	// Delete First
 	if !yamlx.DeleteMappingEntry(mapping, "First") {
 		t.Fatal("DeleteMappingEntry failed to delete 'First'")
 	}
@@ -209,7 +216,6 @@ func TestDeleteMappingEntry(t *testing.T) {
 		t.Errorf("unexpected content after second delete: %#v", mapping.Content)
 	}
 
-	// Delete Third
 	if !yamlx.DeleteMappingEntry(mapping, "Third") {
 		t.Fatal("DeleteMappingEntry failed to delete 'Third'")
 	}
@@ -217,7 +223,6 @@ func TestDeleteMappingEntry(t *testing.T) {
 		t.Errorf("unexpected content after deleting all entries: %#v", mapping.Content)
 	}
 
-	// Panics on invalid node
 	assertPanics(t, func() {
 		yamlx.DeleteMappingEntry(nil, "key")
 	})
@@ -226,37 +231,34 @@ func TestDeleteMappingEntry(t *testing.T) {
 	})
 }
 
+// TestLookup verifies key lookup across mapping, document, nil, and scalar
+// nodes.
 func TestLookup(t *testing.T) {
 	t.Parallel()
 
 	mapping := testMapping("alpha", "1", "beta", "2")
 
-	// Found
 	val, ok := yamlx.Lookup(mapping, "alpha")
 	if !ok || val == nil || val.Value != "1" {
 		t.Errorf("Lookup(alpha) = (%v, %v), want (node(1), true)", val, ok)
 	}
 
-	// Missing
 	val, ok = yamlx.Lookup(mapping, "missing")
 	if ok || val != nil {
 		t.Errorf("Lookup(missing) = (%v, %v), want (nil, false)", val, ok)
 	}
 
-	// Nil node
 	val, ok = yamlx.Lookup(nil, "alpha")
 	if ok || val != nil {
 		t.Errorf("Lookup(nil) = (%v, %v), want (nil, false)", val, ok)
 	}
 
-	// Non-mapping node
 	scalar := &yaml.Node{Kind: yaml.ScalarNode, Value: "hello"}
 	val, ok = yamlx.Lookup(scalar, "alpha")
 	if ok || val != nil {
 		t.Errorf("Lookup(scalar) = (%v, %v), want (nil, false)", val, ok)
 	}
 
-	// Document containing mapping
 	doc := newDocumentNode(mapping)
 	val, ok = yamlx.Lookup(doc, "beta")
 	if !ok || val == nil || val.Value != "2" {
@@ -264,6 +266,8 @@ func TestLookup(t *testing.T) {
 	}
 }
 
+// TestSet verifies setting, replacing, comment preservation, and error handling
+// on mapping and document nodes.
 func TestSet(t *testing.T) {
 	t.Parallel()
 
@@ -280,7 +284,6 @@ func TestSet(t *testing.T) {
 		if !ok || got != newVal || got.Value != "updated" {
 			t.Errorf("Lookup(a) = %v, want updated node", got)
 		}
-		// b should still exist and order preserved
 		if len(mapping.Content) != 4 ||
 			mapping.Content[0].Value != "a" ||
 			mapping.Content[2].Value != "b" {
@@ -424,28 +427,25 @@ func TestSet(t *testing.T) {
 	})
 }
 
+// TestDelete verifies key deletion on mapping, document, nil, and scalar nodes.
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
 	mapping := testMapping("a", "1", "b", "2", "c", "3")
 
-	// Delete missing
 	if yamlx.Delete(mapping, "nonexistent") {
 		t.Error("Delete returned true for nonexistent key")
 	}
 
-	// Delete on nil
 	if yamlx.Delete(nil, "a") {
 		t.Error("Delete returned true for nil mapping")
 	}
 
-	// Delete on non-mapping
 	scalar := &yaml.Node{Kind: yaml.ScalarNode, Value: "hello"}
 	if yamlx.Delete(scalar, "a") {
 		t.Error("Delete returned true for scalar node")
 	}
 
-	// Delete b
 	if !yamlx.Delete(mapping, "b") {
 		t.Fatal("Delete failed for existing key b")
 	}
@@ -456,7 +456,6 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("len = %d, want 4", len(mapping.Content))
 	}
 
-	// Delete on document node
 	doc := newDocumentNode(mapping)
 	if !yamlx.Delete(doc, "a") {
 		t.Fatal("Delete failed on document node for key a")
@@ -465,7 +464,6 @@ func TestDelete(t *testing.T) {
 		t.Error("key a still found after delete")
 	}
 
-	// Delete remaining c
 	if !yamlx.Delete(mapping, "c") {
 		t.Fatal("Delete failed for key c")
 	}

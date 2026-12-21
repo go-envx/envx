@@ -41,8 +41,7 @@ type DiffResult struct {
 }
 
 // Diff compares the declared literals of two environments over one read of the
-// base namespaces. It never resolves secrets, so a changed reference is visible
-// even when both decrypt to the same plaintext. Host-only keys are not compared.
+// included namespaces without resolving secrets. Host-only keys are excluded.
 func (s *Service) Diff(params DiffParams) (DiffResult, error) {
 	op, err := s.begin(params.Project, params.Options)
 	if err != nil {
@@ -108,8 +107,8 @@ func (s *Service) diffEnvironment(op operation, environment string) (operation, 
 	return op, nil
 }
 
-// diffSide merges one side and renders each present key's declared literal
-// under its affixed output name, which still validates list rendering.
+// diffSide merges one environment side and renders each present key's declared
+// literal under its affixed output name.
 func (s *Service) diffSide(
 	namespaces []loadedNamespace, op operation,
 ) (map[string]string, error) {

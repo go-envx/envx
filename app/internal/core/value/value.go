@@ -5,6 +5,7 @@ import "github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 // Kind classifies the syntactic structure and source of an environment value.
 type Kind uint8
 
+// Kind values classifying an environment variable value.
 const (
 	// Config represents a static literal value with no dereferencing.
 	Config Kind = iota
@@ -29,13 +30,16 @@ func (k Kind) String() string {
 }
 
 // Evaluation holds the outcome of evaluating an environment variable value.
-// It carries the value kind, raw or resolved string representation, resolution status,
-// and associated diagnostic finding. A masked secret can have a canonical reference
-// in Value while Resolved remains false.
+// A masked secret can carry a canonical reference in Value while Resolved
+// remains false.
 type Evaluation struct {
-	Kind       Kind
-	Value      string
-	Resolved   bool
+	// Kind is the syntactic classification of the evaluated value.
+	Kind Kind
+	// Value is the raw, masked, or resolved string representation.
+	Value string
+	// Resolved reports whether the value was fully resolved.
+	Resolved bool
+	// Diagnostic holds any finding produced while evaluating the value.
 	Diagnostic diagnostic.Finding
 }
 

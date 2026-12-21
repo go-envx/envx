@@ -27,7 +27,8 @@ const testConfig = "/ws/envx.yaml"
 const appInclude = "/ws/env/postgres"
 
 // fakeFactory builds a real environment service over in-memory namespaces,
-// recording overlay writes and child processes instead of touching the host.
+// recording resolver reveal policies and child processes instead of touching
+// the host.
 type fakeFactory struct {
 	// configPath records the manifest path the command requested.
 	configPath string

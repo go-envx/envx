@@ -11,11 +11,11 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
-// Bundles use envx's default filenames whatever the source called its files, so
-// every bundle runs with the same `envx run --config <dir>/envx.yaml`.
 const (
+	// bundleManifestName is the default manifest filename written to a bundle.
 	bundleManifestName = "envx.yaml"
-	bundleSecretsName  = "envx.secrets.yaml" //nolint:gosec // filename, not a secret
+	// bundleSecretsName is the default secrets store filename written to a bundle.
+	bundleSecretsName = "envx.secrets.yaml" //nolint:gosec // filename, not a secret
 )
 
 // Service selects environment-scoped workspace files and publishes them as a

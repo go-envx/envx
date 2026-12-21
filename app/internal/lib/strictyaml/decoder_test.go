@@ -8,18 +8,27 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/strictyaml"
 )
 
+// sampleRoot is a test fixture struct representing a top-level YAML document.
 type sampleRoot struct {
-	Name     string         `yaml:"name"`
+	// Name is a sample scalar field.
+	Name string `yaml:"name"`
+	// Settings holds nested settings fields.
 	Settings sampleSettings `yaml:"settings"`
-	Ignored  string         `yaml:"-"`
+	// Ignored is excluded from YAML decoding via the "-" tag.
+	Ignored string `yaml:"-"`
+	// Untagged has no yaml struct tag.
 	Untagged string
 }
 
+// sampleSettings is a nested test fixture struct for decoder tests.
 type sampleSettings struct {
-	Timeout int  `yaml:"timeout"`
+	// Timeout is a sample integer setting.
+	Timeout int `yaml:"timeout"`
+	// Enabled is a sample boolean setting.
 	Enabled bool `yaml:"enabled"`
 }
 
+// TestDecoderSuccess verifies valid YAML decodes into the target struct.
 func TestDecoderSuccess(t *testing.T) {
 	t.Parallel()
 
@@ -37,6 +46,8 @@ func TestDecoderSuccess(t *testing.T) {
 	}
 }
 
+// TestDecoderSuccessWithPointerSchema verifies WithSchema accepts pointer
+// struct types.
 func TestDecoderSuccessWithPointerSchema(t *testing.T) {
 	t.Parallel()
 
@@ -55,6 +66,8 @@ func TestDecoderSuccessWithPointerSchema(t *testing.T) {
 	}
 }
 
+// TestDecoderUnknownFieldWithSuggestion verifies unknown fields report line
+// numbers, labels, and nearest-key suggestions.
 func TestDecoderUnknownFieldWithSuggestion(t *testing.T) {
 	t.Parallel()
 
@@ -104,6 +117,8 @@ func TestDecoderUnknownFieldWithSuggestion(t *testing.T) {
 	}
 }
 
+// TestDecoderUnknownFieldNoSuggestion verifies distant unknown keys omit a
+// suggestion.
 func TestDecoderUnknownFieldNoSuggestion(t *testing.T) {
 	t.Parallel()
 
@@ -136,6 +151,8 @@ func TestDecoderUnknownFieldNoSuggestion(t *testing.T) {
 	}
 }
 
+// TestDecoderUnknownContextFallback verifies unregistered types fall back to
+// the default "key" label.
 func TestDecoderUnknownContextFallback(t *testing.T) {
 	t.Parallel()
 
@@ -163,6 +180,8 @@ func TestDecoderUnknownContextFallback(t *testing.T) {
 	}
 }
 
+// TestDecoderCustomThreshold verifies custom edit-distance thresholds and
+// ignores non-positive values.
 func TestDecoderCustomThreshold(t *testing.T) {
 	t.Parallel()
 
@@ -189,6 +208,8 @@ func TestDecoderCustomThreshold(t *testing.T) {
 	}
 }
 
+// TestDecoderOtherErrorsPassthrough verifies non-unknown-field type errors are
+// preserved in DecodeError.OtherErrors.
 func TestDecoderOtherErrorsPassthrough(t *testing.T) {
 	t.Parallel()
 
@@ -222,10 +243,12 @@ func TestDecoderOtherErrorsPassthrough(t *testing.T) {
 	}
 }
 
+// TestDecoderSyntaxError verifies malformed YAML returns the raw syntax error
+// rather than a *DecodeError.
 func TestDecoderSyntaxError(t *testing.T) {
 	t.Parallel()
 
-	// Malformed YAML should return non-DecodeError directly
+	// Malformed YAML should return a non-DecodeError directly.
 	input := "name: [invalid yaml"
 	dec := strictyaml.New()
 

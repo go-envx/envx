@@ -134,7 +134,7 @@ func assertGolden(t *testing.T, name string, got []byte) {
 	}
 }
 
-// sampleReport is a mixed error/warning report used by the output tests.
+// sampleReport returns a mixed error and warning validation report.
 func sampleReport() validate.Report {
 	return validate.Report{
 		Findings: []diagnostic.Finding{

@@ -12,18 +12,24 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/terminal"
 )
 
+// failingWriter is an io.Writer that always returns an error.
 type failingWriter struct{}
 
+// Write always fails with a synthetic write error.
 func (f failingWriter) Write(p []byte) (int, error) {
 	return 0, errors.New("failing writer error")
 }
 
+// failingReader is an io.Reader that always returns an error.
 type failingReader struct{}
 
+// Read always fails with a synthetic read error.
 func (f failingReader) Read(p []byte) (int, error) {
 	return 0, errors.New("failing reader error")
 }
 
+// TestPasswordPiped verifies Password behavior when reading from non-terminal
+// streams and handling I/O errors.
 func TestPasswordPiped(t *testing.T) {
 	t.Parallel()
 
@@ -127,6 +133,8 @@ func TestPasswordPiped(t *testing.T) {
 	})
 }
 
+// TestPasswordTerminal verifies Password behavior when reading from an
+// interactive terminal file descriptor.
 func TestPasswordTerminal(t *testing.T) {
 	cleanupTerm := terminal.ExportSetIsTerminalFD(func(fd int) bool {
 		return isTerminalFDMock != nil && isTerminalFDMock(fd)
@@ -188,6 +196,7 @@ func TestPasswordTerminal(t *testing.T) {
 	})
 }
 
+// Terminal function stubs configured by TestPasswordTerminal subtests.
 var (
 	isTerminalFDMock func(int) bool
 	readPasswordMock func(int) ([]byte, error)

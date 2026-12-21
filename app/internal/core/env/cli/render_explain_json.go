@@ -7,38 +7,56 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
-// explainResultJSON is the machine-readable envelope for JSON output.
+// explainResultJSON is the JSON representation of an explain result.
 type explainResultJSON struct {
+	// Summary aggregates the diagnostic counts for the explanation.
 	Summary explainSummaryJSON `json:"summary"`
+	// Entries lists the explained environment variables.
 	Entries []explainEntryJSON `json:"entries"`
 }
 
-// explainSummaryJSON is the tagged view of the aggregated diagnostic outcome.
+// explainSummaryJSON is the JSON representation of an explanation summary.
 type explainSummaryJSON struct {
+	// Severity is the overall diagnostic severity label.
 	Severity string `json:"severity"`
-	Errors   int    `json:"errors"`
-	Warnings int    `json:"warnings"`
+	// Errors is the number of entries that failed to resolve.
+	Errors int `json:"errors"`
+	// Warnings is the number of entries that resolved with warnings.
+	Warnings int `json:"warnings"`
 }
 
-// explainEntryJSON is the exported, tagged view of an entry used for JSON output.
+// explainEntryJSON is the JSON representation of an explained entry.
 type explainEntryJSON struct {
-	Key        string            `json:"key"`
-	Type       string            `json:"type"`
-	Internal   bool              `json:"internal,omitempty"`
-	Value      string            `json:"value"`
-	Source     string            `json:"source"`
-	SourceKind string            `json:"sourceKind"`
-	SourceKey  string            `json:"sourceKey"`
-	Shadowed   []string          `json:"shadowed,omitempty"`
-	Status     explainStatusJSON `json:"status"`
-	Resolved   *string           `json:"resolved,omitempty"`
+	// Key is the environment variable name.
+	Key string `json:"key"`
+	// Type is the classified value kind.
+	Type string `json:"type"`
+	// Internal reports whether the key is marked internal.
+	Internal bool `json:"internal,omitempty"`
+	// Value is the declared raw value.
+	Value string `json:"value"`
+	// Source is the winning source path or label.
+	Source string `json:"source"`
+	// SourceKind identifies the kind of winning source.
+	SourceKind string `json:"sourceKind"`
+	// SourceKey is the key name in the winning source.
+	SourceKey string `json:"sourceKey"`
+	// Shadowed lists source paths overridden by the winner.
+	Shadowed []string `json:"shadowed,omitempty"`
+	// Status is the resolution diagnostic for the entry.
+	Status explainStatusJSON `json:"status"`
+	// Resolved holds the decrypted plaintext when revealed and resolved.
+	Resolved *string `json:"resolved,omitempty"`
 }
 
-// explainStatusJSON is the tagged view of a resolution outcome for JSON output.
+// explainStatusJSON is the JSON representation of an entry resolution status.
 type explainStatusJSON struct {
+	// Severity is the diagnostic severity label.
 	Severity string `json:"severity"`
-	Code     string `json:"code"`
-	Message  string `json:"message,omitempty"`
+	// Code is the diagnostic status code.
+	Code string `json:"code"`
+	// Message describes the diagnostic finding when present.
+	Message string `json:"message,omitempty"`
 }
 
 // json writes the summary and entries as JSON.

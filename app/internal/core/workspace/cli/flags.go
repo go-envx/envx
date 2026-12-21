@@ -91,7 +91,7 @@ func BindSettings(cmd *cobra.Command, omit ...string) {
 }
 
 // Settings returns the settings given by flag or ENVX_* variable on cmd.
-// Unset or unregistered settings stay nil so the manifest layers apply.
+// Unset or unregistered settings remain nil.
 func Settings(cmd *cobra.Command) workspace.Settings {
 	return workspace.Settings{
 		Delimiter:        delimiterFlag.Lookup(cmd),

@@ -70,8 +70,7 @@ func (r Reference) normalized() (Reference, error) {
 }
 
 // NormalizeGroup validates a group name and returns its canonical lowercase
-// form. Group names may contain ASCII letters, digits, and underscores so
-// ENVX_PRIVATE_KEY_<GROUP> is always a valid environment variable name.
+// form. Group names may contain only ASCII letters, digits, and underscores.
 func NormalizeGroup(group string) (string, error) {
 	if group == "" {
 		return "", errors.New("secret group is empty")

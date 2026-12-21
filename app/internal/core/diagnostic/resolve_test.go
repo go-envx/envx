@@ -8,6 +8,8 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
+// TestResolve verifies Resolve maps camelCase keys and severity strings to
+// canonical codes and levels.
 func TestResolve(t *testing.T) {
 	t.Parallel()
 
@@ -42,6 +44,8 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+// TestResolve_Empty verifies Resolve returns nil for nil and empty override
+// maps.
 func TestResolve_Empty(t *testing.T) {
 	t.Parallel()
 
@@ -53,6 +57,8 @@ func TestResolve_Empty(t *testing.T) {
 	}
 }
 
+// TestResolve_Errors verifies Resolve rejects unknown codes, non-camelCase
+// keys, OK, and invalid severities.
 func TestResolve_Errors(t *testing.T) {
 	t.Parallel()
 

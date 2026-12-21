@@ -13,7 +13,7 @@ var _ env.NamespaceReader = Repository{}
 // Repository reads single-file namespace definitions. The zero value is ready to use.
 type Repository struct{}
 
-// Load reads <include>.yaml.
+// Load reads the YAML namespace file at includePath, appending .yaml if absent.
 func (Repository) Load(includePath string) (env.NamespaceFile, error) {
 	path := strings.TrimSuffix(includePath, ".yaml") + ".yaml"
 	data, err := filex.Read(path)

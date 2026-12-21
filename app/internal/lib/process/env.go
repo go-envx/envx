@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// baseEnv lists the variables a CLI needs on any platform to locate its home,
+// baseEnv lists the platform variables a subprocess needs to locate its home,
 // configuration, cache, and runtime directories, and to reach the network.
 var baseEnv = []string{
 	"PATH",

@@ -12,10 +12,9 @@ import (
 )
 
 // EnsureIgnoredRule verifies targetPath is ignored by Git or appends rule, such
-// as the file name or a glob covering it, to the sibling .gitignore before
-// sensitive bytes are written. It creates parent directories if needed, and
-// leaves ignore files untouched when Git is unavailable or targetPath is already
-// ignored by an ancestor ignore rule.
+// as the file name or a glob covering it, to the sibling .gitignore. It creates
+// parent directories if needed and leaves ignore files untouched when Git is
+// unavailable or targetPath is already ignored by an ancestor rule.
 func EnsureIgnoredRule(targetPath, rule string) error {
 	if strings.TrimSpace(targetPath) == "" {
 		return errors.New("file path is empty")

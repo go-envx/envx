@@ -29,16 +29,26 @@ const (
 	maxIndent = 9
 )
 
+// manifestYAML is the YAML schema representation of a workspace manifest.
 type manifestYAML struct {
-	Settings           settingsYAML           `yaml:"settings"`
-	Environments       []string               `yaml:"environments"`
-	Projects           map[string]projectYAML `yaml:"projects"`
-	Secrets            secretsConfigYAML      `yaml:"secrets"`
-	ValidateSeverities map[string]string      `yaml:"validate"`
-	LocalEnvPath       string                 `yaml:"localEnvPath"`
-	LocalKeysPath      string                 `yaml:"localKeysPath"`
+	// Settings holds workspace-level resolution defaults.
+	Settings settingsYAML `yaml:"settings"`
+	// Environments lists the declared environment names.
+	Environments []string `yaml:"environments"`
+	// Projects maps declared project names to their YAML definitions.
+	Projects map[string]projectYAML `yaml:"projects"`
+	// Secrets configures the secrets store and external providers.
+	Secrets secretsConfigYAML `yaml:"secrets"`
+	// ValidateSeverities maps diagnostic check names to configured severities.
+	ValidateSeverities map[string]string `yaml:"validate"`
+	// LocalEnvPath overrides the path to the machine-local variables file.
+	LocalEnvPath string `yaml:"localEnvPath"`
+	// LocalKeysPath overrides the path to the machine-local private keys file.
+	LocalKeysPath string `yaml:"localKeysPath"`
 }
 
+// toWorkspace converts the decoded manifest into a workspace.Workspace,
+// resolving relative paths against path's directory and applying defaults.
 func (m manifestYAML) toWorkspace(path string, indent int) *workspace.Workspace {
 	root := filepath.Dir(path)
 
@@ -77,11 +87,16 @@ func (m manifestYAML) toWorkspace(path string, indent int) *workspace.Workspace 
 	}
 }
 
+// projectYAML is the YAML schema representation of a project definition.
 type projectYAML struct {
-	Includes []string     `yaml:"includes"`
+	// Includes lists the project's namespace paths relative to workspace root.
+	Includes []string `yaml:"includes"`
+	// Settings holds project-level resolution overrides.
 	Settings settingsYAML `yaml:"settings"`
 }
 
+// toDomain converts the decoded project into a workspace.Project, resolving
+// include paths against root.
 func (p projectYAML) toDomain(root string) workspace.Project {
 	paths := make([]string, len(p.Includes))
 	for i, include := range p.Includes {
@@ -94,15 +109,23 @@ func (p projectYAML) toDomain(root string) workspace.Project {
 	}
 }
 
+// settingsYAML is the YAML schema representation of resolution settings.
 type settingsYAML struct {
-	Delimiter        *string `yaml:"delimiter"`
-	Env              *string `yaml:"env"`
-	Overload         *bool   `yaml:"overload"`
-	Prefix           *string `yaml:"prefix"`
+	// Delimiter joins list-valued leaves into a single string.
+	Delimiter *string `yaml:"delimiter"`
+	// Env selects the target environment.
+	Env *string `yaml:"env"`
+	// Overload lets file values override existing host environment variables.
+	Overload *bool `yaml:"overload"`
+	// Prefix is prepended to every resolved variable key.
+	Prefix *string `yaml:"prefix"`
+	// ReferencePattern overrides the variable interpolation regex pattern.
 	ReferencePattern *string `yaml:"referencePattern"`
-	Suffix           *string `yaml:"suffix"`
+	// Suffix is appended to every resolved variable key.
+	Suffix *string `yaml:"suffix"`
 }
 
+// toDomain converts the decoded settings into workspace.Settings.
 func (s settingsYAML) toDomain() workspace.Settings {
 	return workspace.Settings{
 		Delimiter:        s.Delimiter,
@@ -114,9 +137,12 @@ func (s settingsYAML) toDomain() workspace.Settings {
 	}
 }
 
+// secretsConfigYAML is the YAML schema representation of the secrets block.
 type secretsConfigYAML struct {
+	// SecretsPath overrides the path to the secrets store file.
 	SecretsPath string `yaml:"path"`
-	Cipher      string `yaml:"cipher"`
+	// Cipher selects the encryption algorithm for stored secrets.
+	Cipher string `yaml:"cipher"`
 	// OnePassword enables op:// references.
 	OnePassword *cliProviderYAML `yaml:"op"`
 	// Bitwarden enables bws:// references.

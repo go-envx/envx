@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// dataValue extracts the scalar value of one data key from a rendered k8s
-// manifest, so a test can decode a Secret's single bundle body.
+// dataValue extracts the scalar value of key from a rendered Kubernetes
+// manifest.
 func dataValue(t *testing.T, manifest, key string) string {
 	t.Helper()
 	for _, line := range strings.Split(manifest, "\n") {

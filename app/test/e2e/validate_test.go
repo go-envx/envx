@@ -11,23 +11,37 @@ import (
 	"testing"
 )
 
+// validateFinding represents one finding decoded from validate JSON output.
 type validateFinding struct {
-	Severity    string `json:"severity"`
-	Project     string `json:"project"`
+	// Severity is the finding severity level.
+	Severity string `json:"severity"`
+	// Project is the project name associated with the finding.
+	Project string `json:"project"`
+	// Environment is the environment name associated with the finding.
 	Environment string `json:"environment"`
-	Key         string `json:"key"`
-	Code        string `json:"code"`
-	Message     string `json:"message"`
+	// Key is the variable, secret, or group key associated with the finding.
+	Key string `json:"key"`
+	// Code is the machine-readable validation check code.
+	Code string `json:"code"`
+	// Message is the human-readable finding description.
+	Message string `json:"message"`
 }
 
+// validateSummary represents the aggregate counts in validate JSON output.
 type validateSummary struct {
-	Failed   bool `json:"failed"`
-	Errors   int  `json:"errors"`
-	Warnings int  `json:"warnings"`
+	// Failed reports whether validation failed under the active policy.
+	Failed bool `json:"failed"`
+	// Errors is the total number of error-level findings.
+	Errors int `json:"errors"`
+	// Warnings is the total number of warning-level findings.
+	Warnings int `json:"warnings"`
 }
 
+// validateReport represents the top-level JSON report emitted by validate.
 type validateReport struct {
-	Summary  validateSummary   `json:"summary"`
+	// Summary holds the aggregate validation outcome and finding counts.
+	Summary validateSummary `json:"summary"`
+	// Findings lists every validation finding produced by the run.
 	Findings []validateFinding `json:"findings"`
 }
 
@@ -486,6 +500,7 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 	}
 }
 
+// readFileString reads the file at path as a string and fails t on error.
 func readFileString(t *testing.T, path string) string {
 	t.Helper()
 	//nolint:gosec // test-local path.
@@ -496,6 +511,8 @@ func readFileString(t *testing.T, path string) string {
 	return string(data)
 }
 
+// replaceYAMLKey replaces the first line in doc whose trimmed text starts with
+// prefix with replacement, failing t if no line matches.
 func replaceYAMLKey(t *testing.T, doc, prefix, replacement string) string {
 	t.Helper()
 	lines := strings.Split(doc, "\n")

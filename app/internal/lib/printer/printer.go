@@ -100,7 +100,6 @@ func NewPlainStreams(streams stdio.Streams) *Printer {
 }
 
 // NewPlain builds a Printer writing to out and err with styling disabled.
-// Useful in tests and non-interactive environments requiring unstyled output.
 func NewPlain(out, err io.Writer) *Printer {
 	disabled := false
 	return New(Options{Out: out, Err: err, Color: &disabled})
@@ -134,8 +133,7 @@ func (p *Printer) OutStyle() style.Styler {
 	return p.outStyle
 }
 
-// LogBlank writes an empty line to standard error, separating a banner or
-// warning from the output that follows on standard output.
+// LogBlank writes an empty line to standard error.
 func (p *Printer) LogBlank() error {
 	_, err := fmt.Fprintln(p.err)
 	return err
@@ -147,9 +145,8 @@ func (p *Printer) LogMessage(message string) error {
 	return err
 }
 
-// LogWarning writes an amber warning to standard error. The WARNING label always
-// signals severity; the glyph is added only when color is enabled, keeping plain
-// output clean for pipes, logs, and assistive tech.
+// LogWarning writes a yellow warning line to standard error. The WARNING label
+// is always included; the glyph is added only when color is enabled.
 func (p *Printer) LogWarning(message string) error {
 	body := warningLabel + " " + message
 	if p.errStyle.Enabled() {
@@ -159,10 +156,8 @@ func (p *Printer) LogWarning(message string) error {
 	return err
 }
 
-// LogError writes a red error to standard error. The ERROR label always signals
-// severity; the glyph is added only when color is enabled, keeping plain output
-// clean for pipes, logs, and assistive tech. The red matches the error severity
-// used in tables so the color is consistent across all output.
+// LogError writes a red error line to standard error. The ERROR label is always
+// included; the glyph is added only when color is enabled.
 func (p *Printer) LogError(message string) error {
 	body := errorLabel + " " + message
 	if p.errStyle.Enabled() {

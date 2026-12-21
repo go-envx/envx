@@ -1,5 +1,5 @@
-// Package cli provides CLI commands for environment resolution, inspection,
-// modification, and execution.
+// Package cli provides CLI commands for resolving, inspecting, comparing, and
+// running project environments.
 package cli
 
 import (
@@ -37,5 +37,6 @@ var (
 
 // Factory defines the capabilities required for the environment commands.
 type Factory interface {
+	// NewEnvService builds an environment Service for the workspace at configPath.
 	NewEnvService(configPath string) (*env.Service, error)
 }

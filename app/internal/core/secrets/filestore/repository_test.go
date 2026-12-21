@@ -15,10 +15,13 @@ import (
 )
 
 const (
+	// envelopeA is a valid sample encrypted envelope fixture.
 	envelopeA = "encrypted-age-pq1:00000000:AAEC"
+	// envelopeB is a second valid sample encrypted envelope fixture.
 	envelopeB = "encrypted-age-pq1:00000000:AwQF"
 )
 
+// sampleDocument is a multi-group secrets YAML fixture with comments.
 var sampleDocument = str.Dedent(`
 	# managed by envx
 	public-keys:

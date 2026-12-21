@@ -47,8 +47,7 @@ func bindSelectionFlags(cmd *cobra.Command) {
 }
 
 // selectedChecks returns the codes whose selection flags were set, in catalog
-// order. An empty result means no selection was made, which the service reads
-// as "run every check".
+// order. An empty slice indicates that no checks were explicitly selected.
 func selectedChecks(cmd *cobra.Command) []diagnostic.Code {
 	var selected []diagnostic.Code
 	for _, check := range validate.Checks() {
@@ -61,5 +60,6 @@ func selectedChecks(cmd *cobra.Command) []diagnostic.Code {
 
 // Factory defines the capabilities required for the validate command.
 type Factory interface {
+	// NewValidateService creates a validate service for the given configuration path.
 	NewValidateService(configPath string) (*validate.Service, error)
 }

@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+// TestMinimalEnv verifies MinimalEnv selects platform base variables
+// case-insensitively and adds variables matching the include regexp.
 func TestMinimalEnv(t *testing.T) {
 	t.Parallel()
 

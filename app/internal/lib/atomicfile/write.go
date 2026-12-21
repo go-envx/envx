@@ -27,12 +27,12 @@ func WritePrivate(path string, data []byte) error {
 	return write(path, data, 0o600)
 }
 
-// WriteAtomic is an alias for Write to ease transition from utils/filex.
+// WriteAtomic is an alias for Write.
 func WriteAtomic(path string, data []byte) error {
 	return Write(path, data)
 }
 
-// WriteAtomicPrivate is an alias for WritePrivate to ease transition from utils/filex.
+// WriteAtomicPrivate is an alias for WritePrivate.
 func WriteAtomicPrivate(path string, data []byte) error {
 	return WritePrivate(path, data)
 }

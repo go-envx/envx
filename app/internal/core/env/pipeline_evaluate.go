@@ -359,7 +359,7 @@ func (e *evaluator) leaf(key string) value.Evaluation {
 		eval.Resolved = eval.Resolved && out.Resolved
 	}
 	eval.Value = strings.Join(items, e.op.settings.delimiter)
-	// A resolved list must still render, as materialization requires.
+	// Reject resolved lists whose items contain the delimiter.
 	if eval.Resolved && leaf.List {
 		resolved := namespace.Leaf{Items: items, List: true}
 		path := e.merged.origins[key].Winner.Key

@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata and help text for the pack command.
 const (
 	packUsage = "pack --out <dir>"
 	packShort = "Copy an environment-scoped workspace bundle for deployment"
@@ -60,21 +61,17 @@ func NewPackCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(packExample, 2),
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			environments := envFlag.Value(cmd)
 			projects := projectFlag.Value(cmd)
 			out := outFlag.Value(cmd)
 			force := forceFlag.Value(cmd)
 
-			// Obtain the pack service using the configuration path.
 			packService, err := f.NewPackService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Copy the selected environments' and projects' files into the output
-			// directory.
 			result, err := packService.Pack(pack.PackParams{
 				Environments: environments,
 				Projects:     projects,
@@ -85,18 +82,15 @@ func NewPackCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the summary of what was written.
 			return outputPack(console, result)
 		},
 	}
 
-	// Bind the command-line flags.
 	outFlag.Bind(cmd)
 	envFlag.Bind(cmd)
 	projectFlag.Bind(cmd)
@@ -133,9 +127,7 @@ func outputPack(console *printer.Printer, result pack.PackResult) error {
 	return console.LogMessage(strings.Join(lines, "\n"))
 }
 
-// firstOr returns the first element of values, or fallback when values is empty,
-// so the run hint names a concrete project and environment when one exists and a
-// placeholder otherwise.
+// firstOr returns the first element of values, or fallback when values is empty.
 func firstOr(values []string, fallback string) string {
 	if len(values) == 0 {
 		return fallback

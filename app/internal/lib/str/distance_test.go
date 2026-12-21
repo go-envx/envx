@@ -6,6 +6,8 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/str"
 )
 
+// TestLevenshtein verifies Levenshtein edit distance for ASCII and Unicode
+// inputs.
 func TestLevenshtein(t *testing.T) {
 	t.Parallel()
 
@@ -34,6 +36,7 @@ func TestLevenshtein(t *testing.T) {
 	}
 }
 
+// TestClosest verifies closest-match selection and distance threshold handling.
 func TestClosest(t *testing.T) {
 	t.Parallel()
 

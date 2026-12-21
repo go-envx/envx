@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for "secrets set".
 const (
 	setUsage = "set <group> <key> [plaintext]"
 	setShort = "Encrypt and store one secret value"
@@ -35,7 +36,6 @@ func newSecretsSetCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(setExample, 2),
 		Args:    cobra.RangeArgs(2, 3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments.
 			group := args[0]
 			key := args[1]
 			var plaintext *string
@@ -43,17 +43,13 @@ func newSecretsSetCommand(f Factory) *cobra.Command {
 				plaintext = &args[2]
 			}
 
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 
-			// Obtain the secrets service using the configuration path.
 			secretsService, err := f.NewSecretsService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Define a function to read the secret, either from the provided
-			// plaintext argument or interactively from the user.
 			readSecret := func() (string, error) {
 				if plaintext != nil {
 					return *plaintext, nil
@@ -65,24 +61,20 @@ func newSecretsSetCommand(f Factory) *cobra.Command {
 				}).readSecret()
 			}
 
-			// Read the secret value using the defined function.
 			result, err := secretsService.SetSecret(group, key, readSecret)
 			if err != nil {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the secret storage operation.
 			return outputSecretsSet(console, result)
 		},
 	}
 
-	// Bind the command-line flags.
 	noConfirmFlag.Bind(cmd)
 
 	return cmd

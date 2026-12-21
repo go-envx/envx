@@ -12,6 +12,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
 )
 
+// TestAgeAlgorithm verifies Algorithm returns the expected age-pq1 identifier.
 func TestAgeAlgorithm(t *testing.T) {
 	t.Parallel()
 
@@ -24,6 +25,8 @@ func TestAgeAlgorithm(t *testing.T) {
 	}
 }
 
+// TestAgeEncryptDecryptRoundTrip verifies key generation, validation,
+// encryption, and decryption round-trip cleanly.
 func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -60,6 +63,8 @@ func TestAgeEncryptDecryptRoundTrip(t *testing.T) {
 	}
 }
 
+// TestAgePublicKey verifies PublicKey derives the recipient from a private key
+// and rejects invalid keys.
 func TestAgePublicKey(t *testing.T) {
 	t.Parallel()
 
@@ -82,6 +87,8 @@ func TestAgePublicKey(t *testing.T) {
 	}
 }
 
+// TestAgeRejectsWrongKey verifies Decrypt returns ErrDecrypt when given a
+// non-matching private key.
 func TestAgeRejectsWrongKey(t *testing.T) {
 	t.Parallel()
 
@@ -108,6 +115,8 @@ func TestAgeRejectsWrongKey(t *testing.T) {
 	}
 }
 
+// TestAgeReturnsNativeCiphertext verifies Encrypt returns binary age ciphertext
+// rather than ASCII-armored output.
 func TestAgeReturnsNativeCiphertext(t *testing.T) {
 	t.Parallel()
 
@@ -128,6 +137,8 @@ func TestAgeReturnsNativeCiphertext(t *testing.T) {
 	}
 }
 
+// TestAgeValidateKeypairErrors verifies ValidateKeypair rejects malformed,
+// prefixed, and mismatched keys.
 func TestAgeValidateKeypairErrors(t *testing.T) {
 	t.Parallel()
 
@@ -167,6 +178,8 @@ func TestAgeValidateKeypairErrors(t *testing.T) {
 	}
 }
 
+// TestAgeEncryptDecryptInvalidKey verifies Encrypt and Decrypt return
+// ErrInvalidKey for malformed keys.
 func TestAgeEncryptDecryptInvalidKey(t *testing.T) {
 	t.Parallel()
 
@@ -184,6 +197,8 @@ func TestAgeEncryptDecryptInvalidKey(t *testing.T) {
 	}
 }
 
+// TestAgeRejectsClassicX25519Keys verifies classic X25519 age keys are rejected
+// by all cipher operations.
 func TestAgeRejectsClassicX25519Keys(t *testing.T) {
 	t.Parallel()
 

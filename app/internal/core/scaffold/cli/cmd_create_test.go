@@ -134,8 +134,8 @@ func TestCreateCommandFactoryError(t *testing.T) {
 	}
 }
 
-// TestOutputCreate verifies the scaffold summary lists the written files and the
-// first command to try.
+// TestOutputCreate verifies the scaffold summary lists the written files and
+// the getting-started link.
 func TestOutputCreate(t *testing.T) {
 	t.Parallel()
 

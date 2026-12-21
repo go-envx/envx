@@ -39,8 +39,7 @@ type mergedEnv struct {
 	overridden map[string]namespace.Leaf
 	// conflicts records cross-include key conflicts keyed by canonical key.
 	conflicts map[string]string
-	// hostOnly holds process variables not matching any declared namespace key
-	// (only populated when union is true).
+	// hostOnly holds process variables not matching any declared namespace key.
 	hostOnly map[string]string
 	// hostOnlyOrigins records provenance for hostOnly keys.
 	hostOnlyOrigins map[string]Origin
@@ -154,9 +153,8 @@ func affixKey(key, prefix, suffix string) string {
 // applyHost selects between namespace and op's host values using affixed keys
 // to match host overrides. Without overload a host value wins and the namespace
 // source is shadowed; with overload a present namespace value wins and the host
-// source is shadowed. union records host-only process variables so a
-// materialized child sees the complete environment, except values read from the
-// local env file, which never reach the child as host-only keys.
+// source is shadowed. When union is true, process-only host variables (excluding
+// local env file entries) are also recorded in hostOnly.
 func (m *mergedEnv) applyHost(op operation, union bool) {
 	overload := op.settings.overload
 	claimedHostKeys := make(map[string]bool, len(m.specs))
@@ -240,8 +238,7 @@ func (m *mergedEnv) opaque(key string) bool {
 	return m.values[key].Opaque
 }
 
-// symbols is a lazy symbol table resolving winners on demand, so unreferenced
-// failures never block a read.
+// symbols returns a lazy symbolTable that resolves winning leaves on demand.
 func (m *mergedEnv) symbols(resolver ValueResolver, op operation) symbolTable {
 	return symbolTable{
 		declared: func(name string) bool { return m.present[name] },

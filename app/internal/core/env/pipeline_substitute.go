@@ -23,8 +23,11 @@ type symbolTable struct {
 
 // composedLeaf holds the substituted items and rendered string of one variable.
 type composedLeaf struct {
-	items    []string
-	list     bool
+	// items holds the substituted leaf items.
+	items []string
+	// list reports whether the leaf is a YAML list.
+	list bool
+	// rendered is the final rendered string value.
 	rendered string
 }
 
@@ -51,9 +54,12 @@ type substituter struct {
 
 // rawLeaf memoizes one symbol's unsubstituted leaf.
 type rawLeaf struct {
+	// leaf is the unsubstituted leaf returned by the symbol table.
 	leaf namespace.Leaf
+	// path is the dotted provenance key path for the leaf.
 	path string
-	err  error
+	// err records any error returned while loading the leaf.
+	err error
 }
 
 // newSubstituter builds an engine for one operation.

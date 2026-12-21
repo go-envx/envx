@@ -2,7 +2,7 @@ package diagnostic
 
 import "github.com/go-envx/envx/v3/app/internal/lib/severity"
 
-// Definitions of diagnostic codes and their severity levels.
+// definitions lists every reportable diagnostic code and its default severity.
 // Keep these definitions consistent with the codes in registry.go.
 var definitions = []Definition{
 	{

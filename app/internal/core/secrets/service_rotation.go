@@ -40,7 +40,7 @@ type RotateKeypairsResult struct {
 }
 
 // RotateKeypairs rotates each group in turn, continuing past failures. Every
-// local env file entry it writes shares the timestamp of this call. It returns
+// retained key entry it writes shares the timestamp of this call. It returns
 // the rotated groups, the names of any groups that failed, and an error joining
 // every failure.
 func (s *Service) RotateKeypairs(
@@ -114,8 +114,8 @@ func (s *Service) RotateKeypair(
 	return s.rotateKeypair(group, algorithm, time.Now())
 }
 
-// rotateKeypair implements RotateKeypair, stamping every local keys file entry
-// it writes with at, the time the calling service method was invoked.
+// rotateKeypair implements RotateKeypair, stamping every retained key entry
+// with at.
 func (s *Service) rotateKeypair(
 	group, algorithm string, at time.Time,
 ) (RotateKeypairResult, error) {

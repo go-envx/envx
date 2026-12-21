@@ -5,33 +5,41 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/validate"
 )
 
-// validateFindingJSON is the exported, tagged view of a finding for JSON output
-// (the domain fields are exported but re-tagged here for stable JSON keys).
+// validateFindingJSON is the JSON representation of a validation finding.
 type validateFindingJSON struct {
-	Severity    string `json:"severity"`
-	Project     string `json:"project,omitempty"`
+	// Severity is the display severity level of the finding.
+	Severity string `json:"severity"`
+	// Project is the project name, if the finding is scoped to a project.
+	Project string `json:"project,omitempty"`
+	// Environment is the environment name, if the finding is scoped to one.
 	Environment string `json:"environment,omitempty"`
-	Key         string `json:"key"`
-	Code        string `json:"code"`
-	Message     string `json:"message,omitempty"`
+	// Key is the variable, secret, group, or provider identifier.
+	Key string `json:"key"`
+	// Code is the diagnostic code for the finding.
+	Code string `json:"code"`
+	// Message describes the finding.
+	Message string `json:"message,omitempty"`
 }
 
-// validateSummaryJSON is the tagged aggregate outcome.
+// validateSummaryJSON is the JSON representation of the aggregate verdict.
 type validateSummaryJSON struct {
-	Failed   bool `json:"failed"`
-	Errors   int  `json:"errors"`
-	Warnings int  `json:"warnings"`
+	// Failed reports whether validation failed.
+	Failed bool `json:"failed"`
+	// Errors is the count of error-level findings.
+	Errors int `json:"errors"`
+	// Warnings is the count of warning-level findings.
+	Warnings int `json:"warnings"`
 }
 
-// validateReportJSON is the machine-readable envelope pairing the summary with
-// findings.
+// validateReportJSON is the JSON envelope pairing the summary with findings.
 type validateReportJSON struct {
-	Summary  validateSummaryJSON   `json:"summary"`
+	// Summary holds the aggregate pass/fail counts.
+	Summary validateSummaryJSON `json:"summary"`
+	// Findings lists all reported findings.
 	Findings []validateFindingJSON `json:"findings"`
 }
 
-// json writes the summary and findings as a symbol-free, classifiable object so
-// a CI pipeline can parse the outcome.
+// json writes the summary and findings as a JSON object.
 func (r validateRenderer) json(report validate.Report) error {
 	return r.console.WriteJSON(validateReportJSON{
 		Summary: validateSummaryJSON{

@@ -110,10 +110,8 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 	}, nil
 }
 
-// begin resolves the project, environment, settings, and grammar for a query
-// and reads the host variables.
-// begin opens an operation on project with the given setting overrides; an
-// empty project selects the only declared project.
+// begin resolves the project, environment, settings, grammar, and host
+// variables for an operation; an empty project selects the only declared one.
 func (s *Service) begin(
 	projectName string, options workspace.Settings,
 ) (operation, error) {
@@ -258,7 +256,7 @@ func deref(p *string) string {
 	return *p
 }
 
-// cloneSettings copies every set value so later caller mutation is not shared.
+// cloneSettings returns a deep copy of all pointer fields in in.
 func cloneSettings(in workspace.Settings) workspace.Settings {
 	return workspace.Settings{
 		Delimiter:        clonePtr(in.Delimiter),

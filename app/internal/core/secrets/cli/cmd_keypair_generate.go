@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for "keypair generate".
 const (
 	generateUsage = "generate <group>"
 	generateShort = "Generate a missing secret-group keypair"
@@ -39,32 +40,25 @@ func newKeypairGenerateCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(generateExample, 2),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line argument and flags.
 			group := args[0]
 			algorithm := cipherFlag.Value(cmd)
-
-			// Extract the configuration path from the command flags.
 			configPath := workspacecli.ConfigPath(cmd)
 
-			// Obtain the secrets service using the configuration path.
 			secretsService, err := f.NewSecretsService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Generate the keypair using the secrets service.
 			result, err := secretsService.GenerateKeypair(group, algorithm)
 			if err != nil {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the keypair generation.
 			return outputKeypairGenerate(
 				console,
 				result,

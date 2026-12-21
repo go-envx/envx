@@ -14,6 +14,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/str"
 )
 
+// minimalManifest is a valid single-project manifest for discovery tests.
 var minimalManifest = str.Dedent(`
 	environments: [dev]
 	projects:

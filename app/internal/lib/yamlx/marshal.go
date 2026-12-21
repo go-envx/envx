@@ -6,9 +6,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Marshal encodes node as YAML using indent spaces per nesting level. Encoding a
-// pre-parsed node tree preserves its comments, key order, and styles, so callers
-// can rewrite a document without reflowing untouched parts.
+// Marshal encodes node as YAML using indent spaces per nesting level,
+// preserving comments, key order, and styles on a pre-parsed node tree.
 func Marshal(node *yaml.Node, indent int) ([]byte, error) {
 	var buffer bytes.Buffer
 	encoder := yaml.NewEncoder(&buffer)

@@ -6,6 +6,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
+// TestLevelConstants verifies the numeric values of the severity constants.
 func TestLevelConstants(t *testing.T) {
 	t.Parallel()
 
@@ -23,6 +24,8 @@ func TestLevelConstants(t *testing.T) {
 	}
 }
 
+// TestLevelString verifies canonical lowercase names for known and unknown
+// severity levels.
 func TestLevelString(t *testing.T) {
 	t.Parallel()
 
@@ -51,6 +54,8 @@ func TestLevelString(t *testing.T) {
 	}
 }
 
+// TestLevelDisplayString verifies display labels for known and unknown severity
+// levels.
 func TestLevelDisplayString(t *testing.T) {
 	t.Parallel()
 
@@ -77,6 +82,8 @@ func TestLevelDisplayString(t *testing.T) {
 	}
 }
 
+// TestLevelRank verifies numeric rank values and strict ascending order across
+// severity levels.
 func TestLevelRank(t *testing.T) {
 	t.Parallel()
 

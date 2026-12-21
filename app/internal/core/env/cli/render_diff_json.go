@@ -4,17 +4,23 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/env"
 )
 
-// diffResultJSON is the exported, tagged view of the whole diff for JSON output.
+// diffResultJSON is the JSON representation of a diff result.
 type diffResultJSON struct {
-	Added   []diffChangesJSON `json:"added,omitempty"`
+	// Added lists keys present only in the second environment.
+	Added []diffChangesJSON `json:"added,omitempty"`
+	// Removed lists keys present only in the first environment.
 	Removed []diffChangesJSON `json:"removed,omitempty"`
+	// Changed lists keys whose declared values differ between environments.
 	Changed []diffChangesJSON `json:"changed,omitempty"`
 }
 
-// diffChangesJSON is the exported, tagged view of a change used for JSON output.
+// diffChangesJSON is the JSON representation of a single key change.
 type diffChangesJSON struct {
-	Key  string `json:"key"`
+	// Key is the environment variable name.
+	Key string `json:"key"`
+	// EnvA is the declared value in the first environment.
 	EnvA string `json:"env_a,omitempty"`
+	// EnvB is the declared value in the second environment.
 	EnvB string `json:"env_b,omitempty"`
 }
 

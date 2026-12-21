@@ -10,10 +10,11 @@ const OK Code = "OK"
 
 // Definition describes a reportable code and its built-in severity.
 type Definition struct {
+	// Code is the canonical diagnostic identifier.
 	Code Code
-	// Level is the built-in severity; configuration may override it via
-	// Resolve. severity.None means the check is disabled.
-	Level   severity.Level
+	// Level is the built-in severity; severity.None means the check is disabled.
+	Level severity.Level
+	// Summary is a short description of the diagnostic condition.
 	Summary string
 }
 
@@ -37,12 +38,18 @@ func Lookup(code Code) (Definition, bool) {
 // Finding represents a structured diagnostic observation without secret material.
 // The zero finding represents no finding.
 type Finding struct {
-	Code        Code
-	Level       severity.Level
-	Project     string
+	// Code identifies the diagnostic condition.
+	Code Code
+	// Level is the resolved severity of the finding.
+	Level severity.Level
+	// Project is the project associated with the finding, if any.
+	Project string
+	// Environment is the environment associated with the finding, if any.
 	Environment string
-	Key         string
-	Message     string
+	// Key is the variable or subject key associated with the finding, if any.
+	Key string
+	// Message is a human-readable description of the finding.
+	Message string
 }
 
 // IsZero reports whether the finding is the zero value (no finding).

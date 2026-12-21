@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for "keypair rotate".
 const (
 	rotateUsage = "rotate (<group>... | --all)"
 	rotateShort = "Rotate secret-group keypairs"
@@ -50,18 +51,15 @@ func newKeypairRotateCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(rotateExample, 2),
 		Args:    validateRotateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line flags and configuration path.
 			algorithm := cipherFlag.Value(cmd)
 			rotateAll := allFlag.Value(cmd)
 			configPath := workspacecli.ConfigPath(cmd)
 
-			// Obtain the secrets service using the configuration path.
 			secretsService, err := f.NewSecretsService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Rotate either every keyed group or the requested groups.
 			var (
 				result    secrets.RotateKeypairsResult
 				rotateErr error
@@ -72,7 +70,7 @@ func newKeypairRotateCommand(f Factory) *cobra.Command {
 				result, rotateErr = secretsService.RotateKeypairs(args, algorithm)
 			}
 
-			// Initialize the console printer so any rotated groups always render.
+			// Render any rotated groups even when rotateErr is non-nil.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),

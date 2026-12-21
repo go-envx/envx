@@ -5,6 +5,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the "keypair" parent command.
 const (
 	keypairUsage = "keypair [command]"
 	keypairShort = "Manage asymmetric keypairs"

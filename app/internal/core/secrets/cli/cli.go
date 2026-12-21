@@ -58,6 +58,8 @@ var (
 
 // Factory defines the capabilities required for the secrets/keypair commands.
 type Factory interface {
+	// NewSecretsService builds a secrets service for the workspace at configPath.
 	NewSecretsService(configPath string) (*secrets.Service, error)
+	// NewCiphers builds a cipher set targeting the named algorithm.
 	NewCiphers(algorithm string) (*secrets.Ciphers, error)
 }

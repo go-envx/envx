@@ -13,7 +13,7 @@ var (
 	// ErrDuplicateKey indicates a mapping node contains duplicate keys.
 	ErrDuplicateKey = errors.New("yamlx: duplicate mapping key")
 
-	// ErrTrailingDocument indicates additional YAML documents were found after the first.
+	// ErrTrailingDocument indicates extra YAML documents follow the first.
 	ErrTrailingDocument = errors.New("yamlx: trailing document")
 )
 

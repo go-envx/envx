@@ -39,7 +39,7 @@ type ResolverParams struct {
 type Executor func(process.Command) error
 
 // Dependencies are the adapters a Service uses. Only EnvNamespaces is required;
-// the others are required only by the operations that use them.
+// the others are optional.
 type Dependencies struct {
 	// EnvNamespaces loads namespace files.
 	EnvNamespaces NamespaceReader
@@ -48,6 +48,6 @@ type Dependencies struct {
 	// NewValueResolver creates an operation-scoped resolver; nil is identity
 	// resolution.
 	NewValueResolver func(params ResolverParams) (ValueResolver, error)
-	// ProcessRunner runs child processes; required by Run.
+	// ProcessRunner executes child processes.
 	ProcessRunner Executor
 }

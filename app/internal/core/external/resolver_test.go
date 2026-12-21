@@ -31,6 +31,8 @@ func newResolver(
 	return r
 }
 
+// TestNewResolverRejectsInvalidProviders verifies NewResolver rejects nil,
+// unknown, and duplicate provider registrations.
 func TestNewResolverRejectsInvalidProviders(t *testing.T) {
 	t.Parallel()
 
@@ -56,6 +58,8 @@ func TestNewResolverRejectsInvalidProviders(t *testing.T) {
 	}
 }
 
+// TestResolveMasksWithoutFetching verifies a masking resolver returns
+// canonical references without calling providers.
 func TestResolveMasksWithoutFetching(t *testing.T) {
 	t.Parallel()
 
@@ -76,6 +80,8 @@ func TestResolveMasksWithoutFetching(t *testing.T) {
 	}
 }
 
+// TestResolveRevealsAndCaches verifies a revealing resolver fetches once and
+// caches the plaintext.
 func TestResolveRevealsAndCaches(t *testing.T) {
 	t.Parallel()
 
@@ -98,6 +104,7 @@ func TestResolveRevealsAndCaches(t *testing.T) {
 	}
 }
 
+// TestResolveCachesFailures verifies fetch errors are cached without retrying.
 func TestResolveCachesFailures(t *testing.T) {
 	t.Parallel()
 
@@ -116,6 +123,8 @@ func TestResolveCachesFailures(t *testing.T) {
 	}
 }
 
+// TestResolveEmptyValueIsUnresolved verifies an empty fetched value returns
+// ErrReferenceUnresolved.
 func TestResolveEmptyValueIsUnresolved(t *testing.T) {
 	t.Parallel()
 
@@ -129,6 +138,8 @@ func TestResolveEmptyValueIsUnresolved(t *testing.T) {
 	}
 }
 
+// TestResolveFailsFastAfterTimeout verifies a timed-out provider fails later
+// fetches immediately without affecting other providers.
 func TestResolveFailsFastAfterTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -153,6 +164,8 @@ func TestResolveFailsFastAfterTimeout(t *testing.T) {
 	}
 }
 
+// TestResolveInvalidReference verifies malformed references fail with
+// ErrInvalidReference and an invalid-reference finding.
 func TestResolveInvalidReference(t *testing.T) {
 	t.Parallel()
 
@@ -169,6 +182,8 @@ func TestResolveInvalidReference(t *testing.T) {
 	}
 }
 
+// TestResolveQualifiesWithoutFetching verifies qualification errors fail
+// before any provider fetch regardless of reveal mode.
 func TestResolveQualifiesWithoutFetching(t *testing.T) {
 	t.Parallel()
 
@@ -195,6 +210,8 @@ func TestResolveQualifiesWithoutFetching(t *testing.T) {
 	}
 }
 
+// TestResolveCachesByQualifiedReference verifies cache entries are keyed by
+// qualified reference across environments.
 func TestResolveCachesByQualifiedReference(t *testing.T) {
 	t.Parallel()
 
@@ -215,6 +232,8 @@ func TestResolveCachesByQualifiedReference(t *testing.T) {
 	}
 }
 
+// TestResolveMasksReferenceAsWritten verifies masking preserves the written
+// reference form rather than the qualified form.
 func TestResolveMasksReferenceAsWritten(t *testing.T) {
 	t.Parallel()
 
@@ -230,6 +249,8 @@ func TestResolveMasksReferenceAsWritten(t *testing.T) {
 	}
 }
 
+// TestEvaluateProviderRejectedReference verifies provider-returned
+// ErrInvalidReference maps to InvalidExternalReference.
 func TestEvaluateProviderRejectedReference(t *testing.T) {
 	t.Parallel()
 
@@ -242,6 +263,8 @@ func TestEvaluateProviderRejectedReference(t *testing.T) {
 	}
 }
 
+// TestResolveEscapedReference verifies a leading backslash treats a reference
+// as a literal config value.
 func TestResolveEscapedReference(t *testing.T) {
 	t.Parallel()
 
@@ -262,6 +285,8 @@ func TestResolveEscapedReference(t *testing.T) {
 	}
 }
 
+// TestResolveUndeclaredProviderPassesThrough verifies references to disabled
+// providers pass through with a diagnostic warning.
 func TestResolveUndeclaredProviderPassesThrough(t *testing.T) {
 	t.Parallel()
 

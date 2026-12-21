@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for "secrets encrypt".
 const (
 	encryptUsage = "encrypt"
 	encryptShort = "Encrypt plaintext values in the store"
@@ -38,36 +39,30 @@ func newSecretsEncryptCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(encryptExample, 2),
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			group := groupFlag.Value(cmd)
 			key := keyFlag.Value(cmd)
 			verbose := verboseFlag.Value(cmd)
 
-			// Obtain the secrets service using the configuration path.
 			secretsService, err := f.NewSecretsService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Encrypt the secrets using the secrets service.
 			result, err := secretsService.EncryptSecrets(group, key)
 			if err != nil {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the secret encryption operation.
 			return outputSecretsEncrypt(console, result, verbose)
 		},
 	}
 
-	// Bind the command-line flags.
 	groupFlag.Bind(cmd)
 	keyFlag.Bind(cmd)
 	verboseFlag.Bind(cmd)
@@ -75,9 +70,9 @@ func newSecretsEncryptCommand(f Factory) *cobra.Command {
 	return cmd
 }
 
-// outputSecretsEncrypt reports how many values were encrypted and where, never a secret
-// value. It lists each changed identity only when Verbose is set, and reports
-// plainly when nothing needed encrypting.
+// outputSecretsEncrypt reports how many values were encrypted and where, never
+// a secret value. It lists each changed identity only when verbose is set, and
+// reports plainly when nothing needed encrypting.
 func outputSecretsEncrypt(
 	console *printer.Printer,
 	result secrets.EncryptSecretsResult,

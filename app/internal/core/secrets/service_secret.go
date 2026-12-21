@@ -62,7 +62,7 @@ func (s *Service) GetSecret(group, key string) (GetSecretResult, error) {
 
 // SetSecret encrypts a plaintext value under the group's public key and stores
 // it. The plaintext source is called only after the reference is valid and the
-// group has a public key, so a caller never prompts for a value it cannot store.
+// group has a supported public key.
 func (s *Service) SetSecret(
 	group, key string, plaintext func() (string, error),
 ) (SetSecretResult, error) {

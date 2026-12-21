@@ -10,6 +10,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
+// TestWriteCreates verifies Write creates a new file with 0644 permissions.
 func TestWriteCreates(t *testing.T) {
 	t.Parallel()
 
@@ -33,6 +34,8 @@ func TestWriteCreates(t *testing.T) {
 	testutil.AssertPerm(t, target, 0o644)
 }
 
+// TestWriteOverwritesPreservingPermissions verifies Write preserves an existing
+// file's permissions and leaves no temporary files behind.
 func TestWriteOverwritesPreservingPermissions(t *testing.T) {
 	t.Parallel()
 
@@ -70,6 +73,7 @@ func TestWriteOverwritesPreservingPermissions(t *testing.T) {
 	}
 }
 
+// TestWritePrivateCreates verifies WritePrivate creates a file with 0600 permissions.
 func TestWritePrivateCreates(t *testing.T) {
 	t.Parallel()
 
@@ -83,6 +87,8 @@ func TestWritePrivateCreates(t *testing.T) {
 	testutil.AssertPerm(t, target, 0o600)
 }
 
+// TestWritePrivateOverwrites verifies WritePrivate replaces an existing file
+// with 0600 permissions.
 func TestWritePrivateOverwrites(t *testing.T) {
 	t.Parallel()
 
@@ -103,6 +109,8 @@ func TestWritePrivateOverwrites(t *testing.T) {
 	testutil.AssertPerm(t, target, 0o600)
 }
 
+// TestWriteAtomicAliases verifies WriteAtomic and WriteAtomicPrivate match the
+// permissions of Write and WritePrivate.
 func TestWriteAtomicAliases(t *testing.T) {
 	t.Parallel()
 

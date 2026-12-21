@@ -25,6 +25,8 @@ func parseCommand(
 	return cmd, stderr
 }
 
+// TestBindConfig verifies --config defaults, flag precedence, ENVX_CONFIG
+// fallback, and unregistered flag behavior.
 func TestBindConfig(t *testing.T) {
 	t.Run("default is empty", func(t *testing.T) {
 		cmd, _ := parseCommand(t, BindConfig)
@@ -65,6 +67,7 @@ func TestBindConfig(t *testing.T) {
 	})
 }
 
+// TestBindSettingsOmission verifies omitted setting flags are not registered.
 func TestBindSettingsOmission(t *testing.T) {
 	t.Parallel()
 
@@ -86,6 +89,8 @@ func TestBindSettingsOmission(t *testing.T) {
 	}
 }
 
+// TestSettingsPrecedenceAndFallback verifies flag-over-env precedence,
+// environment variable fallback, and omitted flag handling.
 func TestSettingsPrecedenceAndFallback(t *testing.T) {
 	t.Run("explicit flag overrides env", func(t *testing.T) {
 		t.Setenv("ENVX_PREFIX", "ENV_")
@@ -132,7 +137,6 @@ func TestSettingsPrecedenceAndFallback(t *testing.T) {
 		t.Setenv("ENVX_ENV", "staging")
 		t.Setenv("ENVX_PREFIX", "PRE_")
 
-		// BindSettings with "env" and "prefix" omitted.
 		cmd, _ := parseCommand(t, func(cmd *cobra.Command) {
 			BindSettings(cmd, "env", "prefix")
 		})
@@ -147,6 +151,8 @@ func TestSettingsPrecedenceAndFallback(t *testing.T) {
 	})
 }
 
+// TestSettingsAllFlags verifies every workspace setting flag decodes into
+// workspace.Settings.
 func TestSettingsAllFlags(t *testing.T) {
 	t.Parallel()
 

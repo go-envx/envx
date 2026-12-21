@@ -132,8 +132,7 @@ func TestOpenEnvelope(t *testing.T) {
 	}
 }
 
-// TestValidateEnvelope verifies values without the envelope prefix pass, since
-// plaintext is reported by validate and fixed by `secrets encrypt`, while
+// TestValidateEnvelope verifies values without the envelope prefix pass while
 // malformed envelopes are rejected.
 func TestValidateEnvelope(t *testing.T) {
 	t.Parallel()

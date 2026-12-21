@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for "secrets get".
 const (
 	getUsage = "get <group> <key>"
 	getShort = "Decrypt and print one stored secret"
@@ -32,26 +33,20 @@ func newSecretsGetCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(getExample, 2),
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments for group and key.
 			group := args[0]
 			key := args[1]
-
-			// Extract the configuration path from the command flags.
 			configPath := workspacecli.ConfigPath(cmd)
 
-			// Obtain the secrets service using the configuration path.
 			secretsService, err := f.NewSecretsService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Retrieve the secret value from the secrets service.
 			result, err := secretsService.GetSecret(group, key)
 			if err != nil {
 				return err
 			}
 
-			// Output the retrieved secret value to stdout.
 			return outputSecretsGet(cmd.OutOrStdout(), result.Value)
 		},
 	}
@@ -59,8 +54,7 @@ func newSecretsGetCommand(f Factory) *cobra.Command {
 	return cmd
 }
 
-// outputSecretsGet prints the decrypted plaintext followed by a newline so the value is
-// convenient to pipe.
+// outputSecretsGet writes the decrypted plaintext followed by a newline.
 func outputSecretsGet(w io.Writer, value string) error {
 	_, err := fmt.Fprintln(w, value)
 	return err

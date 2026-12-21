@@ -69,7 +69,7 @@ type EmitResult struct {
 
 // Emit validates the options, reveals every winner, and renders the complete
 // output to memory. Any value that does not resolve fails the operation before
-// rendering, so no partial output is produced. Host-only keys are excluded.
+// rendering, so no partial output is produced. Internal entries are excluded.
 func (s *Service) Emit(params EmitParams) (EmitResult, error) {
 	if err := s.deps.Renderer.Validate(params.Options); err != nil {
 		return EmitResult{}, err

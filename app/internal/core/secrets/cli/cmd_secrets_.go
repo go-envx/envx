@@ -5,6 +5,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the "secrets" parent command.
 const (
 	secretsUsage = "secrets [command]"
 	secretsShort = "Manage workspace secrets"

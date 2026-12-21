@@ -42,5 +42,6 @@ var (
 
 // Factory defines the capabilities required for the pack command.
 type Factory interface {
+	// NewPackService creates a pack service for the given configuration path.
 	NewPackService(configPath string) (*pack.Service, error)
 }
