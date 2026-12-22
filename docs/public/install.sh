@@ -5,7 +5,7 @@
 #
 # Pass a version to install that release instead of the latest:
 #
-#   curl -fsSL https://go-envx.github.io/envx/install.sh | sh -s -- 2.0.1
+#   curl -fsSL https://go-envx.github.io/envx/install.sh | sh -s -- 3.0.0
 #
 # Environment variables:
 #   ENVX_VERSION      Version to install (default: latest)

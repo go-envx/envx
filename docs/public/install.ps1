@@ -4,7 +4,7 @@
 #
 # Pass a version to install that release instead of the latest:
 #
-#   & ([scriptblock]::Create((irm https://go-envx.github.io/envx/install.ps1))) -Version 2.0.1
+#   & ([scriptblock]::Create((irm https://go-envx.github.io/envx/install.ps1))) -Version 3.0.0
 #
 # Environment variables (used when the matching parameter isn't given):
 #   ENVX_VERSION      Version to install (default: latest)

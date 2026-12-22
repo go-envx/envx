@@ -96,7 +96,7 @@ ENVX_PRIVATE_KEY="$KEY" envx run api --env production \
 `pack` replaces hand-picking config files in every Dockerfile. Run it in a build stage and copy one bundle into the runtime image. The image carries only the environment it needs, and secrets stay encrypted.
 
 ```dockerfile
-FROM ghcr.io/go-envx/envx:2.0.0 AS envx
+FROM ghcr.io/go-envx/envx:3.0.0 AS envx
 
 FROM node:22-slim AS build
 COPY --from=envx /envx /usr/local/bin/envx

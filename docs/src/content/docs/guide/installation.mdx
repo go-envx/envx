@@ -31,7 +31,7 @@ Both scripts read these environment variables:
 
 | Variable           | Description                                          | Default                                                       |
 | ------------------ | ---------------------------------------------------- | ------------------------------------------------------------- |
-| `ENVX_VERSION`     | Version to install (for example, `2.0.0`).           | Latest release                                                |
+| `ENVX_VERSION`     | Version to install (for example, `3.0.0`).           | Latest release                                                |
 | `ENVX_INSTALL_DIR` | Directory to install the binary to.                  | `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\envx`)      |
 
 ## Package managers
@@ -59,7 +59,7 @@ Or add it to a project's `mise.toml`:
 "github:go-envx/envx" = "latest"
 ```
 
-Replace `"latest"` with a specific version (for example, `"2.0.0"`) to pin it.
+Replace `"latest"` with a specific version (for example, `"3.0.0"`) to pin it.
 
 ## Docker Container
 
@@ -69,7 +69,7 @@ envx publishes a minimal `scratch` image to the GitHub Container Registry (`ghcr
 COPY --from=ghcr.io/go-envx/envx:latest /envx /usr/local/bin/envx
 ```
 
-For reproducible builds, replace `latest` with an exact version such as `2.0.0`. The rolling `2` and `2.0` tags are also published.
+For reproducible builds, replace `latest` with an exact version such as `3.0.0`. The rolling `3` and `3.0` tags are also published.
 
 ## Download Binaries
 
