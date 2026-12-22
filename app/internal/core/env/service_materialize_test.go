@@ -404,17 +404,21 @@ func TestTwoPhaseValidationUnresolvedWithInvalidStaticSibling(t *testing.T) {
 
 // TestExplainDelimiterViolationReportsFinding verifies list items containing
 // the configured delimiter produce INVALID_VARIABLE_VALUE without leaking the
-// item value, for both plain and substituted lists.
+// item value, through both masked and revealed evaluation.
 func TestExplainDelimiterViolationReportsFinding(t *testing.T) {
 	t.Parallel()
 
 	namespaces := newFakeNamespaces().base(t, appInclude, `
 		plain: ["a,b", "c"]
 		with_secret: ["a,b", secret://app/ok]
+		secret_comma: ["ok", secret://app/comma]
 		part: "a,b"
 		substituted: ["{{ PART }}", "c"]
 	`)
-	opener := &fakeOpener{plaintext: map[string]string{"secret://app/ok": "ok"}}
+	opener := &fakeOpener{plaintext: map[string]string{
+		"secret://app/ok":    "ok",
+		"secret://app/comma": "top,secret",
+	}}
 	s := newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces:    namespaces,
 		NewValueResolver: opener.open,
@@ -424,16 +428,46 @@ func TestExplainDelimiterViolationReportsFinding(t *testing.T) {
 	for _, key := range []string{"PLAIN", "WITH_SECRET", "SUBSTITUTED"} {
 		entry := masked[key]
 		if entry.Evaluation.Resolved {
-			t.Errorf("%s Resolved = true, want false", key)
+			t.Errorf("masked %s Resolved = true, want false", key)
 		}
 		d := entry.Evaluation.Diagnostic
 		if d.Code != diagnostic.InvalidVariableValue ||
 			!strings.Contains(d.Message, "list item 1") ||
 			strings.Contains(d.Message, "a,b") {
 			t.Errorf(
-				"%s diagnostic = %+v, want INVALID_VARIABLE_VALUE "+
+				"masked %s diagnostic = %+v, want INVALID_VARIABLE_VALUE "+
 					"mentioning list item 1 without value",
 				key, d,
+			)
+		}
+	}
+	if code := masked["SECRET_COMMA"].Evaluation.Diagnostic.Code; code != "" {
+		t.Errorf("masked SECRET_COMMA code = %q, want empty", code)
+	}
+
+	revealed := explainEntries(t, s, ExplainParams{Reveal: true})
+	for _, tc := range []struct {
+		key    string
+		item   string
+		secret string
+	}{
+		{"PLAIN", "list item 1", "a,b"},
+		{"WITH_SECRET", "list item 1", "a,b"},
+		{"SECRET_COMMA", "list item 2", "top,secret"},
+		{"SUBSTITUTED", "list item 1", "a,b"},
+	} {
+		entry := revealed[tc.key]
+		if entry.Evaluation.Resolved {
+			t.Errorf("revealed %s Resolved = true, want false", tc.key)
+		}
+		d := entry.Evaluation.Diagnostic
+		if d.Code != diagnostic.InvalidVariableValue ||
+			!strings.Contains(d.Message, tc.item) ||
+			strings.Contains(d.Message, tc.secret) {
+			t.Errorf(
+				"revealed %s diagnostic = %+v, want INVALID_VARIABLE_VALUE "+
+					"mentioning %s without value",
+				tc.key, d, tc.item,
 			)
 		}
 	}

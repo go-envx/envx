@@ -505,6 +505,47 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 	}
 }
 
+// TestValidateSelectionWithMultipleIndependentFailures verifies validate
+// reports every independent failure on a key and preserves all matching
+// findings under per-check CLI selection.
+func TestValidateSelectionWithMultipleIndependentFailures(t *testing.T) {
+	t.Parallel()
+
+	work := t.TempDir()
+	cfg := filepath.Join(work, "envx.yaml")
+	writeYAML(t, cfg, `
+		environments: [development]
+		projects:
+		  app:
+		    includes: [env/app]
+	`)
+	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+		static_bad: 70000
+		ports:
+		  $type: port
+		  $default: [70000, "{{ REVIEW_PORT }}", "{{ STATIC_BAD }}"]
+		items: ["a,b", "c"]
+	`)
+
+	all, allCode := runValidateJSON(t, nil, cfg)
+	if allCode == 0 || !all.Summary.Failed || all.Summary.Errors != 4 || len(all.Findings) != 4 {
+		t.Fatalf("unfiltered report = %+v (exit %d), want 4 errors", all, allCode)
+	}
+
+	selected, selCode := runValidateJSON(t, nil, cfg, "--invalid-variable-value")
+	if selCode == 0 || !selected.Summary.Failed || selected.Summary.Errors != 3 || len(selected.Findings) != 3 {
+		t.Fatalf("selected report = %+v (exit %d), want 3 errors", selected, selCode)
+	}
+	for _, f := range selected.Findings {
+		if f.Code != "INVALID_VARIABLE_VALUE" {
+			t.Errorf("unexpected finding code %q in %+v", f.Code, f)
+		}
+		if strings.Contains(f.Message, "a,b") {
+			t.Errorf("finding leaked delimiter item value: %+v", f)
+		}
+	}
+}
+
 // readFileString reads the file at path as a string and fails t on error.
 func readFileString(t *testing.T, path string) string {
 	t.Helper()
