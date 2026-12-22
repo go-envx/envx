@@ -234,7 +234,7 @@ func TestValidateCommandSelectionFlag(t *testing.T) {
 }
 
 // TestValidateCommandSettings verifies setting flags reach every explain
-// request and that --env is not accepted.
+// request and that --env and --overload are not accepted.
 func TestValidateCommandSettings(t *testing.T) {
 	t.Parallel()
 
@@ -252,6 +252,11 @@ func TestValidateCommandSettings(t *testing.T) {
 	_, err := executeValidate(t, &fakeFactory{}, "--env", "production")
 	if err == nil || !strings.Contains(err.Error(), "unknown flag: --env") {
 		t.Errorf("err = %v, want an unknown --env flag error", err)
+	}
+
+	_, err = executeValidate(t, &fakeFactory{}, "--overload")
+	if err == nil || !strings.Contains(err.Error(), "unknown flag: --overload") {
+		t.Errorf("err = %v, want an unknown --overload flag error", err)
 	}
 }
 

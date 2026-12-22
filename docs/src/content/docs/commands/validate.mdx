@@ -167,8 +167,7 @@ jobs:
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
 | `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
-| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `{{VAR}}` substitution. |
 | `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
 | `--<check-code>` | | One flag per check, such as `--secret-is-not-encrypted`. Run only the named checks. |
 
-Plus the [global flags](../overview/#global-flags). `validate` has no `--env` flag because it checks every declared environment.
+Plus the [global flags](../overview/#global-flags). `validate` has no `--env` flag because it checks every declared environment and no `--overload` flag because declared namespace definitions are checked independently of host overrides.

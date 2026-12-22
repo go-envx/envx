@@ -169,6 +169,11 @@ func TestPrunePreservesMultilineBlockScalars(t *testing.T) {
 		"  production: |+\n" +
 		"    alpha\n\n" +
 		"    beta\n\n" +
+		"literal_keep_before_pruned:\n" +
+		"  production: |+\n" +
+		"    alpha\n\n" +
+		"    beta\n\n" +
+		"  development: unused\n\n\n" +
 		"folded_strip:\n" +
 		"  development: unused\n" +
 		"  production: >-\n" +
@@ -188,7 +193,13 @@ func TestPrunePreservesMultilineBlockScalars(t *testing.T) {
 		t.Fatalf("Parse pruned: %v\n%s", err, pruned)
 	}
 
-	for _, key := range []string{"LITERAL_STRIP", "LITERAL_KEEP", "FOLDED_STRIP"} {
+	keys := []string{
+		"LITERAL_STRIP",
+		"LITERAL_KEEP",
+		"LITERAL_KEEP_BEFORE_PRUNED",
+		"FOLDED_STRIP",
+	}
+	for _, key := range keys {
 		wantLeaf, _, ok := origSpecs[key].ResolveForEnv("production")
 		if !ok {
 			t.Fatalf("original missing %s", key)

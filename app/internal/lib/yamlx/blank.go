@@ -28,7 +28,8 @@ func PreserveBlankLines(original, rendered []byte) []byte {
 	var tracker blockScalarTracker
 	for _, line := range renderedLines {
 		trimmed := strings.TrimSpace(line)
-		if tracker.step(line) {
+		inside, exitedKeep := tracker.step(line)
+		if inside {
 			out = append(out, line)
 			if trimmed == "" {
 				existingBlanks++
@@ -43,8 +44,10 @@ func PreserveBlankLines(original, rendered []byte) []byte {
 			continue
 		}
 		if index := matchMarker(markers, cursor, trimmed); index >= 0 {
-			for range max(0, markers[index].blankBefore-existingBlanks) {
-				out = append(out, "")
+			if !exitedKeep {
+				for range max(0, markers[index].blankBefore-existingBlanks) {
+					out = append(out, "")
+				}
 			}
 			cursor = index + 1
 		}
@@ -74,7 +77,7 @@ func blankMarkers(original []byte) []blankMarker {
 			blank++
 			continue
 		}
-		if tracker.step(line) {
+		if inside, _ := tracker.step(line); inside {
 			blank = 0
 			continue
 		}
@@ -89,28 +92,34 @@ func blankMarkers(original []byte) []blankMarker {
 // scalar values are neither used as formatting anchors nor duplicated.
 type blockScalarTracker struct {
 	inBlock      bool
+	keepChomp    bool
 	parentIndent int
 }
 
-// step advances the tracker by one line and reports whether line is a content
-// line inside an active block scalar.
-func (t *blockScalarTracker) step(line string) bool {
+// step advances the tracker by one line. inside reports whether line is a
+// content line inside an active block scalar; exitedKeep reports whether line
+// ended a keep-chomping block scalar (|+ or >+), meaning any blank lines
+// inserted immediately before line would become part of the scalar's value.
+func (t *blockScalarTracker) step(line string) (inside, exitedKeep bool) {
 	trimmed := strings.TrimSpace(line)
 	if trimmed == "" {
-		return t.inBlock
+		return t.inBlock, false
 	}
 	indent := leadingSpaces(line)
 	if t.inBlock {
 		if indent > t.parentIndent {
-			return true
+			return true, false
 		}
+		exitedKeep = t.keepChomp
 		t.inBlock = false
+		t.keepChomp = false
 	}
-	if isBlockScalarHeader(trimmed) {
+	if isHeader, keep := blockScalarHeader(trimmed); isHeader {
 		t.inBlock = true
+		t.keepChomp = keep
 		t.parentIndent = indent
 	}
-	return false
+	return false, exitedKeep
 }
 
 // leadingSpaces counts the leading space characters of line.
@@ -122,11 +131,12 @@ func leadingSpaces(line string) int {
 	return n
 }
 
-// isBlockScalarHeader reports whether trimmed (a non-empty, whitespace-trimmed
-// YAML line) opens a block scalar (| or >).
-func isBlockScalarHeader(trimmed string) bool {
+// blockScalarHeader reports whether trimmed (a non-empty, whitespace-trimmed
+// YAML line) opens a block scalar (| or >) and whether it uses keep chomping
+// (+).
+func blockScalarHeader(trimmed string) (isHeader, keepChomp bool) {
 	if trimmed == "" || trimmed[0] == '#' {
-		return false
+		return false, false
 	}
 	rest := trimmed
 	for strings.HasPrefix(rest, "- ") || strings.HasPrefix(rest, "-\t") {
@@ -144,14 +154,18 @@ func isBlockScalarHeader(trimmed string) bool {
 		tokens = append(tokens, f)
 	}
 	if len(tokens) == 0 {
-		return false
+		return false, false
 	}
 	for _, prop := range tokens[:len(tokens)-1] {
 		if !strings.HasPrefix(prop, "&") && !strings.HasPrefix(prop, "!") {
-			return false
+			return false, false
 		}
 	}
-	return isBlockIndicator(tokens[len(tokens)-1])
+	indicator := tokens[len(tokens)-1]
+	if !isBlockIndicator(indicator) {
+		return false, false
+	}
+	return true, strings.Contains(indicator, "+")
 }
 
 // mappingValueSep returns the index of the first YAML mapping ':' separator

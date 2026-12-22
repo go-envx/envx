@@ -104,8 +104,9 @@ func NewValidateCommand(f Factory) *cobra.Command {
 
 	outputFlag.Bind(cmd)
 	strictFlag.Bind(cmd)
-	// Exclude --env because validate diagnoses every declared environment.
-	workspacecli.BindSettings(cmd, "env")
+	// Exclude --env (validate checks every declared environment) and --overload
+	// (validate ignores host overrides so workspace checks are host-independent).
+	workspacecli.BindSettings(cmd, "env", "overload")
 	bindSelectionFlags(cmd)
 
 	return cmd

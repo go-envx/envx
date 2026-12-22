@@ -369,15 +369,7 @@ func (s *Schema) ValidateItem(v string, checkEnum bool) string {
 			return "must be valid json"
 		}
 	case TypeEmail:
-		if strings.TrimSpace(v) != v || strings.ContainsAny(v, "<>") {
-			return "must be a valid email address"
-		}
-		addr, err := mail.ParseAddress(v)
-		if err != nil || addr.Name != "" {
-			return "must be a valid email address"
-		}
-		bare := strings.TrimSuffix(strings.TrimPrefix(addr.String(), "<"), ">")
-		if addr.Address != v && bare != v {
+		if !isBareRFC5322Email(v) {
 			return "must be a valid email address"
 		}
 	case TypeIP:
@@ -395,4 +387,47 @@ func (s *Schema) ValidateItem(v string, checkEnum bool) string {
 	}
 
 	return ""
+}
+
+// isBareRFC5322Email reports whether v is a bare RFC 5322 addr-spec
+// (local-part@domain) with no display name, angle brackets, comments, or
+// surrounding whitespace, while allowing quoted local parts.
+func isBareRFC5322Email(v string) bool {
+	if v == "" || strings.TrimSpace(v) != v {
+		return false
+	}
+	addr, err := mail.ParseAddress(v)
+	if err != nil || addr.Name != "" {
+		return false
+	}
+	if !strings.HasPrefix(v, `"`) {
+		return addr.Address == v
+	}
+	at := strings.LastIndexByte(addr.Address, '@')
+	if at < 0 {
+		return false
+	}
+	addrLocal, addrDomain := addr.Address[:at], addr.Address[at+1:]
+
+	var local strings.Builder
+	closed := -1
+	for i := 1; i < len(v); i++ {
+		if v[i] == '\\' {
+			if i+1 >= len(v) {
+				return false
+			}
+			i++
+			local.WriteByte(v[i])
+			continue
+		}
+		if v[i] == '"' {
+			closed = i
+			break
+		}
+		local.WriteByte(v[i])
+	}
+	if closed < 0 || closed+1 >= len(v) || v[closed+1] != '@' {
+		return false
+	}
+	return local.String() == addrLocal && v[closed+2:] == addrDomain
 }

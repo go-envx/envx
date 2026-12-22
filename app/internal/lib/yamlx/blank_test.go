@@ -137,6 +137,19 @@ func TestPreserveBlankLinesPreservesBlockScalars(t *testing.T) {
 			rendered: "bio:\n  prod: >-\n    line one\n\n    line two\nnext: ok\n",
 			want:     "bio:\n  prod: >-\n    line one\n\n    line two\n\nnext: ok\n",
 		},
+		{
+			name: "keep literal block does not absorb following separator after prune",
+			original: "text:\n  prod: |+\n    alpha\n\n    beta\n\n" +
+				"  dev: unused\n\n\nnext: ok\n",
+			rendered: "text:\n  prod: |+\n    alpha\n\n    beta\n\nnext: ok\n",
+			want:     "text:\n  prod: |+\n    alpha\n\n    beta\n\nnext: ok\n",
+		},
+		{
+			name:     "keep folded block does not absorb following separator after prune",
+			original: "text:\n  prod: >+\n    alpha\n  dev: unused\n\nnext: ok\n",
+			rendered: "text:\n  prod: >+\n    alpha\nnext: ok\n",
+			want:     "text:\n  prod: >+\n    alpha\nnext: ok\n",
+		},
 	}
 
 	for _, tt := range tests {
