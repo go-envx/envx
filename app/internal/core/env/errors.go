@@ -19,6 +19,9 @@ var (
 	// ErrKeyCollision indicates two distinct keys in the same namespace file
 	// normalize to the same variable name.
 	ErrKeyCollision = namespace.ErrKeyCollision
+	// ErrInvalidAffix indicates a prefix or suffix cannot form a portable
+	// environment variable name.
+	ErrInvalidAffix = errors.New("invalid key affix")
 	// ErrNamespaceKeyConflict indicates the same normalized variable key is
 	// declared across multiple included namespaces.
 	ErrNamespaceKeyConflict = errors.New("namespace key conflict detected")

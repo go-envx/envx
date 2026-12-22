@@ -403,7 +403,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string" />
 
-  Prepended to every resolved key, uppercased and joined with an underscore, so `app` turns `HOST` into `APP_HOST`.
+  Prepended to every resolved key, uppercased and joined with an underscore, so `app` turns `HOST` into `APP_HOST`. Must start with a letter or underscore and contain only letters, digits, and underscores.
 
   - **CLI Flag:** `--prefix`
   - **Environment Variable:** `ENVX_PREFIX`
@@ -502,7 +502,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string" />
 
-  Appended to every resolved key, uppercased and joined with an underscore, so `v2` turns `DATABASE_HOST` into `DATABASE_HOST_V2`.
+  Appended to every resolved key, uppercased and joined with an underscore, so `v2` turns `DATABASE_HOST` into `DATABASE_HOST_V2`. Must contain only letters, digits, and underscores.
 
   - **CLI Flag:** `--suffix`
   - **Environment Variable:** `ENVX_SUFFIX`

@@ -1,6 +1,7 @@
 package namespace
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -189,6 +190,48 @@ func TestParseValidation(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tt.wantSub) {
 				t.Errorf("err = %q, want substring %q", err.Error(), tt.wantSub)
+			}
+		})
+	}
+}
+
+// TestParseKeyNames verifies only keys that normalize to portable environment
+// variable names are accepted.
+func TestParseKeyNames(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{name: "equals", yaml: `"review=other": x`},
+		{name: "NUL", yaml: `"a\0b": x`},
+		{name: "trailing newline", yaml: `"port\n": x`},
+		{name: "space", yaml: `"my port": x`},
+		{name: "dot", yaml: `db.host: x`},
+		{name: "leading digit", yaml: `2fa: x`},
+		{name: "non-ASCII letter that uppercases to ASCII", yaml: `ſecret: x`},
+		{name: "merge key", yaml: `<<: x`},
+		{name: "hyphen, digit, mixed case", yaml: `Log-level_2: x`, want: "LOG_LEVEL_2"},
+		{name: "leading underscore", yaml: `_port: x`, want: "_PORT"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			specs, err := Parse([]byte(tt.yaml), "env/app.yaml", []string{"production"})
+			if tt.want == "" {
+				if !errors.Is(err, ErrInvalidKey) {
+					t.Errorf("err = %v, want ErrInvalidKey", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if _, ok := specs[tt.want]; !ok {
+				t.Errorf("specs = %v, want key %q", specs, tt.want)
 			}
 		})
 	}

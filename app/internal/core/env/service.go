@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -16,6 +17,13 @@ import (
 
 // defaultDelimiter joins list items when no delimiter is configured.
 const defaultDelimiter = ","
+
+// prefixPattern and suffixPattern restrict affixes to those that keep every
+// output key a portable environment variable name. Empty affixes are allowed.
+var (
+	prefixPattern = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)?$`)
+	suffixPattern = regexp.MustCompile(`^[A-Za-z0-9_]*$`)
+)
 
 // Service runs environment workflows over a privately copied workspace
 // configuration. Each operation reads fresh namespace data, reads the host
@@ -67,6 +75,24 @@ type resolvedSettings struct {
 	referencePattern string
 	// overload lets namespace values win over host values.
 	overload bool
+}
+
+// validateAffixes rejects a prefix or suffix that would produce an invalid
+// environment variable name.
+func (r resolvedSettings) validateAffixes() error {
+	if !prefixPattern.MatchString(r.prefix) {
+		return fmt.Errorf(
+			"%w: prefix %q (must start with a letter or underscore and contain only "+
+				"letters, digits, and underscores)", ErrInvalidAffix, r.prefix,
+		)
+	}
+	if !suffixPattern.MatchString(r.suffix) {
+		return fmt.Errorf(
+			"%w: suffix %q (must contain only letters, digits, and underscores)",
+			ErrInvalidAffix, r.suffix,
+		)
+	}
+	return nil
 }
 
 // New validates structural settings and privately copies the workspace
@@ -124,6 +150,9 @@ func (s *Service) begin(
 		return operation{}, err
 	}
 	settings := s.resolveSettings(options, project.Settings)
+	if err := settings.validateAffixes(); err != nil {
+		return operation{}, err
+	}
 	grammar := s.grammar
 	if settings.referencePattern != deref(s.settings.ReferencePattern) {
 		if grammar, err = syntax.Compile(settings.referencePattern); err != nil {

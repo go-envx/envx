@@ -10,7 +10,7 @@ import SchemaMeta from '#components/SchemaMeta.astro';
 
 Namespace files are envx's replacement for `.env` files and managing configuration across multiple environments:
 
-- Every top-level key represents the key for an environment variable (hyphens turn into underscores and letters become uppercase, so `log-level` becomes `LOG_LEVEL`).
+- Every top-level key represents the key for an environment variable (hyphens turn into underscores and letters become uppercase, so `log-level` becomes `LOG_LEVEL`). Keys must start with a letter or underscore and contain only letters, digits, underscores, and hyphens.
 - For each environment variable, optional metadata can be defined via `$<metadata>` fields.
 - For each environment variable, specific values can be assigned for each environment defined in `envx.yaml` or set directly as a shorthand value for every environment.
 

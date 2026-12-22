@@ -3,6 +3,7 @@ package namespace
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -15,6 +16,15 @@ import (
 // ErrKeyCollision indicates two distinct keys in the same namespace file
 // normalize to the same variable name.
 var ErrKeyCollision = errors.New("key collision detected")
+
+// ErrInvalidKey indicates a namespace key cannot form a portable environment
+// variable name.
+var ErrInvalidKey = errors.New("invalid variable key")
+
+// variableKeyPattern restricts raw namespace keys to those that normalize to a
+// portable environment variable name. It applies before uppercasing, which can
+// fold non-ASCII letters into ASCII ones.
+var variableKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 
 // Leaf is one unresolved YAML leaf, preserving scalar versus list shape.
 type Leaf struct {
@@ -148,6 +158,12 @@ func Parse(
 			)
 		}
 		rawKey := keyNode.Value
+		if !variableKeyPattern.MatchString(rawKey) {
+			return nil, fmt.Errorf(
+				"parsing %s: line %d: %w %q (must match %s)",
+				sourcePath, keyNode.Line, ErrInvalidKey, rawKey, variableKeyPattern,
+			)
+		}
 		normKey := normalizeVarKey(rawKey)
 		if existing, collision := rawKeys[normKey]; collision {
 			first, second := min(existing, rawKey), max(existing, rawKey)

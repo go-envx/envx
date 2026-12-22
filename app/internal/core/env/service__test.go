@@ -250,6 +250,69 @@ func TestSettingsPrecedence(t *testing.T) {
 	}
 }
 
+// TestAffixValidation verifies affixes that would produce an invalid variable
+// name are rejected from any settings layer, while separators are tolerated.
+func TestAffixValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		// name labels the case.
+		name string
+		// settings are the affix settings under test.
+		settings workspace.Settings
+		// want is the expected key; empty expects ErrInvalidAffix.
+		want string
+	}{
+		{name: "prefix with equals", settings: workspace.Settings{Prefix: ptr("A=B")}},
+		{name: "prefix with NUL", settings: workspace.Settings{Prefix: ptr("a\x00")}},
+		{name: "prefix with hyphen", settings: workspace.Settings{Prefix: ptr("my-app")}},
+		{name: "prefix with leading digit", settings: workspace.Settings{Prefix: ptr("2x")}},
+		{name: "suffix with equals", settings: workspace.Settings{Suffix: ptr("A=B")}},
+		{name: "suffix with newline", settings: workspace.Settings{Suffix: ptr("v2\n")}},
+		{
+			name:     "separators and digits",
+			settings: workspace.Settings{Prefix: ptr("app_"), Suffix: ptr("_2")},
+			want:     "APP_HOST_2",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			deps := Dependencies{
+				EnvNamespaces: newFakeNamespaces().base(t, appInclude, "host: x"),
+			}
+			ws := testWorkspace()
+			ws.Settings = tt.settings
+			for layer, call := range map[string]struct {
+				service *Service
+				options workspace.Settings
+			}{
+				"manifest": {service: newService(t, ws, deps)},
+				"override": {
+					service: newService(t, testWorkspace(), deps), options: tt.settings,
+				},
+			} {
+				result, err := call.service.Materialize(
+					MaterializeParams{Options: call.options},
+				)
+				if tt.want == "" {
+					if !errors.Is(err, ErrInvalidAffix) {
+						t.Errorf("%s: error = %v, want ErrInvalidAffix", layer, err)
+					}
+					continue
+				}
+				if err != nil {
+					t.Errorf("%s: Materialize: %v", layer, err)
+				} else if _, ok := result.Environment.Get(tt.want); !ok {
+					t.Errorf("%s: missing key %s", layer, tt.want)
+				}
+			}
+		})
+	}
+}
+
 // TestProjectReferencePattern verifies a project pattern overrides the
 // workspace syntax for that operation.
 func TestProjectReferencePattern(t *testing.T) {
