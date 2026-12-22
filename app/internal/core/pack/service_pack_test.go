@@ -60,7 +60,7 @@ func TestPackFailsOnEmptyInclude(t *testing.T) {
 	f.project("typo", "env/missing")
 
 	_, err := f.service(t).Pack(PackParams{OutDir: filepath.Join(t.TempDir(), "dist")})
-	if err == nil || !strings.Contains(err.Error(), "env/missing") {
+	if err == nil || !strings.Contains(err.Error(), filepath.Join("env", "missing")) {
 		t.Fatalf("err = %v, want an empty-include error", err)
 	}
 }
