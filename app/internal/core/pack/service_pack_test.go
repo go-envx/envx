@@ -85,8 +85,8 @@ func TestPackRewritesManifestIncludes(t *testing.T) {
 }
 
 // TestPackNamesFiles verifies basename collisions across and within projects,
-// base/overlay filename collisions, unsafe project names, and includes outside
-// the workspace each produce distinct, safe bundle paths.
+// unsafe project names, and includes outside the workspace each produce distinct,
+// safe bundle paths.
 func TestPackNamesFiles(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

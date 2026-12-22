@@ -146,7 +146,7 @@ func TestEnvironmentPrecedence(t *testing.T) {
 		project *string
 		// global is the workspace environment setting.
 		global *string
-		// want is the expected overlay value.
+		// want is the expected environment value.
 		want string
 		// wantErr is the expected error.
 		wantErr error
