@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
@@ -60,44 +61,42 @@ func (s ExplanationSummary) Severity() severity.Level {
 // failure. Namespace, YAML, and schema-definition failures remain fatal.
 // Host-only keys are not enumerated.
 func (s *Service) Explain(params ExplainParams) (ExplainResult, error) {
-	op, err := s.begin(params.Project, params.Options)
-	if err != nil {
-		return ExplainResult{}, err
-	}
-	var merged *mergedEnv
-	if params.IgnoreHostOverrides {
-		namespaces, err := s.loadNamespaces(op.includes)
-		if err != nil {
-			return ExplainResult{}, err
-		}
-		merged = s.merge(namespaces, op)
-	} else {
-		merged, err = s.load(op, false)
-		if err != nil {
-			return ExplainResult{}, err
-		}
-	}
-
-	includeConflicts := op.conflictLevel != severity.None
-	keys := merged.activeKeys(op)
-	if params.Key != "" {
-		canonical, ok := merged.findByOutputKey(params.Key, op)
-		if !ok || (!merged.present[canonical] && !merged.specs[canonical].Schema.Required &&
-			(!includeConflicts || merged.conflicts[canonical] == "")) {
-			return ExplainResult{}, fmt.Errorf(
-				"%w: %q", ErrKeyNotFound, strings.ToUpper(params.Key),
-			)
-		}
-		keys = []string{canonical}
-	}
-
-	resolver, err := s.newValueResolver(ResolverParams{
-		Reveal: params.Reveal,
+	definitions, err := s.pipeline.Open(resolve.OpenParams{
+		Project:        params.Project,
+		Overrides:      params.Options,
+		AllowConflicts: true,
 	})
 	if err != nil {
 		return ExplainResult{}, err
 	}
-	entries := newEvaluator(merged, resolver, op, params.Reveal).entries(keys)
+	declared, err := definitions.Declare(resolve.DeclareParams{
+		IgnoreHostOverrides: params.IgnoreHostOverrides,
+	})
+	if err != nil {
+		return ExplainResult{}, err
+	}
+
+	selected := declared.All()
+	if params.Key != "" {
+		declaration, ok := declared.Find(params.Key)
+		if !ok || !declaration.Reportable() {
+			return ExplainResult{}, fmt.Errorf(
+				"%w: %q", ErrKeyNotFound, strings.ToUpper(params.Key),
+			)
+		}
+		selected = []*resolve.Declaration{declaration}
+	}
+
+	resolved, err := declared.Resolve(params.Reveal)
+	if err != nil {
+		return ExplainResult{}, err
+	}
+	entries := make([]ExplainEntry, 0, len(selected))
+	for _, declaration := range selected {
+		if declaration.Reportable() {
+			entries = append(entries, resolved.Variable(declaration))
+		}
+	}
 	var summary ExplanationSummary
 	for i := range entries {
 		switch entries[i].Evaluation.Diagnostic.Level {
@@ -109,7 +108,7 @@ func (s *Service) Explain(params ExplainParams) (ExplainResult, error) {
 		}
 	}
 	return ExplainResult{
-		Project:      op.project,
+		Project:      declared.Project(),
 		WorkspaceDir: s.root,
 		Entries:      entries,
 		Summary:      summary,

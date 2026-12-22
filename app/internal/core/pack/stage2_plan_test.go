@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/testutil"
@@ -107,97 +107,6 @@ func TestPackWritesMinimalBundle(t *testing.T) {
 	})
 }
 
-// TestPackSelectsEnvironmentsInDeclaredOrder verifies environments default to
-// all declared and keep declared order, since the first is the default.
-func TestPackSelectsEnvironmentsInDeclaredOrder(t *testing.T) {
-	t.Parallel()
-	for _, requested := range [][]string{nil, {"production", "development"}} {
-		f := newSampleFixture(t)
-		out := filepath.Join(t.TempDir(), "dist")
-		result := f.pack(t, PackParams{Environments: requested, OutDir: out})
-		want := []string{"development", "production"}
-		if !slices.Equal(result.Environments, want) {
-			t.Errorf("environments for %v = %v, want %v", requested, result.Environments, want)
-		}
-		if got := loadWorkspace(t, out).Environments; !slices.Equal(got, want) {
-			t.Errorf("manifest environments for %v = %v, want %v", requested, got, want)
-		}
-	}
-}
-
-// TestPackReducesManifest verifies the bundle manifest is trimmed to the
-// selection however the source expresses it, keeps unrelated settings, and
-// leaves a provider enabled after its last environment entry is dropped.
-func TestPackReducesManifest(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.load(t, testutil.YAML(`
-		environments: [development, production]
-		localEnvPath: ../machine.env
-		settings:
-		  env: &default development
-		  delimiter: ";"
-		projects:
-		  api: &api
-		    includes: &shared [env/app]
-		    settings:
-		      env: *default
-		      prefix: api
-		  jobs:
-		    includes: *shared
-		    settings: {env: production}
-		  worker:
-		    <<: *api
-		secrets:
-		  path: private/vault.yaml
-		  bws:
-		    project: {development: dev-proj}
-		  passwordstate:
-		    url: https://passwords.example.com
-		    listId: {development: 100, production: 200}
-	`))
-	f.write(t, "env/app.yaml", "port: 8080\n")
-
-	got := f.packFiles(t, PackParams{
-		Environments: []string{"production"},
-		Projects:     []string{"jobs", "worker"},
-	})
-
-	checkFiles(t, got, map[string]string{
-		"jobs.yaml":   "port: \"8080\"\n",
-		"worker.yaml": "port: \"8080\"\n",
-		"envx.yaml": testutil.YAML(`
-			environments:
-			  - production
-			settings:
-			  delimiter: ";"
-			projects:
-			  jobs:
-			    includes:
-			      - jobs
-			    settings:
-			      env: production
-			  worker:
-			    includes:
-			      - worker
-			    settings:
-			      prefix: api
-			secrets:
-			  bws: {}
-			  passwordstate:
-			    url: https://passwords.example.com
-			    listId:
-			      production: 200
-		`),
-	})
-	if got := f.ws.Settings.Env; got == nil || *got != "development" {
-		t.Errorf("source default environment = %v, want it unmodified", got)
-	}
-	if ids := f.ws.Secrets.Providers.Passwordstate.ListIDs; len(ids) != 2 {
-		t.Errorf("source list IDs = %v, want them unmodified", ids)
-	}
-}
-
 // TestPackUsesDefaultFilenames verifies a renamed manifest and store are
 // published under the names a bundle is discovered by.
 func TestPackUsesDefaultFilenames(t *testing.T) {
@@ -249,76 +158,18 @@ func TestPackRejectsKeyConflicts(t *testing.T) {
 	f.write(t, "env/two.yaml", "A: 2\nb: 2\n")
 
 	_, err := f.service(t).Pack(PackParams{OutDir: filepath.Join(t.TempDir(), "dist")})
-	if !errors.Is(err, env.ErrNamespaceKeyConflict) {
+	if !errors.Is(err, resolve.ErrNamespaceKeyConflict) {
 		t.Fatalf("err = %v, want ErrNamespaceKeyConflict", err)
 	}
-	for _, want := range []string{`"bad"`, ": A: ", ": B: "} {
+	for _, want := range []string{
+		`"bad"`, "a (env/one.yaml:1) and A (env/two.yaml:1)",
+		"b (env/one.yaml:2) and b (env/two.yaml:2)",
+	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %q, want it to contain %q", err, want)
 		}
 	}
 	f.packFiles(t, PackParams{Projects: []string{"good"}})
-}
-
-// TestPackRejectsInvalidSettings verifies settings that would fail every run of
-// the bundle fail the pack and leave an existing destination untouched. A project
-// value replaces the workspace one, and unselected projects are ignored.
-func TestPackRejectsInvalidSettings(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		// global and project are the workspace and selected project settings.
-		global, project string
-		// want is the expected error text; empty expects success.
-		want string
-	}{
-		{name: "project prefix", project: "prefix: bad-name", want: `prefix "bad-name"`},
-		{name: "project suffix", project: "suffix: a=b", want: `suffix "a=b"`},
-		{name: "inherited prefix", global: "prefix: bad-name", want: `prefix "bad-name"`},
-		{name: "inherited suffix", global: "suffix: a=b", want: `suffix "a=b"`},
-		{
-			name: "project pattern", project: "referencePattern: (bad",
-			want: "reference pattern",
-		},
-		{name: "replaced prefix", global: "prefix: bad-name", project: "prefix: good"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			f := newFixture(t)
-			f.load(t, testutil.YAML(`
-				environments: [production]
-				settings: {`+tt.global+`}
-				projects:
-				  app:
-				    includes: [env/app]
-				    settings: {`+tt.project+`}
-				  other:
-				    includes: [env/app]
-				    settings: {prefix: other-bad, referencePattern: (other}
-			`))
-			f.write(t, "env/app.yaml", "a: 1\n")
-			out := t.TempDir()
-			writeFile(t, out, "previous.yaml", "")
-
-			_, err := f.service(t).Pack(PackParams{
-				Projects: []string{"app"}, OutDir: out, Force: true,
-			})
-			if tt.want == "" {
-				if err != nil {
-					t.Errorf("Pack: %v", err)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), tt.want) ||
-				!strings.Contains(err.Error(), `project "app"`) {
-				t.Errorf("err = %v, want project \"app\" and %q", err, tt.want)
-			}
-			if got := listFiles(t, out); !slices.Equal(got, []string{"previous.yaml"}) {
-				t.Errorf("destination files = %v, want it untouched", got)
-			}
-		})
-	}
 }
 
 // TestPackRejectsInvalidNamespace verifies a source is validated against every

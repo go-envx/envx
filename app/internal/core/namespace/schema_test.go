@@ -6,7 +6,7 @@ import (
 )
 
 // TestSchemaTypesAndNoValueLeak verifies all 10 $type validators, bounds,
-// pattern, enum, and per-item list validation without ever echoing the value.
+// pattern, and enum validation without ever echoing the value.
 func TestSchemaTypesAndNoValueLeak(t *testing.T) {
 	t.Parallel()
 
@@ -139,12 +139,12 @@ func TestSchemaTypesAndNoValueLeak(t *testing.T) {
 				t.Fatalf("compileAndValidate: %v", err)
 			}
 			for _, v := range tt.valid {
-				if msg := schema.ValidateItem(v, true); msg != "" {
+				if _, msg := schema.Validate(v); msg != "" {
 					t.Errorf("valid %q failed: %s", v, msg)
 				}
 			}
 			for _, v := range tt.invalid {
-				msg := schema.ValidateItem(v, true)
+				_, msg := schema.Validate(v)
 				if msg == "" {
 					t.Errorf("invalid %q unexpectedly passed", v)
 				}

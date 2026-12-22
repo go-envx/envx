@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v3/app/internal/core/env/syntax"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
@@ -25,7 +25,6 @@ func explainFixture(t *testing.T, host ...string) *Service {
 		loop: "{{LOOP}}"
 		undefined: "{{NOWHERE}}"
 		escaped: \{{HOST}}
-		hosts: [a, secret://db/password]
 		extra:
 		  development: dev-only
 		helper:
@@ -86,9 +85,6 @@ func TestExplainEvaluations(t *testing.T) {
 		{key: "PASSWORD", reveal: true, want: value.Evaluation{
 			Kind: value.Secret, Value: "s3cr3t", Resolved: true,
 		}},
-		{key: "HOSTS", reveal: true, want: value.Evaluation{
-			Kind: value.Secret, Value: "a,s3cr3t", Resolved: true,
-		}},
 		{key: "URL", want: value.Evaluation{Kind: value.Variable}},
 		{key: "URL", reveal: true, want: value.Evaluation{
 			Kind: value.Variable, Value: "postgres://db.local:s3cr3t", Resolved: true,
@@ -119,6 +115,8 @@ func TestExplainEvaluations(t *testing.T) {
 			tt.want.Diagnostic.Project = "app"
 			tt.want.Diagnostic.Environment = "development"
 			tt.want.Diagnostic.Key = tt.key
+			tt.want.Diagnostic.YAMLKey = strings.ToLower(tt.key)
+			tt.want.Diagnostic.Source = got.Diagnostic.Source
 			tt.want.Diagnostic.Message = got.Diagnostic.Message
 		}
 		if got != tt.want {
@@ -145,17 +143,16 @@ func TestExplainSummary(t *testing.T) {
 	}
 }
 
-// TestExplainEntryMetadata verifies raw items, provenance, base declaration,
-// and secret derivation.
+// TestExplainEntryMetadata verifies declared text, provenance, and secret
+// derivation.
 func TestExplainEntryMetadata(t *testing.T) {
 	t.Parallel()
 
 	entries := explainEntries(t, explainFixture(t), ExplainParams{})
 
-	hosts := entries["HOSTS"]
-	if hosts.Raw != "a,secret://db/password" ||
-		!slices.Equal(hosts.Items, []string{"a", "secret://db/password"}) {
-		t.Errorf("HOSTS raw = %q items = %v", hosts.Raw, hosts.Items)
+	const reference = "secret://db/password"
+	if got := entries["PASSWORD"]; got.Raw != reference || got.Declared != reference {
+		t.Errorf("PASSWORD raw = %q declared = %q", got.Raw, got.Declared)
 	}
 	if !entries["HELPER"].Internal || entries["HOST"].Internal {
 		t.Error("Internal should be true for HELPER and false for HOST")
@@ -165,7 +162,7 @@ func TestExplainEntryMetadata(t *testing.T) {
 		t.Errorf("EXTRA winner = %+v", got)
 	}
 	for key, want := range map[string]bool{
-		"PASSWORD": true, "URL": true, "HOSTS": true, "HOST": false, "LOOP": false,
+		"PASSWORD": true, "URL": true, "HOST": false, "LOOP": false,
 	} {
 		if entries[key].Secret != want {
 			t.Errorf("%s Secret = %v, want %v", key, entries[key].Secret, want)
@@ -185,8 +182,8 @@ func TestExplainHostValues(t *testing.T) {
 		password.Evaluation.Resolved || !password.Secret {
 		t.Errorf("masked host entry = %+v", password)
 	}
-	if !slices.Equal(password.Items, []string{"secret://db/password"}) {
-		t.Errorf("PASSWORD items = %v, want the replaced namespace items", password.Items)
+	if password.Declared != "secret://db/password" {
+		t.Errorf("PASSWORD declared = %q, want the replaced text", password.Declared)
 	}
 	if entries["HOST"].Secret || entries["HOST"].Raw != "" {
 		t.Errorf("host override of config = %+v", entries["HOST"])
@@ -233,64 +230,37 @@ func TestExplainSecretThroughCycle(t *testing.T) {
 	}
 }
 
-// TestExplainIdentityValidatesLists verifies a list item containing the
-// delimiter does not resolve without a resolver, as materialization fails.
-func TestExplainIdentityValidatesLists(t *testing.T) {
-	t.Parallel()
-
-	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `items: ["a,b", c]`),
-	})
-	entries := explainEntries(t, s, ExplainParams{Reveal: true})
-	if entries["ITEMS"].Evaluation.Resolved {
-		t.Errorf("ITEMS = %+v, want unresolved", entries["ITEMS"].Evaluation)
-	}
-}
-
-// TestExplainFindings verifies an entry lists every distinct item finding,
-// located, while its evaluation keeps the most severe.
+// TestExplainFindings verifies findings carry the exported key and the YAML that
+// declares it, masked and revealed.
 func TestExplainFindings(t *testing.T) {
 	t.Parallel()
 
-	namespaces := newFakeNamespaces().base(t, appInclude, `
-		mixed: [secret://db/plain, secret://db/missing, secret://db/missing]
-		loop: "{{LOOP}}"
-		host: db.local
-	`)
-	opener := &fakeOpener{codes: map[string]diagnostic.Code{
-		"secret://db/plain": diagnostic.SecretIsNotEncrypted,
-	}}
 	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    namespaces,
-		NewValueResolver: opener.open,
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			host: db.local
+			api-port:
+			  $type: port
+			  development: http
+		`),
 	})
-
-	entries := explainEntries(t, s, ExplainParams{})
-
-	mixed := entries["MIXED"]
-	var got []diagnostic.Code
-	for _, found := range mixed.Findings {
-		got = append(got, found.Code)
-		if found.Project != "app" || found.Environment != "development" ||
-			found.Key != "MIXED" {
-			t.Errorf("finding not located: %+v", found)
+	want := diagnostic.Finding{
+		Code: diagnostic.InvalidVariableValue, Level: severity.Error,
+		Project: "app", Environment: "development",
+		Key: "WEB_API_PORT", YAMLKey: "api-port", Source: "env/app.yaml:4",
+		Message: "must be a valid port (1-65535)",
+	}
+	for _, reveal := range []bool{false, true} {
+		entries := explainEntries(t, s, ExplainParams{
+			Reveal: reveal, Options: workspace.Settings{Prefix: ptr("web")},
+		})
+		port := entries["WEB_API_PORT"]
+		if !slices.Equal(port.Findings, []diagnostic.Finding{want}) ||
+			port.Evaluation.Diagnostic != want || port.Evaluation.Resolved {
+			t.Errorf("reveal=%v port = %+v, want only %+v", reveal, port, want)
 		}
-	}
-	want := []diagnostic.Code{
-		diagnostic.SecretIsNotEncrypted, diagnostic.SecretReferenceNotFound,
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("MIXED findings = %v, want %v", got, want)
-	}
-	if mixed.Evaluation.Diagnostic != mixed.Findings[0] {
-		t.Errorf("MIXED evaluation = %+v, want the first finding", mixed.Evaluation)
-	}
-	if loop := entries["LOOP"].Findings; len(loop) != 1 ||
-		loop[0].Code != diagnostic.CircularVariableReference {
-		t.Errorf("LOOP findings = %+v", loop)
-	}
-	if host := entries["HOST"].Findings; host != nil {
-		t.Errorf("HOST findings = %+v, want none", host)
+		if host := entries["WEB_HOST"].Findings; host != nil {
+			t.Errorf("reveal=%v host findings = %+v, want none", reveal, host)
+		}
 	}
 }
 
@@ -325,68 +295,6 @@ func (r stubResolver) Evaluate(raw, env string) value.Evaluation {
 	return r.evaluate(raw, env)
 }
 
-// TestExplainMixedListDiagnostics verifies lists mixing {{ ... }} templates
-// with secret or undeclared external provider references preserve per-item
-// resolver diagnostics in both masked and revealed modes.
-func TestExplainMixedListDiagnostics(t *testing.T) {
-	t.Parallel()
-
-	namespaces := newFakeNamespaces().base(t, appInclude, `
-		base: 123
-		with_missing_secret: ["{{ BASE }}", "secret://db/missing"]
-		with_disabled_provider: ["{{ BASE }}", "op://vault/item/field"]
-	`)
-	open := func(params ResolverParams) (ValueResolver, error) {
-		inner, _ := (&fakeOpener{}).open(params)
-		return stubResolver{
-			resolve: func(raw, env string) (string, error) {
-				return inner.Resolve(raw, env)
-			},
-			evaluate: func(raw, env string) value.Evaluation {
-				if strings.HasPrefix(raw, "op://") {
-					return value.Evaluation{
-						Kind:     value.Config,
-						Value:    raw,
-						Resolved: true,
-						Diagnostic: diagnostic.Finding{
-							Code:    diagnostic.ExternalProviderNotEnabled,
-							Level:   severity.Error,
-							Message: "provider not enabled",
-						},
-					}
-				}
-				return inner.Evaluate(raw, env)
-			},
-		}, nil
-	}
-	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    namespaces,
-		NewValueResolver: open,
-	})
-
-	for _, reveal := range []bool{false, true} {
-		entries := explainEntries(t, s, ExplainParams{Reveal: reveal})
-
-		secretEntry := entries["WITH_MISSING_SECRET"]
-		if secretEntry.Evaluation.Resolved ||
-			secretEntry.Evaluation.Diagnostic.Code != diagnostic.SecretReferenceNotFound {
-			t.Errorf(
-				"reveal=%v WITH_MISSING_SECRET = %+v, want SecretReferenceNotFound",
-				reveal, secretEntry.Evaluation,
-			)
-		}
-
-		providerEntry := entries["WITH_DISABLED_PROVIDER"]
-		if providerEntry.Evaluation.Resolved ||
-			providerEntry.Evaluation.Diagnostic.Code != diagnostic.ExternalProviderNotEnabled {
-			t.Errorf(
-				"reveal=%v WITH_DISABLED_PROVIDER = %+v, want ExternalProviderNotEnabled",
-				reveal, providerEntry.Evaluation,
-			)
-		}
-	}
-}
-
 // TestExplainEscapedLiteralStaticValidation verifies offline static validation
 // validates the unescaped plaintext of escaped reference literals so static
 // and runtime validation agree.
@@ -397,11 +305,8 @@ func TestExplainEscapedLiteralStaticValidation(t *testing.T) {
 		literal_url:
 		  $type: url
 		  $default: '\secret://example/path'
-		mixed_urls:
-		  $type: url
-		  $default: ['\secret://example/path', '{{ MISSING_URL }}']
 	`)
-	open := func(_ ResolverParams) (ValueResolver, error) {
+	open := func(resolve.ResolverParams) (resolve.ValueResolver, error) {
 		unescape := func(raw string) string {
 			if rest, ok := strings.CutPrefix(raw, `\secret://`); ok {
 				return "secret://" + rest
@@ -441,72 +346,6 @@ func TestExplainEscapedLiteralStaticValidation(t *testing.T) {
 				reveal, entry.Evaluation,
 			)
 		}
-
-		mixed := entries["MIXED_URLS"]
-		if len(mixed.Findings) != 1 ||
-			mixed.Findings[0].Code != diagnostic.UnresolvedVariableReference {
-			t.Errorf(
-				"reveal=%v MIXED_URLS findings = %+v, want only UnresolvedVariableReference",
-				reveal, mixed.Findings,
-			)
-		}
-	}
-}
-
-// TestExplainMaskedListDelimiterSkipsUnrevealedReferences verifies that offline
-// masked evaluation does not flag a colon-bearing secret/provider reference as
-// a delimiter violation while still catching static items containing the
-// delimiter.
-func TestExplainMaskedListDelimiterSkipsUnrevealedReferences(t *testing.T) {
-	t.Parallel()
-
-	namespaces := newFakeNamespaces().base(t, appInclude, `
-		name: abc
-		valid_mixed: ['bws://item', '{{ NAME }}']
-		bad_static: ['bws://item', 'bad:item', '{{ NAME }}']
-	`)
-	open := func(p ResolverParams) (ValueResolver, error) {
-		return stubResolver{
-			resolve: func(raw, _ string) (string, error) {
-				if raw == "bws://item" {
-					if p.Reveal {
-						return "secret-value", nil
-					}
-					return raw, nil
-				}
-				return raw, nil
-			},
-			evaluate: func(raw, _ string) value.Evaluation {
-				if raw == "bws://item" {
-					if p.Reveal {
-						return value.Evaluation{Kind: value.Secret, Value: "secret-value", Resolved: true}
-					}
-					return value.Evaluation{Kind: value.Secret, Value: raw}
-				}
-				return value.Evaluation{Kind: value.Config, Value: raw, Resolved: true}
-			},
-		}, nil
-	}
-	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    namespaces,
-		NewValueResolver: open,
-	})
-
-	entries := explainEntries(t, s, ExplainParams{
-		Reveal:  false,
-		Options: workspace.Settings{Delimiter: ptr(":")},
-	})
-
-	if got := entries["VALID_MIXED"].Findings; len(got) != 0 {
-		t.Errorf("VALID_MIXED masked findings = %+v, want none", got)
-	}
-	bad := entries["BAD_STATIC"].Findings
-	if len(bad) != 1 || bad[0].Code != diagnostic.InvalidVariableValue ||
-		!strings.Contains(bad[0].Message, "list item 2") {
-		t.Errorf(
-			"BAD_STATIC masked findings = %+v, want list item 2 InvalidVariableValue",
-			bad,
-		)
 	}
 }
 
@@ -539,8 +378,8 @@ func TestExplainIgnoreHostOverrides(t *testing.T) {
 }
 
 // TestExplainBlankRequiredFindings verifies a blank required value reports only
-// the missing variable, whether literal, listed, or composed and in both masked
-// and revealed modes, while a non-blank list still reports its blank item.
+// the missing variable, whether literal or composed and in both masked and
+// revealed modes.
 func TestExplainBlankRequiredFindings(t *testing.T) {
 	t.Parallel()
 
@@ -555,18 +394,10 @@ func TestExplainBlankRequiredFindings(t *testing.T) {
 			  $required: true
 			  $type: integer
 			  $default: "  "
-			listed:
-			  $required: true
-			  $type: integer
-			  $default: [""]
 			composed:
 			  $required: true
 			  $type: integer
 			  $default: "{{ BLANK }}"
-			partial:
-			  $required: true
-			  $type: integer
-			  $default: [1, ""]
 			optional:
 			  $type: integer
 			  $default: ""
@@ -575,9 +406,7 @@ func TestExplainBlankRequiredFindings(t *testing.T) {
 	want := map[string]diagnostic.Code{
 		"LITERAL":    diagnostic.MissingRequiredVariable,
 		"WHITESPACE": diagnostic.MissingRequiredVariable,
-		"LISTED":     diagnostic.MissingRequiredVariable,
 		"COMPOSED":   diagnostic.MissingRequiredVariable,
-		"PARTIAL":    diagnostic.InvalidVariableValue,
 		"OPTIONAL":   diagnostic.InvalidVariableValue,
 	}
 	for _, reveal := range []bool{false, true} {
@@ -611,7 +440,7 @@ func TestExplainSharedDependenciesEvaluateLinearly(t *testing.T) {
 	evaluations := 0
 	s := newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces: newFakeNamespaces().base(t, appInclude, doc.String()),
-		NewValueResolver: func(ResolverParams) (ValueResolver, error) {
+		NewValueResolver: func(resolve.ResolverParams) (resolve.ValueResolver, error) {
 			return stubResolver{
 				resolve: func(raw, _ string) (string, error) { return raw, nil },
 				evaluate: func(raw, _ string) value.Evaluation {
@@ -627,40 +456,60 @@ func TestExplainSharedDependenciesEvaluateLinearly(t *testing.T) {
 	}
 }
 
-// TestStaticGraphOrderIndependent verifies memoized static classification does
-// not depend on which key of a cyclic or mixed graph is classified first.
-func TestStaticGraphOrderIndependent(t *testing.T) {
+// TestExplainConflictWarningOnAbsent verifies an optional variable replaced by
+// an environment-scoped definition in a later namespace is marked Absent while
+// preserving its warning-level conflict diagnostic.
+func TestExplainConflictWarningOnAbsent(t *testing.T) {
 	t.Parallel()
 
-	merged, err := mergeFixture(t, newFakeNamespaces().base(t, appInclude, `
-		loop_a: "{{LOOP_B}}"
-		loop_b: "{{PLAIN}}{{LOOP_C}}"
-		loop_c: "{{LOOP_A}}"
-		into_loop: "{{LOOP_B}}"
-		plain: x
-		uses_plain: "{{PLAIN}}{{PLAIN}}"
-		password: secret://db/password
-		uses_secret: "{{PLAIN}}{{PASSWORD}}"
-	`), "development", []string{appInclude}, resolvedSettings{delimiter: ","})
+	namespaces := newFakeNamespaces().
+		base(t, appInclude, `
+			x: first
+			y: keep
+		`).
+		base(t, webInclude, `
+			x:
+			  development: second
+		`)
+
+	ws := testWorkspace()
+	ws.Projects["app"] = workspace.Project{
+		Includes:     []string{"env/app", "env/web"},
+		IncludePaths: []string{appInclude, webInclude},
+	}
+	ws.ValidateSeverities = map[string]string{"namespaceKeyConflict": "warn"}
+	s := newService(t, ws, Dependencies{EnvNamespaces: namespaces})
+
+	prod := "production"
+	explained, err := s.Explain(ExplainParams{
+		Reveal:  true,
+		Options: workspace.Settings{Env: &prod},
+	})
 	if err != nil {
-		t.Fatalf("merge: %v", err)
+		t.Fatalf("Explain: %v", err)
 	}
-	grammar, err := syntax.Compile("")
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
+	if explained.Summary.Errors != 0 || explained.Summary.Warnings != 1 {
+		t.Fatalf("Summary = %+v, want 0 errors and 1 warning", explained.Summary)
 	}
-	want := map[string]bool{
-		"LOOP_A": false, "LOOP_B": false, "LOOP_C": false, "INTO_LOOP": false,
-		"PLAIN": true, "USES_PLAIN": true, "PASSWORD": false, "USES_SECRET": false,
+
+	byKey := make(map[string]ExplainEntry, len(explained.Entries))
+	for _, entry := range explained.Entries {
+		byKey[entry.Key] = entry
 	}
-	op := operation{environment: "development", grammar: grammar}
-	for first := range want {
-		e := newEvaluator(merged, fakeResolver{}, op, false)
-		e.isStaticGraph(first, make(map[string]bool))
-		for key, static := range want {
-			if got := e.isStaticGraph(key, make(map[string]bool)); got != static {
-				t.Errorf("after %s: %s static = %v, want %v", first, key, got, static)
-			}
-		}
+	x, ok := byKey["X"]
+	if !ok {
+		t.Fatalf("missing X in %+v", explained.Entries)
+	}
+	if !x.Absent || x.Evaluation.Resolved ||
+		x.Evaluation.Diagnostic.Code != diagnostic.NamespaceKeyConflict ||
+		x.Evaluation.Diagnostic.Level != severity.Warn {
+		t.Errorf("X = %+v, want Absent with warn NAMESPACE_KEY_CONFLICT", x)
+	}
+	y, ok := byKey["Y"]
+	if !ok {
+		t.Fatalf("missing Y in %+v", explained.Entries)
+	}
+	if y.Absent || !y.Evaluation.Resolved || y.Evaluation.Value != "keep" {
+		t.Errorf("Y = %+v, want present resolved \"keep\"", y)
 	}
 }

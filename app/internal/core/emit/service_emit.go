@@ -2,12 +2,13 @@ package emit
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
-	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // Target identifies an emit output format.
@@ -85,17 +86,16 @@ func (s *Service) Emit(params EmitParams) (EmitResult, error) {
 
 	entries := explained.Entries
 	var unresolved []string
+	var causes []error
 	emitted := make([]env.ExplainEntry, 0, len(entries))
 	containsSecrets := false
 	for i := range entries {
-		if entries[i].Evaluation.Diagnostic.Level == severity.Error {
-			unresolved = append(unresolved, entries[i].Key)
+		if entries[i].Err != nil {
+			causes = append(causes, entries[i].Err)
+		} else if entries[i].Absent {
 			continue
 		}
-		if entries[i].Absent {
-			continue
-		}
-		if !entries[i].Evaluation.Resolved {
+		if entries[i].Err != nil || !entries[i].Evaluation.Resolved {
 			unresolved = append(unresolved, entries[i].Key)
 			continue
 		}
@@ -106,10 +106,11 @@ func (s *Service) Emit(params EmitParams) (EmitResult, error) {
 		containsSecrets = containsSecrets || entries[i].Secret
 	}
 	if len(unresolved) > 0 {
-		return EmitResult{}, fmt.Errorf(
+		err := fmt.Errorf(
 			"cannot emit: %w: %d value(s) did not resolve: %s",
 			env.ErrUnresolved, len(unresolved), strings.Join(unresolved, ", "),
 		)
+		return EmitResult{}, errors.Join(err, resolve.JoinErrors(causes))
 	}
 
 	var buffer bytes.Buffer

@@ -84,9 +84,6 @@ func TestBindSettingsOmission(t *testing.T) {
 	if fs.Lookup("suffix") == nil {
 		t.Error("--suffix was not registered")
 	}
-	if fs.Lookup("delimiter") == nil {
-		t.Error("--delimiter was not registered")
-	}
 }
 
 // TestSettingsPrecedenceAndFallback verifies flag-over-env precedence,
@@ -161,7 +158,6 @@ func TestSettingsAllFlags(t *testing.T) {
 		"--env", "prod",
 		"--prefix", "PRE_",
 		"--suffix", "_SUF",
-		"--delimiter", ";",
 		"--reference-pattern", `\$\{(\w+)\}`,
 		"--overload",
 	)
@@ -174,7 +170,6 @@ func TestSettingsAllFlags(t *testing.T) {
 		"Env":              {got.Env, "prod"},
 		"Prefix":           {got.Prefix, "PRE_"},
 		"Suffix":           {got.Suffix, "_SUF"},
-		"Delimiter":        {got.Delimiter, ";"},
 		"ReferencePattern": {got.ReferencePattern, `\$\{(\w+)\}`},
 	}
 	for field, tc := range texts {

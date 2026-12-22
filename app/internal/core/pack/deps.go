@@ -3,7 +3,7 @@ package pack
 import (
 	"io"
 
-	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
@@ -21,7 +21,7 @@ type SecretStore interface {
 type Dependencies struct {
 	// Namespaces loads namespace files. It is the reader the environment service
 	// uses, so a bundle is built from exactly the files a run would read.
-	Namespaces env.NamespaceReader
+	Namespaces resolve.NamespaceReader
 	// EncodeManifest serializes the bundle's workspace without file locations.
 	EncodeManifest func(ws *workspace.Workspace) ([]byte, error)
 	// Secrets reads the workspace store and exports the bundle store.

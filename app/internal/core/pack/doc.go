@@ -21,7 +21,7 @@
 //
 // # Pipeline
 //
-// Pack runs the pipeline_* stages in order and writes nothing until the last:
+// Pack runs the stageN_* files in order and writes nothing until the last:
 //
 //  1. select: requested environments and projects are resolved against the
 //     declared sets, preserving declared order.

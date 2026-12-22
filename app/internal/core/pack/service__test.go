@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	envfilestore "github.com/go-envx/envx/v3/app/internal/core/env/filestore"
+	namespacefilestore "github.com/go-envx/envx/v3/app/internal/core/namespace/filestore"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	workspacefilestore "github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
@@ -120,7 +120,7 @@ func (f *fixture) service(t *testing.T) *Service {
 // deps returns the file-backed adapters over the in-memory secrets store.
 func (f *fixture) deps() Dependencies {
 	return Dependencies{
-		Namespaces:     envfilestore.Repository{},
+		Namespaces:     namespacefilestore.Repository{},
 		EncodeManifest: workspacefilestore.Encode,
 		Secrets:        f.store,
 	}

@@ -62,11 +62,11 @@ func TestEncodeSelected(t *testing.T) {
 				host:
 				  $default: localhost
 				  production: db.internal
-				hosts:
-				  production: [a, b]
+				port:
+				  production: 8080
 			`),
 			selected: []string{"production"},
-			want:     "host: db.internal\nhosts:\n  - a\n  - b\n",
+			want:     "host: db.internal\nport: \"8080\"\n",
 		},
 		{
 			name: "one environment keeps a constrained variable's schema",
@@ -131,9 +131,9 @@ func TestEncodeSelected(t *testing.T) {
 		},
 		{
 			name:     "null and empty values stay set and blank",
-			source:   "a:\nb: \"\"\nc: []\nd:\n  production: ~\n",
+			source:   "a:\nb: \"\"\nc:\n  production: ~\n",
 			selected: []string{"production"},
-			want:     "a: \"\"\nb: \"\"\nc: []\nd: \"\"\n",
+			want:     "a: \"\"\nb: \"\"\nc: \"\"\n",
 		},
 		{name: "empty document", selected: []string{"production"}, want: "{}\n"},
 	}
@@ -161,11 +161,11 @@ func TestEncodeSelected(t *testing.T) {
 					t.Errorf("%s schema = %+v, want %+v", key, after.Schema, before.Schema)
 				}
 				for _, env := range tt.selected {
-					wantLeaf, _, wantSet := before.ResolveForEnv(env)
-					gotLeaf, _, gotSet := after.ResolveForEnv(env)
-					if gotSet != wantSet || !reflect.DeepEqual(gotLeaf, wantLeaf) {
-						t.Errorf("%s in %s = %+v (set %t), want %+v (set %t)",
-							key, env, gotLeaf, gotSet, wantLeaf, wantSet)
+					want, _, wantSet := before.ResolveForEnv(env)
+					got, _, gotSet := after.ResolveForEnv(env)
+					if gotSet != wantSet || got.Text != want.Text {
+						t.Errorf("%s in %s = %q (set %t), want %q (set %t)",
+							key, env, got.Text, gotSet, want.Text, wantSet)
 					}
 				}
 			}
@@ -173,9 +173,9 @@ func TestEncodeSelected(t *testing.T) {
 	}
 }
 
-// TestSelectDropsUnreachableLeaves verifies Leaves reports only values a
+// TestSelectDropsUnreachableValues verifies Values reports only values a
 // selected environment can resolve to.
-func TestSelectDropsUnreachableLeaves(t *testing.T) {
+func TestSelectDropsUnreachableValues(t *testing.T) {
 	t.Parallel()
 	specs, err := Parse(
 		[]byte("a:\n  $default: base\n  dev: d\n  prod: p\n"), "a.yaml",
@@ -195,17 +195,17 @@ func TestSelectDropsUnreachableLeaves(t *testing.T) {
 	}
 	for _, tt := range tests {
 		var got []string
-		for _, leaf := range specs["A"].Select(tt.selected).Leaves() {
-			got = append(got, leaf.Items...)
+		for _, value := range specs["A"].Select(tt.selected).Values() {
+			got = append(got, value.Text)
 		}
 		if !slices.Equal(got, tt.want) {
-			t.Errorf("leaves for %v = %q, want %q", tt.selected, got, tt.want)
+			t.Errorf("values for %v = %q, want %q", tt.selected, got, tt.want)
 		}
 	}
 }
 
-// FuzzEncodePreservesValues verifies any value survives encoding as shorthand,
-// as an environment entry, and as a list item.
+// FuzzEncodePreservesValues verifies any value survives encoding as shorthand
+// and as an environment entry.
 func FuzzEncodePreservesValues(f *testing.F) {
 	for _, seed := range []string{
 		"", " ", "3000", "0x1F", "true", "null", "~", "yes", "2024-01-01", "<<", "*a",
@@ -220,30 +220,21 @@ func FuzzEncodePreservesValues(f *testing.F) {
 		if !utf8.ValidString(value) {
 			t.Skip("YAML text is always valid UTF-8")
 		}
-		scalar := Leaf{Items: []string{value}}
-		list := Leaf{Items: []string{value, "x", value}, List: true}
+		want := Value{Text: value}
 		data, err := Encode(map[string]Spec{
-			"A": {RawKey: "a", shorthand: true, hasDefault: true, defaultVal: scalar},
-			"B": {RawKey: "b", byEnv: map[string]Leaf{"dev": scalar, "prod": list}},
-			"C": {RawKey: "c", shorthand: true, hasDefault: true, defaultVal: list},
+			"A": {RawKey: "a", shorthand: true, hasDefault: true, defaultVal: want},
+			"B": {RawKey: "b", byEnv: map[string]Value{"dev": want}},
 		})
 		if err != nil {
 			t.Fatalf("Encode: %v", err)
 		}
-		specs, err := Parse(data, "fuzz.yaml", []string{"dev", "prod"})
+		specs, err := Parse(data, "fuzz.yaml", []string{"dev"})
 		if err != nil {
 			t.Fatalf("Parse: %v\n%s", err, data)
 		}
-		for _, check := range []struct {
-			key, env string
-			want     Leaf
-		}{
-			{"A", "dev", scalar}, {"B", "dev", scalar}, {"B", "prod", list}, {"C", "dev", list},
-		} {
-			got, _, _ := specs[check.key].ResolveForEnv(check.env)
-			if !reflect.DeepEqual(got, check.want) {
-				t.Errorf("%s in %s = %q, want %q\n%s",
-					check.key, check.env, got.Items, check.want.Items, data)
+		for _, key := range []string{"A", "B"} {
+			if got, _, _ := specs[key].ResolveForEnv("dev"); got.Text != value {
+				t.Errorf("%s = %q, want %q\n%s", key, got.Text, value, data)
 			}
 		}
 	})

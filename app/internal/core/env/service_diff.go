@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
@@ -43,28 +44,17 @@ type DiffResult struct {
 // Diff compares the declared literals of two environments over one read of the
 // included namespaces without resolving secrets. Host-only keys are excluded.
 func (s *Service) Diff(params DiffParams) (DiffResult, error) {
-	op, err := s.begin(params.Project, params.Options)
+	definitions, err := s.pipeline.Open(resolve.OpenParams{
+		Project: params.Project, Overrides: params.Options,
+	})
 	if err != nil {
 		return DiffResult{}, err
 	}
-	from, err := s.diffEnvironment(op, params.EnvironmentA)
+	before, err := s.diffSide(definitions, params.EnvironmentA)
 	if err != nil {
 		return DiffResult{}, err
 	}
-	to, err := s.diffEnvironment(op, params.EnvironmentB)
-	if err != nil {
-		return DiffResult{}, err
-	}
-
-	namespaces, err := s.loadNamespaces(op.includes)
-	if err != nil {
-		return DiffResult{}, err
-	}
-	before, err := s.diffSide(namespaces, from)
-	if err != nil {
-		return DiffResult{}, err
-	}
-	after, err := s.diffSide(namespaces, to)
+	after, err := s.diffSide(definitions, params.EnvironmentB)
 	if err != nil {
 		return DiffResult{}, err
 	}
@@ -94,39 +84,22 @@ func (s *Service) Diff(params DiffParams) (DiffResult, error) {
 	return result, nil
 }
 
-// diffEnvironment validates an explicit side or falls back to op's default.
-func (s *Service) diffEnvironment(op operation, environment string) (operation, error) {
-	if environment == "" {
-		return op, nil
-	}
-	selected, err := s.environment(&environment)
-	if err != nil {
-		return operation{}, err
-	}
-	op.environment = selected
-	return op, nil
-}
-
-// diffSide merges one environment side and renders each present key's declared
-// literal under its affixed output name.
+// diffSide returns the literal declared for each present key in environment;
+// empty uses the default.
 func (s *Service) diffSide(
-	namespaces []loadedNamespace, op operation,
+	definitions *resolve.Definitions, environment string,
 ) (map[string]string, error) {
-	merged := s.merge(namespaces, op)
-	if err := merged.checkConflicts(op); err != nil {
+	declared, err := definitions.Declare(
+		resolve.DeclareParams{Environment: environment},
+	)
+	if err != nil {
 		return nil, err
 	}
-	merged.applyHost(op, false)
-
-	out := make(map[string]string, len(merged.values))
-	for _, key := range slices.Sorted(maps.Keys(merged.values)) {
-		path := merged.origins[key].Winner.Key
-		literal, err := merged.values[key].Render(path, op.settings.delimiter)
-		if err != nil {
-			return nil, err
+	out := make(map[string]string)
+	for _, declaration := range declared.All() {
+		if declaration.Present() {
+			out[declaration.Key] = declaration.Literal()
 		}
-		outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
-		out[outKey] = literal
 	}
 	return out, nil
 }

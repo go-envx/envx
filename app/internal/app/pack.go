@@ -1,7 +1,7 @@
 package app
 
 import (
-	envStore "github.com/go-envx/envx/v3/app/internal/core/env/filestore"
+	namespaceStore "github.com/go-envx/envx/v3/app/internal/core/namespace/filestore"
 	"github.com/go-envx/envx/v3/app/internal/core/pack"
 	workspaceStore "github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
 )
@@ -18,7 +18,7 @@ func (Factory) NewPackService(configPath string) (*pack.Service, error) {
 		return nil, err
 	}
 	return pack.New(ws, pack.Dependencies{
-		Namespaces:     envStore.Repository{},
+		Namespaces:     namespaceStore.Repository{},
 		EncodeManifest: workspaceStore.Encode,
 		Secrets:        secretsStore,
 	})

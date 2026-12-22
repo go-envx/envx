@@ -27,7 +27,9 @@ Each domain under `internal/core/` is a vertical slice; the matrix shows which d
 | **`workspace/`**  |     Yes     |  Yes  | `envx.yaml` manifest loading, settings, and shared CLI flags          |
 | **`secrets/`**    |     Yes     |  Yes  | Encrypted local secrets, keypairs, and `secret://` resolution         |
 | **`external/`**   |      —      |   —   | External secret providers (1Password, Bitwarden, Passwordstate)       |
-| **`env/`**        |     Yes     |  Yes  | Namespace merging, interpolation, `get`, `run`, `explain`, and `diff` |
+| **`namespace/`**  |     Yes     |   —   | Namespace file format: reading, parsing, schema rules, and encoding   |
+| **`resolve/`**    |      —      |   —   | The one resolution pipeline: merging, substitution, and validation    |
+| **`env/`**        |      —      |  Yes  | `get`, `run`, `explain`, and `diff` over the resolution pipeline      |
 | **`emit/`**       |      —      |  Yes  | Renders resolved environments to `.env`, JSON, and Kubernetes YAML    |
 | **`pack/`**       |      —      |  Yes  | Bundles workspace manifests, env files, and encrypted secrets         |
 | **`scaffold/`**   |      —      |  Yes  | Scaffolds starter workspaces from embedded templates (`create`)       |
@@ -35,16 +37,18 @@ Each domain under `internal/core/` is a vertical slice; the matrix shows which d
 
 ## Dependency Graph
 
-Arrows show direct imports and service dependencies wired across `core/` boundaries by `internal/app/`.
+Arrows show direct imports and service dependencies wired across `core/` boundaries by `internal/app/`. `diagnostic/` is omitted because most domains import it.
 
 ### Environment & secret resolution
 
 ```mermaid
 flowchart TD
   emit["emit/"] --> env["env/"]
-  env --> workspace["workspace/"]
-  env -.->|deps| secrets["secrets/"]
-  env -.->|deps| external["external/"]
+  env --> resolve["resolve/"]
+  resolve --> namespace["namespace/"]
+  resolve --> workspace["workspace/"]
+  resolve -.->|deps| secrets["secrets/"]
+  resolve -.->|deps| external["external/"]
 
   secrets --> workspace
   secrets --> value["value/"]
@@ -61,7 +65,9 @@ flowchart TD
   validate --> external["external/"]
   validate --> workspace["workspace/"]
 
-  pack["pack/"] --> secrets
+  pack["pack/"] --> resolve["resolve/"]
+  pack --> namespace["namespace/"]
+  pack --> secrets
   pack --> workspace
   scaffold["scaffold/"] --> workspace
 ```

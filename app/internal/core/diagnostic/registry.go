@@ -72,7 +72,7 @@ const (
 	InvalidExternalReference Code = "INVALID_EXTERNAL_REFERENCE"
 
 	// ExternalProviderNotEnabled marks a value using the scheme of an undeclared
-	// external provider; the value passes through unchanged.
+	// external provider, which cannot be resolved.
 	ExternalProviderNotEnabled Code = "EXTERNAL_PROVIDER_NOT_ENABLED"
 
 	// ExternalProviderUnavailable marks a declared provider whose CLI or

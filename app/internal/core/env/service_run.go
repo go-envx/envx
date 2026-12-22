@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/process"
 	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
@@ -49,13 +50,13 @@ type InjectedVariable struct {
 	// Key is the variable name the child receives.
 	Key string
 	// Origin records the winning and shadowed sources.
-	Origin Origin
+	Origin resolve.Origin
 }
 
 // Run materializes the environment and executes the command with exactly that
 // environment. The child's exit status is returned by the executor.
 func (s *Service) Run(params RunParams) error {
-	if s.deps.ProcessRunner == nil {
+	if s.runner == nil {
 		return errors.New("executor is required")
 	}
 	if len(params.Args) == 0 {
@@ -81,7 +82,7 @@ func (s *Service) Run(params RunParams) error {
 			return err
 		}
 	}
-	return s.deps.ProcessRunner(process.Command{
+	return s.runner(process.Command{
 		Args:    slices.Clone(params.Args),
 		Env:     result.Environment.All(),
 		Streams: params.Streams.Normalized(),

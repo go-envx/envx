@@ -150,12 +150,14 @@ func TestEmitAbsentEntries(t *testing.T) {
 
 	errConflict := warnConflict
 	errConflict.Evaluation.Diagnostic.Level = severity.Error
+	errConflict.Err = errors.New("x is declared twice")
 	f = newFixture(t,
 		errConflict,
 		resolved("Y", "keep", false),
 	)
-	if _, err := f.service.Emit(EmitParams{}); !errors.Is(err, env.ErrUnresolved) {
-		t.Errorf("Emit with absent error = %v, want ErrUnresolved", err)
+	_, err := f.service.Emit(EmitParams{})
+	if !errors.Is(err, env.ErrUnresolved) || !errors.Is(err, errConflict.Err) {
+		t.Errorf("Emit with absent error = %v, want ErrUnresolved and its cause", err)
 	}
 	if f.renderer.rendered {
 		t.Error("renderer called despite absent error entry")

@@ -62,16 +62,14 @@ func references(files []namespaceFile) []secrets.Reference {
 	var refs []secrets.Reference
 	for _, file := range files {
 		for _, key := range slices.Sorted(maps.Keys(file.specs)) {
-			for _, leaf := range file.specs[key].Leaves() {
-				for _, item := range leaf.Items {
-					ref, err := secrets.ParseReference(item, "")
-					if err != nil {
-						continue
-					}
-					if _, dup := seen[ref]; !dup {
-						seen[ref] = struct{}{}
-						refs = append(refs, ref)
-					}
+			for _, value := range file.specs[key].Values() {
+				ref, err := secrets.ParseReference(value.Text, "")
+				if err != nil {
+					continue
+				}
+				if _, dup := seen[ref]; !dup {
+					seen[ref] = struct{}{}
+					refs = append(refs, ref)
 				}
 			}
 		}

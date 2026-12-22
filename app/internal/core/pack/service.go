@@ -8,9 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
-	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 const (
@@ -27,8 +26,8 @@ type Service struct {
 	ws workspace.Workspace
 	// projects lists the declared projects sorted by name.
 	projects []project
-	// rejectConflicts fails a project whose includes declare the same key.
-	rejectConflicts bool
+	// pipeline reads and merges the workspace's namespaces.
+	pipeline *resolve.Pipeline
 	// protected are workspace files and include directories, whether selected
 	// or not, that no destination may be or contain.
 	protected []string
@@ -55,9 +54,7 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 	if deps.Secrets == nil {
 		return nil, errors.New("secrets store is required")
 	}
-	conflictLevel, err := diagnostic.ResolveLevel(
-		ws.ValidateSeverities, diagnostic.NamespaceKeyConflict,
-	)
+	pipeline, err := resolve.New(ws, resolve.Dependencies{Namespaces: deps.Namespaces})
 	if err != nil {
 		return nil, err
 	}
@@ -82,11 +79,11 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 		return cmp.Compare(a.name, b.name)
 	})
 	return &Service{
-		ws:              ws,
-		projects:        projects,
-		rejectConflicts: conflictLevel == severity.Error,
-		protected:       protected,
-		deps:            deps,
+		ws:        ws,
+		projects:  projects,
+		pipeline:  pipeline,
+		protected: protected,
+		deps:      deps,
 	}, nil
 }
 

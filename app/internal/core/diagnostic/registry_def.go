@@ -93,7 +93,7 @@ var definitions = []Definition{
 	{
 		Code:    ExternalProviderNotEnabled,
 		Level:   severity.Error,
-		Summary: "a value using the scheme of an undeclared external provider",
+		Summary: "a reference to an undeclared external provider",
 	},
 	{
 		Code:    ExternalProviderUnavailable,

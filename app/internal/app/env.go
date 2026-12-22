@@ -2,8 +2,9 @@ package app
 
 import (
 	"github.com/go-envx/envx/v3/app/internal/core/env"
-	envStore "github.com/go-envx/envx/v3/app/internal/core/env/filestore"
 	"github.com/go-envx/envx/v3/app/internal/core/external"
+	namespaceStore "github.com/go-envx/envx/v3/app/internal/core/namespace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets/keyring"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
@@ -30,8 +31,8 @@ type valueResolverFactory struct {
 // newValueResolver builds a resolver whose keyring and external providers read
 // overrides and credentials from the shared host lookup.
 func (f valueResolverFactory) newValueResolver(
-	params env.ResolverParams,
-) (env.ValueResolver, error) {
+	params resolve.ResolverParams,
+) (resolve.ValueResolver, error) {
 	keys, err := keyring.New(f.localKeysPath, f.workspaceRoot, f.hostEnv)
 	if err != nil {
 		return nil, err
@@ -81,7 +82,7 @@ func envService(o workspaceOptions) (*env.Service, error) {
 		providers:     o.workspace.Secrets.Providers,
 	}
 	return env.New(o.workspace, env.Dependencies{
-		EnvNamespaces:    envStore.Repository{},
+		EnvNamespaces:    namespaceStore.Repository{},
 		HostEnvLookup:    o.hostEnv,
 		NewValueResolver: factory.newValueResolver,
 		ProcessRunner:    process.Run,

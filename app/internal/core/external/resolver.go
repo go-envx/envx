@@ -17,7 +17,7 @@ const DefaultTimeout = 30 * time.Second
 
 // ResolverParams configures one operation-scoped resolver.
 type ResolverParams struct {
-	// Next resolves every value that is not a reference to an enabled provider.
+	// Next resolves every value that is not an external reference.
 	Next ValueResolver
 	// Reveal fetches values instead of masking them.
 	Reveal bool
@@ -37,7 +37,7 @@ type Registration struct {
 // every other value to the next resolver. A masking resolver never contacts a
 // provider.
 type Resolver struct {
-	// next resolves values that are not references to enabled providers.
+	// next resolves values that are not external references.
 	next ValueResolver
 	// reveal fetches values instead of masking them.
 	reveal bool
@@ -98,14 +98,18 @@ func NewResolver(params ResolverParams) (*Resolver, error) {
 
 // Resolve masks an enabled provider's reference to its canonical form or, when
 // revealing, fetches it for environment. A leading backslash escapes a literal
-// reference.
+// reference. A reference to a provider that is not enabled is an error, whether
+// or not revealing.
 func (r *Resolver) Resolve(raw, environment string) (string, error) {
-	literal, escaped, enabled := r.match(raw)
-	if !enabled {
+	literal, scheme, escaped := r.match(raw)
+	if scheme == "" {
 		return r.next.Resolve(raw, environment)
 	}
 	if escaped {
 		return literal, nil
+	}
+	if err := r.checkEnabled(scheme); err != nil {
+		return "", err
 	}
 	written, qualified, err := r.parse(literal, environment)
 	if err != nil {
@@ -117,22 +121,21 @@ func (r *Resolver) Resolve(raw, environment string) (string, error) {
 	return r.fetch(qualified)
 }
 
-// Evaluate classifies and diagnoses a value without returning an error. A
-// reference to an undeclared provider passes through with a warning.
+// Evaluate classifies and diagnoses a value without returning an error.
 func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
-	literal, escaped, enabled := r.match(raw)
-	if !enabled {
-		eval := r.next.Evaluate(raw, environment)
-		if _, ok := SchemeOf(raw); ok && eval.Diagnostic.IsZero() {
-			eval.Diagnostic = finding(
-				diagnostic.ExternalProviderNotEnabled,
-				"the provider for this reference is not declared under secrets",
-			)
-		}
-		return eval
+	literal, scheme, escaped := r.match(raw)
+	if scheme == "" {
+		return r.next.Evaluate(raw, environment)
 	}
 	if escaped {
 		return value.Evaluation{Kind: value.Config, Value: literal, Resolved: true}
+	}
+	if err := r.checkEnabled(scheme); err != nil {
+		return value.Evaluation{
+			Kind:       value.Secret,
+			Value:      raw,
+			Diagnostic: finding(diagnostic.ExternalProviderNotEnabled, err.Error()),
+		}
 	}
 	written, qualified, err := r.parse(literal, environment)
 	if err != nil {
@@ -156,16 +159,27 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	return eval
 }
 
-// match reports whether raw, after an optional escaping backslash, uses an
-// enabled provider's scheme.
-func (r *Resolver) match(raw string) (literal string, escaped, enabled bool) {
+// match returns the external scheme raw uses, after an optional escaping
+// backslash that literal omits, or "" when it is not an external reference.
+func (r *Resolver) match(raw string) (literal, scheme string, escaped bool) {
 	literal, escaped = strings.CutPrefix(raw, `\`)
 	scheme, ok := SchemeOf(literal)
 	if !ok {
-		return raw, false, false
+		return raw, "", false
 	}
-	_, enabled = r.providers[scheme]
-	return literal, escaped, enabled
+	return literal, scheme, escaped
+}
+
+// checkEnabled returns an error explaining how to proceed when scheme's provider
+// is not declared.
+func (r *Resolver) checkEnabled(scheme string) error {
+	if _, ok := r.providers[scheme]; ok {
+		return nil
+	}
+	return fmt.Errorf(
+		"the %q provider is not declared; add it under secrets in envx.yaml, or "+
+			"start the value with a backslash to use it as text", scheme,
+	)
 }
 
 // parse parses an enabled provider's reference as written and, when the

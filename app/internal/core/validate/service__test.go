@@ -79,14 +79,14 @@ func (f *fixture) validate(t *testing.T, params ValidateParams) Report {
 	return report
 }
 
-// entry returns an entry with raw items and no finding.
-func entry(key string, items ...string) env.ExplainEntry {
-	return env.ExplainEntry{Key: key, Items: items}
+// entry returns an entry with declared text and no finding.
+func entry(key, declared string) env.ExplainEntry {
+	return env.ExplainEntry{Key: key, Declared: declared}
 }
 
 // failing returns a base-declared entry whose evaluation reports code.
-func failing(key string, code diagnostic.Code, items ...string) env.ExplainEntry {
-	e := entry(key, items...)
+func failing(key string, code diagnostic.Code, declared string) env.ExplainEntry {
+	e := entry(key, declared)
 	def, _ := diagnostic.Lookup(code)
 	found := diagnostic.Finding{Code: code, Level: def.Level, Message: "m"}
 	e.Evaluation = value.Evaluation{Kind: value.Secret, Diagnostic: found}

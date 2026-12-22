@@ -19,10 +19,10 @@ const (
 	explainShort = "Show where each resolved value came from"
 	explainLong  = `
 		Explain resolves a project's environment and reports, for each key, its
-		type, literal value, the file it was resolved from, and a resolution
-		status. It never aborts on a failed value: an unresolved key is reported
-		through its status and the command still exits 0. With no key it explains
-		every key; with a key it explains just that one.
+		type, literal value, the file and line it was resolved from, and a
+		resolution status. It never aborts on a failed value: an unresolved key is
+		reported through its status and the command still exits 0. With no key it
+		explains every key; with a key it explains just that one.
 
 		Secret references are classified without materializing plaintext by
 		default; pass --reveal to add a RESOLVED column with their decrypted

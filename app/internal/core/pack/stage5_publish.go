@@ -36,12 +36,12 @@ type scratch struct {
 	previous string
 }
 
-// stage writes the bundle into scratch space and publishes it at outDir. An
+// publish writes the bundle into scratch space and moves it to outDir. An
 // existing directory keeps its identity, mode, and mount and has its entries
 // swapped; any other destination is swapped as a whole path, so a symlink is
 // replaced rather than followed. Scratch space is removed unless it holds
 // unrestored output.
-func stage(outDir string, b bundle, force bool) error {
+func publish(outDir string, b bundle, force bool) error {
 	inPlace := false
 	if info, err := os.Stat(outDir); err == nil && info.IsDir() {
 		link, err := os.Lstat(outDir)
@@ -218,31 +218,6 @@ func (sc scratch) swapContents(dir string, force bool) error {
 		if err := rename(filepath.Join(sc.staged, entry.Name()), to); err != nil {
 			return rollback(err)
 		}
-	}
-	return nil
-}
-
-// ensureOutDirEmpty rejects an existing non-directory or non-empty directory
-// without modifying it. A missing path is accepted.
-func ensureOutDirEmpty(outDir string) error {
-	info, err := os.Stat(outDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("inspecting output directory %s: %w", outDir, err)
-	}
-	if !info.IsDir() {
-		return fmt.Errorf(
-			"%w: %s (use --force to replace it)", ErrOutputNotDirectory, outDir,
-		)
-	}
-	entries, err := os.ReadDir(outDir)
-	if err != nil {
-		return fmt.Errorf("reading output directory %s: %w", outDir, err)
-	}
-	if len(entries) > 0 {
-		return fmt.Errorf("%w: %s (use --force to replace it)", ErrOutputNotEmpty, outDir)
 	}
 	return nil
 }

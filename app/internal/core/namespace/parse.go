@@ -26,78 +26,44 @@ var ErrInvalidKey = errors.New("invalid variable key")
 // fold non-ASCII letters into ASCII ones.
 var variableKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 
-// Leaf is one unresolved YAML leaf, preserving scalar versus list shape.
-type Leaf struct {
-	// Items holds one scalar value or every item of a list.
-	Items []string
-	// List distinguishes a YAML list, including an empty one, from a scalar.
-	List bool
-	// Opaque marks a host value that bypasses resolution and substitution.
-	Opaque bool
+// File holds the raw bytes and source path of one namespace file.
+type File struct {
+	// Data is the raw YAML content.
+	Data []byte
+	// SourcePath is the file the data was read from.
+	SourcePath string
 }
 
-// DelimiterError indicates a list item contains the configured list delimiter.
-type DelimiterError struct {
-	// Index is the 1-based position of the offending list item.
-	Index int
-	// Path is the dotted provenance key path for the leaf.
-	Path string
-	// Delimiter is the configured list delimiter.
-	Delimiter string
-}
-
-// Error formats the delimiter violation without exposing the item value.
-func (e *DelimiterError) Error() string {
-	return fmt.Sprintf(
-		"list item %d at %q contains the delimiter %q", e.Index, e.Path, e.Delimiter,
-	)
-}
-
-// Render joins a resolved leaf into its variable value. A list item containing
-// the delimiter is rejected without exposing the item.
-func (l Leaf) Render(path, delimiter string) (string, error) {
-	if !l.List {
-		return l.Items[0], nil
-	}
-	for i, item := range l.Items {
-		if delimiter != "" && strings.Contains(item, delimiter) {
-			return "", &DelimiterError{
-				Index:     i + 1,
-				Path:      path,
-				Delimiter: delimiter,
-			}
-		}
-	}
-	return strings.Join(l.Items, delimiter), nil
-}
-
-// Literal joins a leaf's raw items without resolving or validating them.
-func (l Leaf) Literal(delimiter string) string {
-	if !l.List {
-		return l.Items[0]
-	}
-	return strings.Join(l.Items, delimiter)
+// Value is one declared YAML scalar, before any resolution.
+type Value struct {
+	// Text is the scalar as written, with null read as "".
+	Text string
+	// Line is the 1-based line of the key the value is declared under.
+	Line int
 }
 
 // Spec is one parsed variable definition from a namespace file.
 type Spec struct {
 	// RawKey is the top-level YAML key as written in the namespace file.
 	RawKey string
+	// Line is the 1-based line that declares RawKey.
+	Line int
 	// Schema holds the variable's validated metadata and constraints.
 	Schema Schema
-	// shorthand reports whether the variable was declared as a bare scalar or list.
+	// shorthand reports whether the variable was declared as a bare scalar.
 	shorthand bool
 	// hasDefault reports whether a $default or shorthand value is defined.
 	hasDefault bool
-	// defaultVal holds the fallback leaf when no environment entry matches.
-	defaultVal Leaf
-	// byEnv maps declared environment names to their explicit leaves.
-	byEnv map[string]Leaf
+	// defaultVal holds the fallback value when no environment entry matches.
+	defaultVal Value
+	// byEnv maps declared environment names to their explicit values.
+	byEnv map[string]Value
 }
 
 // ResolveForEnv selects the active value for env: explicit env -> $default -> unset.
-// It returns the leaf, the dotted provenance key path, and whether a value is set.
-func (s Spec) ResolveForEnv(env string) (leaf Leaf, sourceKey string, present bool) {
+// It returns the value, the dotted provenance key path, and whether a value is
+// set. An unset value still carries the line that declares the variable.
+func (s Spec) ResolveForEnv(env string) (value Value, sourceKey string, present bool) {
 	if v, ok := s.byEnv[env]; ok {
 		return v, s.RawKey + "." + env, true
 	}
@@ -107,7 +73,7 @@ func (s Spec) ResolveForEnv(env string) (leaf Leaf, sourceKey string, present bo
 		}
 		return s.defaultVal, s.RawKey + ".$default", true
 	}
-	return Leaf{}, s.RawKey, false
+	return Value{Line: s.Line}, s.RawKey, false
 }
 
 // supportedMetaKeys lists the $-prefixed metadata keys recognized in a spec.
@@ -164,7 +130,7 @@ func Parse(
 				sourcePath, keyNode.Line, ErrInvalidKey, rawKey, variableKeyPattern,
 			)
 		}
-		normKey := normalizeVarKey(rawKey)
+		normKey := Name(rawKey)
 		if existing, collision := rawKeys[normKey]; collision {
 			first, second := min(existing, rawKey), max(existing, rawKey)
 			return nil, fmt.Errorf(
@@ -174,7 +140,8 @@ func Parse(
 		}
 		rawKeys[normKey] = rawKey
 
-		spec, err := parseVarNode(rawKey, valNode, declaredEnvs)
+		line := root.Content[i].Line
+		spec, err := parseVarNode(rawKey, line, valNode, declaredEnvs)
 		if err != nil {
 			return nil, fmt.Errorf("parsing %s: %w", sourcePath, err)
 		}
@@ -183,25 +150,27 @@ func Parse(
 	return specs, nil
 }
 
-// parseVarNode parses either a shorthand scalar/list or a specification mapping.
+// parseVarNode parses either a shorthand scalar or a specification mapping
+// declared on line.
 func parseVarNode(
-	rawKey string, node *yaml.Node, declaredEnvs []string,
+	rawKey string, line int, node *yaml.Node, declaredEnvs []string,
 ) (Spec, error) {
 	switch node.Kind {
 	case yaml.ScalarNode, yaml.SequenceNode:
-		leaf, err := parseLeafNode(node, rawKey)
+		value, err := parseValueNode(node, rawKey, line)
 		if err != nil {
 			return Spec{}, err
 		}
 		return Spec{
 			RawKey:     rawKey,
+			Line:       line,
 			Schema:     Schema{Type: TypeString},
 			shorthand:  true,
 			hasDefault: true,
-			defaultVal: leaf,
+			defaultVal: value,
 		}, nil
 	case yaml.MappingNode:
-		return parseSpecMapping(rawKey, node, declaredEnvs)
+		return parseSpecMapping(rawKey, line, node, declaredEnvs)
 	default:
 		return Spec{}, fmt.Errorf(
 			"line %d: variable %q has unsupported YAML node kind", node.Line, rawKey,
@@ -209,15 +178,16 @@ func parseVarNode(
 	}
 }
 
-// parseSpecMapping decodes a variable specification mapping containing $ metadata
-// keys and/or declared environment entries.
+// parseSpecMapping decodes a variable specification mapping, declared on line,
+// containing $ metadata keys and/or declared environment entries.
 func parseSpecMapping(
-	rawKey string, mapping *yaml.Node, declaredEnvs []string,
+	rawKey string, line int, mapping *yaml.Node, declaredEnvs []string,
 ) (Spec, error) {
 	spec := Spec{
 		RawKey: rawKey,
+		Line:   line,
 		Schema: Schema{Type: TypeString},
-		byEnv:  make(map[string]Leaf),
+		byEnv:  make(map[string]Value),
 	}
 
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
@@ -228,10 +198,10 @@ func parseSpecMapping(
 				"line %d: %q contains a non-scalar key", kNode.Line, rawKey,
 			)
 		}
-		field := kNode.Value
+		field, fieldLine := kNode.Value, mapping.Content[i].Line
 		if strings.HasPrefix(field, "$") {
-			if err := spec.parseMetaField(field, vNode); err != nil {
-				return Spec{}, fmt.Errorf("line %d: %w", vNode.Line, err)
+			if err := spec.parseMetaField(field, fieldLine, vNode); err != nil {
+				return Spec{}, err
 			}
 			continue
 		}
@@ -247,29 +217,38 @@ func parseSpecMapping(
 				kNode.Line, rawKey, field, strings.Join(declaredEnvs, ", "),
 			)
 		}
-		leaf, err := parseLeafNode(vNode, rawKey+"."+field)
+		value, err := parseValueNode(vNode, rawKey+"."+field, fieldLine)
 		if err != nil {
 			return Spec{}, err
 		}
-		spec.byEnv[field] = leaf
+		spec.byEnv[field] = value
 	}
 
 	if err := spec.Schema.compileAndValidate(rawKey); err != nil {
-		return Spec{}, fmt.Errorf("line %d: %w", mapping.Line, err)
+		return Spec{}, fmt.Errorf("line %d: %w", line, err)
 	}
 	return spec, nil
 }
 
-// parseMetaField decodes one $-prefixed metadata field into s.
-func (s *Spec) parseMetaField(field string, node *yaml.Node) error {
-	switch field {
-	case "$default":
-		leaf, err := parseLeafNode(node, s.RawKey+".$default")
+// parseMetaField decodes one $-prefixed metadata field, declared on line, into s.
+func (s *Spec) parseMetaField(field string, line int, node *yaml.Node) error {
+	if field == "$default" {
+		value, err := parseValueNode(node, s.RawKey+".$default", line)
 		if err != nil {
 			return err
 		}
-		s.hasDefault = true
-		s.defaultVal = leaf
+		s.hasDefault, s.defaultVal = true, value
+		return nil
+	}
+	if err := s.parseSchemaField(field, node); err != nil {
+		return fmt.Errorf("line %d: %w", line, err)
+	}
+	return nil
+}
+
+// parseSchemaField decodes one schema rule into s.
+func (s *Spec) parseSchemaField(field string, node *yaml.Node) error {
+	switch field {
 	case "$required":
 		b, err := parseBoolNode(node, s.RawKey+".$required")
 		if err != nil {
@@ -336,27 +315,19 @@ func (s *Spec) parseMetaField(field string, node *yaml.Node) error {
 	return nil
 }
 
-// parseLeafNode decodes a scalar or sequence of scalars.
-func parseLeafNode(node *yaml.Node, path string) (Leaf, error) {
+// parseValueNode decodes the scalar at path, declared on line.
+func parseValueNode(node *yaml.Node, path string, line int) (Value, error) {
 	switch node.Kind {
 	case yaml.ScalarNode:
-		return Leaf{Items: []string{scalarNodeValue(node)}}, nil
+		return Value{Text: scalarNodeValue(node), Line: line}, nil
 	case yaml.SequenceNode:
-		items := make([]string, len(node.Content))
-		for i, item := range node.Content {
-			item = unwrapAlias(item)
-			if item.Kind != yaml.ScalarNode {
-				return Leaf{}, fmt.Errorf(
-					"line %d: list at %q has a non-scalar item", item.Line, path,
-				)
-			}
-			items[i] = scalarNodeValue(item)
-		}
-		return Leaf{Items: items, List: true}, nil
-	default:
-		return Leaf{}, fmt.Errorf(
-			"line %d: value at %q must be a scalar or list of scalars", node.Line, path,
+		return Value{}, fmt.Errorf(
+			"line %d: %q is a list, but a variable holds a single value; write it as "+
+				"one string such as \"a,b\", or as JSON with $type: json",
+			line, path,
 		)
+	default:
+		return Value{}, fmt.Errorf("line %d: %q must be a scalar", line, path)
 	}
 }
 
@@ -389,8 +360,8 @@ func unwrapAlias(node *yaml.Node) *yaml.Node {
 	return node
 }
 
-// normalizeVarKey normalizes a top-level YAML key to an environment variable
+// Name normalizes a top-level YAML key to an environment variable
 // name by replacing hyphens with underscores and uppercasing.
-func normalizeVarKey(raw string) string {
+func Name(raw string) string {
 	return strings.ToUpper(strings.ReplaceAll(raw, "-", "_"))
 }

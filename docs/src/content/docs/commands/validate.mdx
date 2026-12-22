@@ -81,12 +81,13 @@ The examples below validate a workspace where `envx.secrets.yaml` has an unused 
     # Run every check (default table output).
     # Error and warning counts print to stderr; the table prints to stdout.
     # SCOPE is <project>/<environment> for resolution findings, or secrets for store findings.
+    # KEY and SOURCE show a variable as it is written in its namespace file.
     envx validate
     # ✗ 2 error(s) found
     #
-    # SEVERITY  SCOPE           KEY                    STATUS                         MESSAGE
-    # error     secrets         development/old_token  SECRET_IS_NOT_REFERENCED       stored value is never referenced by any environment
-    # error     api/production  DB_PASSWORD            EXTERNAL_PROVIDER_NOT_ENABLED  the provider for this reference is not declared under secrets
+    # SEVERITY  SCOPE           KEY                    SOURCE     STATUS                         MESSAGE
+    # error     secrets         development/old_token             SECRET_IS_NOT_REFERENCED       stored value is never referenced by any environment
+    # error     api/production  db_password            db.yaml:9  EXTERNAL_PROVIDER_NOT_ENABLED  the "op" provider is not declared; add it under secrets in envx.yaml, or start the value with a backslash to use it as text
 
     # Machine-readable output.
     envx validate --output json
@@ -108,8 +109,10 @@ The examples below validate a workspace where `envx.secrets.yaml` has an unused 
     #       "project": "api",
     #       "environment": "production",
     #       "key": "DB_PASSWORD",
+    #       "yamlKey": "db_password",
+    #       "source": "db.yaml:9",
     #       "code": "EXTERNAL_PROVIDER_NOT_ENABLED",
-    #       "message": "the provider for this reference is not declared under secrets"
+    #       "message": "the \"op\" provider is not declared; add it under secrets in envx.yaml, or start the value with a backslash to use it as text"
     #     }
     #   ]
     # }
@@ -166,7 +169,6 @@ jobs:
 | `--output`, `-o` | | Output format: `table` (default) or `json`. |
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
-| `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
 | `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
 | `--<check-code>` | | One flag per check, such as `--secret-is-not-encrypted`. Run only the named checks. |
 

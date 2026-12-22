@@ -1,6 +1,10 @@
 package env
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+)
 
 // TestEnvironmentCopies verifies the zero Environment is empty and accessors
 // do not expose internal state.
@@ -17,7 +21,7 @@ func TestEnvironmentCopies(t *testing.T) {
 
 	e := Environment{
 		values:  map[string]string{"A": "1"},
-		origins: map[string]Origin{"A": {Shadowed: []Source{{Key: "a"}}}},
+		origins: map[string]resolve.Origin{"A": {Shadowed: []resolve.Source{{Key: "a"}}}},
 	}
 	e.All()["A"] = "mutated"
 	origin, _ := e.Origin("A")

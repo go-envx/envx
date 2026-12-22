@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	envStore "github.com/go-envx/envx/v3/app/internal/core/env/filestore"
+	namespaceStore "github.com/go-envx/envx/v3/app/internal/core/namespace/filestore"
 	"github.com/go-envx/envx/v3/app/internal/core/pack"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
@@ -45,7 +45,7 @@ func (f *fakeFactory) NewPackService(configPath string) (*pack.Service, error) {
 		return nil, err
 	}
 	return pack.New(*ws, pack.Dependencies{
-		Namespaces:     envStore.Repository{},
+		Namespaces:     namespaceStore.Repository{},
 		EncodeManifest: workspaceStore.Encode,
 		Secrets:        emptySecrets{},
 	})

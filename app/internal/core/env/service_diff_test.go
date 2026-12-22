@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 )
 
 // diffFixture serves two environments whose secrets share a plaintext; opener
@@ -120,7 +122,7 @@ func TestDiffFailures(t *testing.T) {
 
 	s, _ := diffFixture(t)
 	_, err := s.Diff(DiffParams{EnvironmentA: "staging", EnvironmentB: "production"})
-	if !errors.Is(err, ErrEnvironmentNotDeclared) {
+	if !errors.Is(err, resolve.ErrEnvironmentNotDeclared) {
 		t.Errorf("undeclared error = %v", err)
 	}
 
@@ -130,5 +132,22 @@ func TestDiffFailures(t *testing.T) {
 	})
 	if _, err := broken.Diff(DiffParams{EnvironmentB: "production"}); err != nil {
 		t.Errorf("diff with dangling secret: %v", err)
+	}
+}
+
+// TestDiffReadsNamespacesOnce verifies a diff reads each namespace once for
+// both sides.
+func TestDiffReadsNamespacesOnce(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, "host: a")
+	s := newService(t, testWorkspace(), Dependencies{EnvNamespaces: namespaces})
+	if _, err := s.Diff(DiffParams{
+		EnvironmentA: "development", EnvironmentB: "production",
+	}); err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	if namespaces.reads != 1 {
+		t.Errorf("reads = %d, want 1", namespaces.reads)
 	}
 }

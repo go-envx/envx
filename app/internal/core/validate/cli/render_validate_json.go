@@ -15,6 +15,10 @@ type validateFindingJSON struct {
 	Environment string `json:"environment,omitempty"`
 	// Key is the variable, secret, group, or provider identifier.
 	Key string `json:"key"`
+	// YAMLKey is the variable's key as written in its namespace file.
+	YAMLKey string `json:"yamlKey,omitempty"`
+	// Source is the "file:line" that declares the variable.
+	Source string `json:"source,omitempty"`
 	// Code is the diagnostic code for the finding.
 	Code string `json:"code"`
 	// Message describes the finding.
@@ -62,6 +66,8 @@ func (r validateRenderer) toFindingsJSON(
 			Project:     f.Project,
 			Environment: f.Environment,
 			Key:         f.Key,
+			YAMLKey:     f.YAMLKey,
+			Source:      f.Source,
 			Code:        string(f.Code),
 			Message:     f.Message,
 		})

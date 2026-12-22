@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
 	"github.com/go-envx/envx/v3/app/internal/core/validate"
 	"github.com/go-envx/envx/v3/app/internal/lib/printer"
 )
@@ -19,13 +20,14 @@ func (r validateRenderer) table(report validate.Report) error {
 		return err
 	}
 
-	headers := []string{"SEVERITY", "SCOPE", "KEY", "STATUS", "MESSAGE"}
+	headers := []string{"SEVERITY", "SCOPE", "KEY", "SOURCE", "STATUS", "MESSAGE"}
 	rows := make([][]printer.Cell, 0, len(report.Findings))
 	for _, f := range report.Findings {
 		rows = append(rows, []printer.Cell{
 			{Text: f.Level.DisplayString(), Severity: f.Level},
 			{Text: r.scope(f)},
-			{Text: f.Key},
+			{Text: r.key(f)},
+			{Text: f.Source},
 			{Text: string(f.Code), Severity: f.Level},
 			{Text: f.Message},
 		})
@@ -52,6 +54,18 @@ func (r validateRenderer) scope(f diagnostic.Finding) string {
 		return "secrets"
 	}
 	return f.Project + "/" + f.Environment
+}
+
+// key renders the key a reader can search for: a variable's YAML key, followed
+// by its exported name when a prefix or suffix makes them differ.
+func (r validateRenderer) key(f diagnostic.Finding) string {
+	if f.YAMLKey == "" {
+		return f.Key
+	}
+	if namespace.Name(f.YAMLKey) == f.Key {
+		return f.YAMLKey
+	}
+	return fmt.Sprintf("%s (%s)", f.YAMLKey, f.Key)
 }
 
 // banner writes leading severity lines to standard error summarizing the counts,

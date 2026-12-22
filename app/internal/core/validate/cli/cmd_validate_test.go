@@ -140,9 +140,17 @@ func sampleReport() validate.Report {
 		Findings: []diagnostic.Finding{
 			{
 				Level:   severity.Error,
-				Project: "api", Environment: "production", Key: "PASSWORD",
+				Project: "api", Environment: "production", Key: "DB_PASSWORD",
+				YAMLKey: "db-password", Source: "env/api.yaml:3",
 				Code:    diagnostic.SecretReferenceNotFound,
 				Message: "no stored value for this reference",
+			},
+			{
+				Level:   severity.Error,
+				Project: "web", Environment: "production", Key: "WEB_PORT",
+				YAMLKey: "port", Source: "env/web.yaml:7",
+				Code:    diagnostic.InvalidVariableValue,
+				Message: "must be a valid port (1-65535)",
 			},
 			{
 				Level: severity.Warn,
@@ -150,7 +158,7 @@ func sampleReport() validate.Report {
 				Message: "stored value is never referenced by any environment",
 			},
 		},
-		Errors: 1, Warnings: 1, Failed: true,
+		Errors: 2, Warnings: 1, Failed: true,
 	}
 }
 
@@ -306,7 +314,7 @@ func TestOutputValidateTable(t *testing.T) {
 	assertGolden(t, "validate.txt", out.Bytes())
 
 	banner := errOut.String()
-	for _, want := range []string{"1 error(s) found", "1 warning(s) found"} {
+	for _, want := range []string{"2 error(s) found", "1 warning(s) found"} {
 		if !strings.Contains(banner, want) {
 			t.Errorf("banner missing %q:\n%s", want, banner)
 		}

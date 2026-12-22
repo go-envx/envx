@@ -61,7 +61,6 @@ Examples on this page are collapsed by default to keep it scannable.
       # envx.yaml
       settings:
         prefix: APP
-        delimiter: ","
       ```
     </Fragment>
   </ExampleBox>
@@ -249,56 +248,6 @@ Examples on this page are collapsed by default to keep it scannable.
 ## Settings
 
   Every setting can be declared globally (the top-level [`settings`](#settings) block) or per project (a project's [`settings`](#settings-1) block), and each can also be supplied as a CLI flag or an `ENVX_*` environment variable. When the same setting is set in more than one place, [Settings Resolution](../settings-resolution/) decides which one wins. Each example below pairs a minimal workspace with a command that resolves the setting.
-
-### `delimiter`
-
-  <SchemaMeta type="string" />
-
-  The string used to join a list-valued leaf into a single variable, so `[db-a.local, db-b.local]` becomes `db-a.local,db-b.local`.
-
-  - **CLI Flag:** `--delimiter`
-  - **Environment Variable:** `ENVX_DELIMITER`
-  - **Default Value:** `","`
-
-  <ExampleAccordion>
-  <ExampleBox>
-    <Fragment slot="manifest">
-      ```yaml
-      # envx.yaml
-      environments:
-        - development
-
-      settings:
-        delimiter: ";"
-
-      projects:
-        web:
-          includes:
-            - values
-      ```
-    </Fragment>
-    <Fragment slot="files">
-      ```yaml
-      # values.yaml
-      hosts:
-        - db-a.local
-        - db-b.local
-      ```
-    </Fragment>
-    <Fragment slot="commands">
-      ```sh
-      envx get web HOSTS
-      # db-a.local;db-b.local
-
-      ENVX_DELIMITER=" " envx get web HOSTS
-      # db-a.local db-b.local
-
-      envx get web HOSTS --delimiter "|"
-      # db-a.local|db-b.local
-      ```
-    </Fragment>
-  </ExampleBox>
-  </ExampleAccordion>
 
 ### `env`
 
@@ -548,7 +497,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
 ## Secrets
 
-  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. An undeclared provider is disabled, and a value using its scheme passes through unchanged. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
+  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. An undeclared provider is disabled, and a reference to it is an error. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
 
   ```yaml
   # envx.yaml
@@ -736,8 +685,8 @@ Examples on this page are collapsed by default to keep it scannable.
       envx validate
       # ✗ 1 error(s) found
       #
-      # SEVERITY  SCOPE    KEY         STATUS                      MESSAGE
-      # error     secrets  production  PRIVATE_KEY_IS_UNAVAILABLE  no private key for this group in this context
+      # SEVERITY  SCOPE    KEY         SOURCE  STATUS                      MESSAGE
+      # error     secrets  production          PRIVATE_KEY_IS_UNAVAILABLE  no private key for this group in this context
       ```
     </Fragment>
   </ExampleBox>

@@ -48,7 +48,6 @@ func newManifestYAML(ws *workspace.Workspace) manifestYAML {
 // newSettingsYAML converts settings to their YAML schema representation.
 func newSettingsYAML(s workspace.Settings) settingsYAML {
 	return settingsYAML{
-		Delimiter:        (*textYAML)(s.Delimiter),
 		Env:              s.Env,
 		Overload:         s.Overload,
 		Prefix:           s.Prefix,

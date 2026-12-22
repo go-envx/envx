@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
@@ -74,13 +75,15 @@ func TestMaterializeStrict(t *testing.T) {
 		t.Fatal("Materialize succeeded")
 	}
 	text := err.Error()
-	if strings.Index(text, "resolving A") > strings.Index(text, "resolving B") ||
+	first := strings.Index(text, "a (env/app.yaml:2)")
+	second := strings.Index(text, "b (env/app.yaml:1)")
+	if first < 0 || second < first ||
 		strings.Contains(text, "s3cr3t") {
-		t.Errorf("error = %q, want A before B and no plaintext", text)
+		t.Errorf("error = %q, want a located before b and no plaintext", text)
 	}
 
 	_, err = materializeFixture(t, `loop: "{{LOOP}}"`).Materialize(MaterializeParams{})
-	if !errors.Is(err, ErrCircularReference) {
+	if !errors.Is(err, resolve.ErrCircularReference) {
 		t.Errorf("cycle error = %v", err)
 	}
 }
@@ -123,7 +126,7 @@ func TestMaterializeTolerant(t *testing.T) {
 	}
 
 	want := []diagnostic.Finding{
-		{Code: diagnostic.SecretReferenceIsUnresolved, Key: "DANGLING"},
+		{Code: diagnostic.SecretReferenceNotFound, Key: "DANGLING"},
 		{Code: diagnostic.CircularVariableReference, Key: "LOOP"},
 		{Code: diagnostic.UnresolvedVariableReference, Key: "MISSING"},
 	}
@@ -137,7 +140,7 @@ func TestMaterializeTolerant(t *testing.T) {
 		}
 	}
 	if !strings.Contains(result.Warnings[0].Message, "keeping the value") ||
-		!strings.HasPrefix(result.Warnings[2].Message, "omitting MISSING") {
+		!strings.HasPrefix(result.Warnings[2].Message, "omitting missing (env/app.yaml:2)") {
 		t.Errorf("messages = %q / %q", result.Warnings[0].Message, result.Warnings[2].Message)
 	}
 }
@@ -253,9 +256,9 @@ func TestTwoPhaseValidation(t *testing.T) {
 		missing_req:
 		  $required: true
 		  production: ok
-		ports:
+		admin_port:
 		  $type: port
-		  $default: [80, 443]
+		  $default: 443
 	`)
 	opener := &fakeOpener{plaintext: map[string]string{"secret://app/port": "99999"}}
 	s := newService(t, testWorkspace(), Dependencies{
@@ -301,191 +304,8 @@ func TestTwoPhaseValidation(t *testing.T) {
 			t.Errorf("warning level = %v, want Warn", w.Level)
 		}
 	}
-	if got, ok := tol.Environment.Get("PORTS"); !ok || got != "80,443" {
-		t.Errorf("PORTS = %q, %v; want 80,443", got, ok)
-	}
-}
-
-// TestTwoPhaseValidationMixedLists verifies offline validation determines
-// static eligibility independently for each item in a substituted list.
-func TestTwoPhaseValidationMixedLists(t *testing.T) {
-	t.Parallel()
-
-	namespaces := newFakeNamespaces().base(t, appInclude, `
-		static_bad:
-		  $default: 70000
-		ports_host_mix:
-		  $type: port
-		  $default: [70000, "{{ REVIEW_PORT }}"]
-		ports_secret_mix:
-		  $type: port
-		  $default: [secret://app/port, "{{ STATIC_BAD }}"]
-		ports_host_bad:
-		  $type: port
-		  $default: [80, "{{ BAD_HOST_PORT }}"]
-	`)
-	opener := &fakeOpener{plaintext: map[string]string{"secret://app/port": "99999"}}
-	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    namespaces,
-		HostEnvLookup:    hostOf("REVIEW_PORT=80", "BAD_HOST_PORT=70000"),
-		NewValueResolver: opener.open,
-	})
-
-	masked := explainEntries(t, s, ExplainParams{Reveal: false})
-	if d := masked["PORTS_HOST_MIX"].Evaluation.Diagnostic; d.Code !=
-		diagnostic.InvalidVariableValue || !strings.Contains(d.Message, "list item 1") {
-		t.Errorf(
-			"masked PORTS_HOST_MIX = %+v, want INVALID_VARIABLE_VALUE for list item 1",
-			d,
-		)
-	}
-	if d := masked["PORTS_SECRET_MIX"].Evaluation.Diagnostic; d.Code !=
-		diagnostic.InvalidVariableValue || !strings.Contains(d.Message, "list item 2") {
-		t.Errorf(
-			"masked PORTS_SECRET_MIX = %+v, want INVALID_VARIABLE_VALUE for list item 2",
-			d,
-		)
-	}
-	if code := masked["PORTS_HOST_BAD"].Evaluation.Diagnostic.Code; code != "" {
-		t.Errorf("masked PORTS_HOST_BAD code = %q, want empty (unrevealed host ref)", code)
-	}
-
-	revealed := explainEntries(t, s, ExplainParams{Reveal: true})
-	if d := revealed["PORTS_HOST_BAD"].Evaluation.Diagnostic; d.Code !=
-		diagnostic.InvalidVariableValue || !strings.Contains(d.Message, "list item 2") {
-		t.Errorf(
-			"revealed PORTS_HOST_BAD = %+v, want INVALID_VARIABLE_VALUE for list item 2",
-			d,
-		)
-	}
-}
-
-// TestTwoPhaseValidationUnresolvedWithInvalidStaticSibling verifies an
-// undefined reference does not suppress validation of independently resolvable
-// static items in the same list.
-func TestTwoPhaseValidationUnresolvedWithInvalidStaticSibling(t *testing.T) {
-	t.Parallel()
-
-	namespaces := newFakeNamespaces().base(t, appInclude, `
-		static_bad:
-		  $default: 70000
-		ports:
-		  $type: port
-		  $default: [70000, "{{ REVIEW_PORT }}", "{{ STATIC_BAD }}"]
-	`)
-	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces: namespaces,
-	})
-
-	masked := explainEntries(t, s, ExplainParams{Reveal: false})
-	findings := masked["PORTS"].Findings
-	var hasUnresolved, hasItem1Invalid, hasItem3Invalid bool
-	for _, f := range findings {
-		if f.Code == diagnostic.UnresolvedVariableReference {
-			hasUnresolved = true
-		}
-		if f.Code == diagnostic.InvalidVariableValue {
-			if strings.Contains(f.Message, "list item 1") {
-				hasItem1Invalid = true
-			}
-			if strings.Contains(f.Message, "list item 3") {
-				hasItem3Invalid = true
-			}
-		}
-	}
-	if !hasUnresolved || !hasItem1Invalid || !hasItem3Invalid {
-		t.Errorf(
-			"masked PORTS findings = %+v, want UNRESOLVED_VARIABLE_REFERENCE "+
-				"and INVALID_VARIABLE_VALUE for list items 1 and 3",
-			findings,
-		)
-	}
-}
-
-// TestExplainDelimiterViolationReportsFinding verifies list items containing
-// the configured delimiter produce INVALID_VARIABLE_VALUE without leaking the
-// item value, through both masked and revealed evaluation.
-func TestExplainDelimiterViolationReportsFinding(t *testing.T) {
-	t.Parallel()
-
-	namespaces := newFakeNamespaces().base(t, appInclude, `
-		plain: ["a,b", "c"]
-		with_secret: ["a,b", secret://app/ok]
-		secret_comma: ["ok", secret://app/comma]
-		part: "a,b"
-		substituted: ["{{ PART }}", "c"]
-	`)
-	opener := &fakeOpener{plaintext: map[string]string{
-		"secret://app/ok":    "ok",
-		"secret://app/comma": "top,secret",
-	}}
-	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    namespaces,
-		NewValueResolver: opener.open,
-	})
-
-	masked := explainEntries(t, s, ExplainParams{Reveal: false})
-	for _, key := range []string{"PLAIN", "WITH_SECRET", "SUBSTITUTED"} {
-		entry := masked[key]
-		if entry.Evaluation.Resolved {
-			t.Errorf("masked %s Resolved = true, want false", key)
-		}
-		d := entry.Evaluation.Diagnostic
-		if d.Code != diagnostic.InvalidVariableValue ||
-			!strings.Contains(d.Message, "list item 1") ||
-			strings.Contains(d.Message, "a,b") {
-			t.Errorf(
-				"masked %s diagnostic = %+v, want INVALID_VARIABLE_VALUE "+
-					"mentioning list item 1 without value",
-				key, d,
-			)
-		}
-	}
-	if code := masked["SECRET_COMMA"].Evaluation.Diagnostic.Code; code != "" {
-		t.Errorf("masked SECRET_COMMA code = %q, want empty", code)
-	}
-
-	revealed := explainEntries(t, s, ExplainParams{Reveal: true})
-	for _, tc := range []struct {
-		key    string
-		item   string
-		secret string
-	}{
-		{"PLAIN", "list item 1", "a,b"},
-		{"WITH_SECRET", "list item 1", "a,b"},
-		{"SECRET_COMMA", "list item 2", "top,secret"},
-		{"SUBSTITUTED", "list item 1", "a,b"},
-	} {
-		entry := revealed[tc.key]
-		if entry.Evaluation.Resolved {
-			t.Errorf("revealed %s Resolved = true, want false", tc.key)
-		}
-		d := entry.Evaluation.Diagnostic
-		if d.Code != diagnostic.InvalidVariableValue ||
-			!strings.Contains(d.Message, tc.item) ||
-			strings.Contains(d.Message, tc.secret) {
-			t.Errorf(
-				"revealed %s diagnostic = %+v, want INVALID_VARIABLE_VALUE "+
-					"mentioning %s without value",
-				tc.key, d, tc.item,
-			)
-		}
-	}
-}
-
-// TestHostFallbackRecordsFile verifies the fallback winner names the file.
-func TestHostFallbackRecordsFile(t *testing.T) {
-	t.Parallel()
-
-	const file = "/work/envx.local.yaml"
-	prev := Origin{Winner: Source{Path: "ns.yaml", Key: "k"}}
-	got := (&Service{}).hostFallback(prev, "K", file)
-	want := Origin{
-		Winner:   Source{Path: file, Key: "K", Kind: SourceLocalEnv},
-		Shadowed: []Source{prev.Winner},
-	}
-	if !originEqual(got, want) {
-		t.Errorf("origin = %+v, want %+v", got, want)
+	if got, ok := tol.Environment.Get("ADMIN_PORT"); !ok || got != "443" {
+		t.Errorf("ADMIN_PORT = %q, %v; want 443", got, ok)
 	}
 }
 
@@ -515,7 +335,7 @@ func TestMaterializeSubstitutesFileValue(t *testing.T) {
 		t.Errorf("environment = %v", all)
 	}
 	origin, ok := result.Environment.Origin("DANGLING")
-	if !ok || origin.Winner.Path != file || origin.Winner.Kind != SourceLocalEnv {
+	if !ok || origin.Winner.Path != file || origin.Winner.Kind != resolve.SourceLocalEnv {
 		t.Errorf("DANGLING origin = %+v, want host winner from %s", origin, file)
 	}
 }
@@ -539,11 +359,11 @@ func TestMaterializeDependencyValidationPropagation(t *testing.T) {
 
 	// Strict Materialize rejects with ErrValidationFailed once for ZZZ_BADPORT.
 	_, err := s.Materialize(MaterializeParams{})
-	if !errors.Is(err, ErrValidationFailed) {
+	if !errors.Is(err, resolve.ErrValidationFailed) {
 		t.Fatalf("Materialize strict error = %v, want ErrValidationFailed", err)
 	}
 	if strings.Contains(err.Error(), "70000") ||
-		strings.Count(err.Error(), "ZZZ_BADPORT") != 1 {
+		strings.Count(err.Error(), "zzz_badport") != 1 {
 		t.Errorf("Materialize strict error = %q, want single ZZZ_BADPORT without value", err)
 	}
 
@@ -567,7 +387,7 @@ func TestMaterializeDependencyValidationPropagation(t *testing.T) {
 	}
 	if tol.Warnings[0].Key != "AAA_ENDPOINT" ||
 		tol.Warnings[0].Code != diagnostic.InvalidVariableValue ||
-		!strings.Contains(tol.Warnings[0].Message, "ZZZ_BADPORT") ||
+		!strings.Contains(tol.Warnings[0].Message, "zzz_badport") ||
 		strings.Contains(tol.Warnings[0].Message, "70000") {
 		t.Errorf(
 			"warning[0] = %+v, want AAA_ENDPOINT InvalidVariableValue referencing ZZZ_BADPORT",
@@ -604,7 +424,7 @@ func TestMaterializeDependencyValidationPropagation(t *testing.T) {
 	entry := explained.Entries[0]
 	if entry.Evaluation.Resolved ||
 		entry.Evaluation.Diagnostic.Code != diagnostic.InvalidVariableValue ||
-		!strings.Contains(entry.Evaluation.Diagnostic.Message, "ZZZ_BADPORT") {
+		!strings.Contains(entry.Evaluation.Diagnostic.Message, "zzz_badport") {
 		t.Errorf(
 			"Explain(AAA_ENDPOINT) = %+v, want InvalidVariableValue for ZZZ_BADPORT",
 			entry,
@@ -640,7 +460,7 @@ func TestDeclaredUnsetDoesNotFallbackToRawHost(t *testing.T) {
 		Key: "WEB_RESULT", Reveal: true, Options: prodOpts,
 	}); err == nil {
 		t.Error("Get(WEB_RESULT) succeeded, want MissingReferenceError")
-	} else if _, ok := errors.AsType[*MissingReferenceError](err); !ok {
+	} else if _, ok := errors.AsType[*resolve.MissingReferenceError](err); !ok {
 		t.Errorf("Get(WEB_RESULT) error = %v, want MissingReferenceError", err)
 	}
 
@@ -648,7 +468,7 @@ func TestDeclaredUnsetDoesNotFallbackToRawHost(t *testing.T) {
 		Options: prodOpts,
 	}); err == nil {
 		t.Error("Materialize(prod) succeeded, want MissingReferenceError")
-	} else if _, ok := errors.AsType[*MissingReferenceError](err); !ok {
+	} else if _, ok := errors.AsType[*resolve.MissingReferenceError](err); !ok {
 		t.Errorf("Materialize(prod) error = %v, want MissingReferenceError", err)
 	}
 
@@ -690,38 +510,5 @@ func TestDeclaredUnsetDoesNotFallbackToRawHost(t *testing.T) {
 	}
 	if got, _ := mat.Environment.Get("WEB_RESULT"); got != "8" {
 		t.Errorf("WEB_RESULT = %q, want 8", got)
-	}
-}
-
-// TestMaterializeTolerantDelimiterFailure verifies tolerant materialization
-// classifies list delimiter violations as INVALID_VARIABLE_VALUE without
-// leaking the offending value.
-func TestMaterializeTolerantDelimiterFailure(t *testing.T) {
-	t.Parallel()
-
-	s := materializeFixture(t, `
-		part: "secret,value"
-		direct: ["top,secret", "ok"]
-		composed: ["{{ PART }}", "ok"]
-		good: fine
-	`)
-	result, err := s.Materialize(MaterializeParams{IgnoreErrors: true})
-	if err != nil {
-		t.Fatalf("Materialize tolerant: %v", err)
-	}
-	if got, _ := result.Environment.Get("GOOD"); got != "fine" {
-		t.Errorf("GOOD = %q, want fine", got)
-	}
-	if len(result.Warnings) != 2 {
-		t.Fatalf("Warnings = %+v, want 2", result.Warnings)
-	}
-	for _, w := range result.Warnings {
-		if w.Code != diagnostic.InvalidVariableValue {
-			t.Errorf("warning for %s has code %q, want INVALID_VARIABLE_VALUE", w.Key, w.Code)
-		}
-		if strings.Contains(w.Message, "secret,value") ||
-			strings.Contains(w.Message, "top,secret") {
-			t.Errorf("warning for %s leaked value: %q", w.Key, w.Message)
-		}
 	}
 }

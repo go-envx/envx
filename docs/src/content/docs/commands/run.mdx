@@ -85,9 +85,9 @@ The examples below use the same `api` workspace, running `printenv` so you can s
           DB_HOST=os.local envx run api \
             --verbose -- printenv DB_HOST
           # envx: api (development), 3 variables
-          #   DB_HOST       (process) overrides db.yaml
-          #   DB_POOL_SIZE  db.yaml
-          #   DB_PORT       db.yaml
+          #   DB_HOST       (process) overrides db.yaml:4
+          #   DB_POOL_SIZE  db.yaml:8
+          #   DB_PORT       db.yaml:6
           # os.local
           ```
         </TabItem>
@@ -116,9 +116,9 @@ The examples below use the same `api` workspace, running `printenv` so you can s
           envx run api --verbose `
             -- powershell -NoProfile -Command '$env:DB_HOST'
           # envx: api (development), 3 variables
-          #   DB_HOST       (process) overrides db.yaml
-          #   DB_POOL_SIZE  db.yaml
-          #   DB_PORT       db.yaml
+          #   DB_HOST       (process) overrides db.yaml:4
+          #   DB_POOL_SIZE  db.yaml:8
+          #   DB_PORT       db.yaml:6
           # os.local
 
           # Unset the OS var when you are done.
@@ -139,7 +139,6 @@ The examples below use the same `api` workspace, running `printenv` so you can s
 | `--verbose` | | List the project's injected variables and their sources on stderr, without values. |
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
-| `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
 | `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
 
 Plus the [global flags](../overview/#global-flags). The setting flags map to [settings](../../configuration/schema/#settings-2) and override the values in `envx.yaml`.

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-envx/envx/v3/app/internal/core/env/filestore"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace/filestore"
 	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 

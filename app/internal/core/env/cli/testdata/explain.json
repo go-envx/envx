@@ -9,9 +9,12 @@
       "key": "DEBUG",
       "type": "config",
       "value": "true",
-      "source": "env/postgres.yaml",
-      "sourceKind": "namespace",
-      "sourceKey": "debug.development",
+      "source": {
+        "kind": "namespace",
+        "path": "env/postgres.yaml",
+        "key": "debug.development",
+        "line": 7
+      },
       "status": {
         "severity": "ok",
         "code": "OK"
@@ -21,9 +24,12 @@
       "key": "HOST",
       "type": "config",
       "value": "dev-db.local",
-      "source": "env/postgres.yaml",
-      "sourceKind": "namespace",
-      "sourceKey": "host.development",
+      "source": {
+        "kind": "namespace",
+        "path": "env/postgres.yaml",
+        "key": "host.development",
+        "line": 3
+      },
       "status": {
         "severity": "ok",
         "code": "OK"
@@ -33,9 +39,12 @@
       "key": "PORT",
       "type": "config",
       "value": "5432",
-      "source": "env/postgres.yaml",
-      "sourceKind": "namespace",
-      "sourceKey": "port",
+      "source": {
+        "kind": "namespace",
+        "path": "env/postgres.yaml",
+        "key": "port",
+        "line": 5
+      },
       "status": {
         "severity": "ok",
         "code": "OK"

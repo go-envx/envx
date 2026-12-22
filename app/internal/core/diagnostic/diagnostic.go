@@ -48,6 +48,10 @@ type Finding struct {
 	Environment string
 	// Key is the variable or subject key associated with the finding, if any.
 	Key string
+	// YAMLKey is the variable's key as written in its namespace file, if any.
+	YAMLKey string
+	// Source is the "file:line" that declares the variable, if any.
+	Source string
 	// Message is a human-readable description of the finding.
 	Message string
 }

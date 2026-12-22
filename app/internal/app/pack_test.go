@@ -1,8 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -10,10 +12,14 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/env"
 	"github.com/go-envx/envx/v3/app/internal/core/pack"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/validate"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
+
+// locationPattern matches where a message says a variable is declared.
+var locationPattern = regexp.MustCompile(` \([^()]*\.yaml:\d+[^()]*\)`)
 
 // packedView is everything resolution reports about one project and
 // environment, apart from source locations.
@@ -22,8 +28,9 @@ type packedView struct {
 	Values map[string]string
 	// Warnings are the failures downgraded while materializing.
 	Warnings []string
-	// Masked and Revealed are the explained entries without their origins.
-	Masked, Revealed []env.ExplainEntry
+	// Masked and Revealed are the explained entries in Go syntax, without their
+	// origins, locations, or errors.
+	Masked, Revealed []string
 }
 
 // viewOf resolves project in environment for the workspace in dir.
@@ -42,27 +49,42 @@ func viewOf(t *testing.T, f Factory, dir, project, environment string) packedVie
 	}
 	view := packedView{Values: materialized.Environment.All()}
 	for _, warning := range materialized.Warnings {
-		view.Warnings = append(view.Warnings, warning.Message)
+		view.Warnings = append(view.Warnings, unlocated(warning).Message)
 	}
-	explain := func(reveal bool) []env.ExplainEntry {
+	explain := func(reveal bool) []string {
 		result, err := service.Explain(env.ExplainParams{
 			Project: project, Reveal: reveal, Options: options,
 		})
 		if err != nil {
 			t.Fatalf("Explain(%s, %s): %v", project, environment, err)
 		}
+		entries := make([]string, len(result.Entries))
 		for i := range result.Entries {
-			result.Entries[i].Origin = env.Origin{}
+			entry := &result.Entries[i]
+			entry.Origin, entry.Location = resolve.Origin{}, resolve.Location{}
+			entry.Err = nil
+			entry.Evaluation.Diagnostic = unlocated(entry.Evaluation.Diagnostic)
+			for j := range entry.Findings {
+				entry.Findings[j] = unlocated(entry.Findings[j])
+			}
+			entries[i] = fmt.Sprintf("%#v", *entry)
 		}
-		return result.Entries
+		return entries
 	}
 	view.Masked, view.Revealed = explain(false), explain(true)
 	return view
 }
 
+// unlocated strips the source position from a finding and its message.
+func unlocated(found diagnostic.Finding) diagnostic.Finding {
+	found.Source = ""
+	found.Message = locationPattern.ReplaceAllString(found.Message, "")
+	return found
+}
+
 // TestPackPreservesResolution verifies a bundle resolves exactly as its source
 // does for every project and environment it holds, across every selection. The
-// workspace covers aliases, merge keys, affixes, templates, lists, secrets,
+// workspace covers aliases, merge keys, affixes, templates, secrets,
 // host overrides, replaced definitions, and values that fail validation.
 func TestPackPreservesResolution(t *testing.T) {
 	t.Parallel()
@@ -71,7 +93,6 @@ func TestPackPreservesResolution(t *testing.T) {
 		environments: [development, staging, production]
 		settings:
 		  env: &default staging
-		  delimiter: "\n"
 		validate:
 		  namespaceKeyConflict: off
 		projects:
@@ -111,9 +132,8 @@ func TestPackPreservesResolution(t *testing.T) {
 		  staging: &secret secret://app/token
 		  production: *secret
 		hosts:
-		  $default: [*local, "{{ DB_HOST }}"]
-		  production: [a, c]
-		delimited: ["a\nb", c]
+		  $default: "{{ DB_HOST }},backup"
+		  production: a,c
 		level:
 		  $enum: [info, debug]
 		  development: verbose

@@ -42,8 +42,7 @@ type run struct {
 	params ValidateParams
 	// report accumulates graded findings.
 	report Report
-	// seen records reported findings, ignoring messages except for
-	// InvalidVariableValue so distinct invalid list items are preserved.
+	// seen records reported findings, ignoring messages.
 	seen map[diagnostic.Finding]bool
 	// referenced records every stored value some environment references.
 	referenced map[secrets.Reference]bool
@@ -138,15 +137,14 @@ func (s *Service) diagnose(r *run) error {
 			}
 			for i := range result.Entries {
 				entry := &result.Entries[i]
-				for _, item := range entry.Items {
-					if ref, err := secrets.ParseReference(item, environment); err == nil {
-						r.referenced[ref] = true
-					}
-					// A host winner's items were replaced, so it calls no provider.
-					scheme, ok := external.SchemeOf(item)
-					if ok && !entry.Origin.Winner.IsHost() {
-						r.schemes[scheme] = true
-					}
+				ref, err := secrets.ParseReference(entry.Declared, environment)
+				if err == nil {
+					r.referenced[ref] = true
+				}
+				// A host winner replaces the declared value, so it calls no provider.
+				scheme, ok := external.SchemeOf(entry.Declared)
+				if ok && !entry.Origin.Winner.IsHost() {
+					r.schemes[scheme] = true
 				}
 				for _, found := range entry.Findings {
 					if owner(found.Code) == GroupResolution {
@@ -289,8 +287,7 @@ func (s *Service) audit(r *run) error {
 }
 
 // record grades a selected finding by its code and adds it once per code and
-// subject (preserving distinct messages for InvalidVariableValue), dropping
-// codes configured off.
+// subject, dropping codes configured off.
 func (s *Service) record(r *run, found diagnostic.Finding) {
 	if !r.params.runs(found.Code) {
 		return
@@ -304,9 +301,7 @@ func (s *Service) record(r *run, found diagnostic.Finding) {
 	}
 	found.Level = level
 	id := found
-	if found.Code != diagnostic.InvalidVariableValue {
-		id.Message = ""
-	}
+	id.Message = ""
 	if r.seen[id] {
 		return
 	}

@@ -59,8 +59,6 @@ type Project struct {
 
 // Settings holds global and project-level workspace resolution options.
 type Settings struct {
-	// Delimiter joins list-valued leaves into a single string.
-	Delimiter *string
 	// Env selects the target environment.
 	Env *string
 	// Overload lets file values override existing host environment variables.

@@ -39,13 +39,6 @@ var (
 		Usage: "suffix appended to every key",
 	}
 
-	// delimiterFlag joins a list-valued leaf into a single value.
-	delimiterFlag = cliflags.Spec[string]{
-		Name:  "delimiter",
-		Env:   "ENVX_DELIMITER",
-		Usage: `string used to join list values (default ",")`,
-	}
-
 	// overloadFlag lets file values override existing host variables.
 	overloadFlag = cliflags.Spec[bool]{
 		Name:  "overload",
@@ -76,7 +69,6 @@ func ConfigPath(cmd *cobra.Command) string {
 // whose names are listed in omit.
 func BindSettings(cmd *cobra.Command, omit ...string) {
 	all := &cobra.Command{}
-	delimiterFlag.Bind(all)
 	envFlag.Bind(all)
 	overloadFlag.Bind(all)
 	prefixFlag.Bind(all)
@@ -94,7 +86,6 @@ func BindSettings(cmd *cobra.Command, omit ...string) {
 // Unset or unregistered settings remain nil.
 func Settings(cmd *cobra.Command) workspace.Settings {
 	return workspace.Settings{
-		Delimiter:        delimiterFlag.Lookup(cmd),
 		Env:              envFlag.Lookup(cmd),
 		Overload:         overloadFlag.Lookup(cmd),
 		Prefix:           prefixFlag.Lookup(cmd),

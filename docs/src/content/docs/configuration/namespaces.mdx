@@ -79,7 +79,7 @@ Add `$`-prefixed fields to control how a variable resolves and whether it is req
 
 ### `$default`
 
-<SchemaMeta type="scalar | []scalar" />
+<SchemaMeta type="scalar" />
 
 The fallback value used when the active environment has no entry of its own. If neither is set and `$required` is `false`, the variable is omitted rather than set to an empty string.
 
@@ -223,19 +223,19 @@ worker_threads:
   production: 4
 ```
 
-## List values
+## Multiple values
 
-A variable value can be a YAML list of scalars (`[]scalar`). Before envx joins the items with [`delimiter`](../schema/#delimiter), it checks **every item** against `$type`, `$enum`, `$pattern`, `$min`, and `$max`. If an item already contains the delimiter, envx rejects it as `INVALID_VARIABLE_VALUE`.
+A variable holds a single value, as an environment variable does, so a YAML list is an error. Write several values in the form the application reads, which can still be composed from other variables:
 
 ```yaml
 # env/app.yaml
-allowed_hosts:
-  $type: string
-  $default:
-    - app.example.com
-    - admin.example.com
-# Joins with "," by default:
-# ALLOWED_HOSTS=app.example.com,admin.example.com
+allowed_hosts: app.example.com,admin.example.com
+
+database_hosts: "{{PRIMARY_HOST}},{{REPLICA_HOST}}"
+
+feature_flags:
+  $type: json
+  $default: '["search", "billing"]'
 ```
 
 ## Validation
@@ -243,3 +243,4 @@ allowed_hosts:
 - Namespace files are checked as soon as they load for structural mistakes.
 - Defining the same variable in more than one file under [`includes`](../schema/#includes) fails with `NAMESPACE_KEY_CONFLICT` (if [`validate.namespaceKeyConflict`](../schema/#validate) is set to `warn` or `off`, later files replace earlier definitions completely).
 - Value constraints are checked against plain values during [`validate`](../../commands/validate/) and against final resolved values during commands like [`run`](../../commands/run/) and [`emit`](../../commands/emit/). Variable and secret values are never printed in error messages.
+- Errors name the key as written in the namespace file, with its file and line, such as `db-host (env/app.yaml:4)`.

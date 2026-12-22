@@ -3,9 +3,11 @@
 package cli
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/lib/cliflags"
 	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
@@ -50,14 +52,19 @@ type Factory interface {
 	NewEnvService(configPath string) (*env.Service, error)
 }
 
-// sourceLabel names where a value came from: its file, relative to workspaceDir
-// unless absolute, or "(process)" for a process variable.
-func sourceLabel(s env.Source, workspaceDir string, absolute bool) string {
-	if s.Kind == env.SourceProcess {
+// sourceLabel names where a value came from: "file:line" for a namespace file,
+// the file alone for the local env file, or "(process)" for a process variable.
+// Files are relative to workspaceDir unless absolute.
+func sourceLabel(s resolve.Source, workspaceDir string, absolute bool) string {
+	if s.Kind == resolve.SourceProcess {
 		return "(process)"
 	}
-	if absolute {
-		return s.Path
+	label := s.Path
+	if !absolute {
+		label = filepath.ToSlash(filex.RelativeTo(workspaceDir, s.Path))
 	}
-	return filepath.ToSlash(filex.RelativeTo(workspaceDir, s.Path))
+	if s.Line > 0 {
+		label = fmt.Sprintf("%s:%d", label, s.Line)
+	}
+	return label
 }

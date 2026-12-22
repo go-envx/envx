@@ -121,8 +121,8 @@ func TestRunCommandIgnoreErrors(t *testing.T) {
 	if _, ok := tolerant.runs[0].Env["BROKEN"]; ok {
 		t.Error("the unresolved key reached the child")
 	}
-	if !strings.Contains(stderr, "WARNING") || !strings.Contains(stderr, "BROKEN") {
-		t.Errorf("stderr = %q, want a warning naming BROKEN", stderr)
+	if !strings.Contains(stderr, "WARNING") || !strings.Contains(stderr, "broken (") {
+		t.Errorf("stderr = %q, want a warning locating broken", stderr)
 	}
 }
 
@@ -144,18 +144,18 @@ func TestRunCommandVerbose(t *testing.T) {
 			name: "host wins",
 			args: []string{"--verbose"},
 			want: "envx: app (development), 4 variables\n" +
-				"  DEBUG  env/postgres.yaml\n" +
-				"  HOST   (process) overrides env/postgres.yaml\n" +
-				"  PORT   env/postgres.yaml\n" +
+				"  DEBUG  env/postgres.yaml:7\n" +
+				"  HOST   (process) overrides env/postgres.yaml:3\n" +
+				"  PORT   env/postgres.yaml:5\n" +
 				"  TOKEN  (process)\n",
 		},
 		{
 			name: "file wins",
 			args: []string{"--verbose", "--overload"},
 			want: "envx: app (development), 4 variables\n" +
-				"  DEBUG  env/postgres.yaml\n" +
-				"  HOST   env/postgres.yaml overrides (process)\n" +
-				"  PORT   env/postgres.yaml\n" +
+				"  DEBUG  env/postgres.yaml:7\n" +
+				"  HOST   env/postgres.yaml:3 overrides (process)\n" +
+				"  PORT   env/postgres.yaml:5\n" +
 				"  TOKEN  (process)\n",
 		},
 	}

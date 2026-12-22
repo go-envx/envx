@@ -4,11 +4,16 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // appInclude is the absolute include path of the fixture project.
 const appInclude = "/ws/env/app"
+
+// webInclude is the absolute include path of a second namespace.
+const webInclude = "/ws/env/web"
 
 // testWorkspace declares one project "app" with development and production.
 func testWorkspace() workspace.Workspace {
@@ -164,7 +169,7 @@ func TestEnvironmentPrecedence(t *testing.T) {
 		{name: "empty override ignored", override: ptr(""), want: "dev"},
 		{
 			name: "undeclared", override: ptr("staging"),
-			wantErr: ErrEnvironmentNotDeclared,
+			wantErr: resolve.ErrEnvironmentNotDeclared,
 		},
 	}
 
@@ -298,8 +303,8 @@ func TestAffixValidation(t *testing.T) {
 					MaterializeParams{Options: call.options},
 				)
 				if tt.want == "" {
-					if !errors.Is(err, ErrInvalidAffix) {
-						t.Errorf("%s: error = %v, want ErrInvalidAffix", layer, err)
+					if !errors.Is(err, resolve.ErrInvalidAffix) {
+						t.Errorf("%s: error = %v, want resolve.ErrInvalidAffix", layer, err)
 					}
 					continue
 				}
@@ -332,5 +337,58 @@ func TestProjectReferencePattern(t *testing.T) {
 	got, err := s.Get(GetParams{Key: "url", Reveal: true})
 	if err != nil || got.Value != "db/{{HOST}}" {
 		t.Errorf("Get = %q, %v; want db/{{HOST}}", got.Value, err)
+	}
+}
+
+// TestNamespaceKeyConflictPolicy verifies strict-by-default conflicts and
+// opt-out whole-key override behavior.
+func TestNamespaceKeyConflictPolicy(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().
+		base(t, appInclude, `
+			port:
+			  $type: integer
+			  $default: 3000
+		`).
+		base(t, webInclude, "port: 4000\n")
+
+	wsStrict := testWorkspace()
+	wsStrict.Projects["app"] = workspace.Project{
+		Includes:     []string{"env/app", "env/web"},
+		IncludePaths: []string{appInclude, webInclude},
+	}
+	sStrict := newService(t, wsStrict, Dependencies{EnvNamespaces: namespaces})
+
+	_, err := sStrict.Materialize(MaterializeParams{})
+	if !errors.Is(err, resolve.ErrNamespaceKeyConflict) {
+		t.Errorf("Materialize err = %v, want ErrNamespaceKeyConflict", err)
+	}
+	_, err = sStrict.Get(GetParams{Key: "port"})
+	if !errors.Is(err, resolve.ErrNamespaceKeyConflict) {
+		t.Errorf("Get err = %v, want ErrNamespaceKeyConflict", err)
+	}
+	_, err = sStrict.Diff(DiffParams{EnvironmentB: "production"})
+	if !errors.Is(err, resolve.ErrNamespaceKeyConflict) {
+		t.Errorf("Diff err = %v, want ErrNamespaceKeyConflict", err)
+	}
+	explained, err := sStrict.Explain(ExplainParams{})
+	if err != nil {
+		t.Fatalf("Explain: %v", err)
+	}
+	if explained.Summary.Errors != 1 ||
+		explained.Entries[0].Evaluation.Diagnostic.Code != diagnostic.NamespaceKeyConflict {
+		t.Errorf("Explain = %+v, want 1 NAMESPACE_KEY_CONFLICT error", explained)
+	}
+
+	wsRelaxed := wsStrict
+	wsRelaxed.ValidateSeverities = map[string]string{"namespaceKeyConflict": "off"}
+	sRelaxed := newService(t, wsRelaxed, Dependencies{EnvNamespaces: namespaces})
+	got, err := sRelaxed.Get(GetParams{Key: "port", Reveal: true})
+	if err != nil {
+		t.Fatalf("relaxed Get: %v", err)
+	}
+	if got.Value != "4000" || len(got.Origin.Shadowed) != 1 {
+		t.Errorf("relaxed Get = %+v, want 4000 with 1 shadowed source", got)
 	}
 }

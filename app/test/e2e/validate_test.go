@@ -21,6 +21,10 @@ type validateFinding struct {
 	Environment string `json:"environment"`
 	// Key is the variable, secret, or group key associated with the finding.
 	Key string `json:"key"`
+	// YAMLKey is the variable's key as written in its namespace file.
+	YAMLKey string `json:"yamlKey"`
+	// Source is the "file:line" that declares the variable.
+	Source string `json:"source"`
 	// Code is the machine-readable validation check code.
 	Code string `json:"code"`
 	// Message is the human-readable finding description.
@@ -519,10 +523,9 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 	}
 }
 
-// TestValidateSelectionWithMultipleIndependentFailures verifies validate
-// reports every independent failure on a key and preserves all matching
-// findings under per-check CLI selection.
-func TestValidateSelectionWithMultipleIndependentFailures(t *testing.T) {
+// TestValidateLocatesFindings verifies validate reports every failure with the
+// YAML key and line that declares it, and keeps only the selected checks.
+func TestValidateLocatesFindings(t *testing.T) {
 	t.Parallel()
 
 	work := t.TempDir()
@@ -534,29 +537,29 @@ func TestValidateSelectionWithMultipleIndependentFailures(t *testing.T) {
 		    includes: [env/app]
 	`)
 	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
-		static_bad: 70000
-		ports:
+		base-port: 70000
+		api-port:
 		  $type: port
-		  $default: [70000, "{{ REVIEW_PORT }}", "{{ STATIC_BAD }}"]
-		items: ["a,b", "c"]
+		  $default: "{{ BASE_PORT }}"
+		review: "{{ REVIEW_PORT }}"
 	`)
 
 	all, allCode := runValidateJSON(t, nil, cfg)
-	if allCode == 0 || !all.Summary.Failed || all.Summary.Errors != 4 || len(all.Findings) != 4 {
-		t.Fatalf("unfiltered report = %+v (exit %d), want 4 errors", all, allCode)
+	if allCode == 0 || !all.Summary.Failed || all.Summary.Errors != 2 || len(all.Findings) != 2 {
+		t.Fatalf("unfiltered report = %+v (exit %d), want 2 errors", all, allCode)
 	}
 
 	selected, selCode := runValidateJSON(t, nil, cfg, "--invalid-variable-value")
-	if selCode == 0 || !selected.Summary.Failed || selected.Summary.Errors != 3 || len(selected.Findings) != 3 {
-		t.Fatalf("selected report = %+v (exit %d), want 3 errors", selected, selCode)
+	if selCode == 0 || !selected.Summary.Failed || len(selected.Findings) != 1 {
+		t.Fatalf("selected report = %+v (exit %d), want 1 error", selected, selCode)
 	}
-	for _, f := range selected.Findings {
-		if f.Code != "INVALID_VARIABLE_VALUE" {
-			t.Errorf("unexpected finding code %q in %+v", f.Code, f)
-		}
-		if strings.Contains(f.Message, "a,b") {
-			t.Errorf("finding leaked delimiter item value: %+v", f)
-		}
+	found := selected.Findings[0]
+	if found.Code != "INVALID_VARIABLE_VALUE" || found.Key != "API_PORT" ||
+		found.YAMLKey != "api-port" || found.Source != "env/app.yaml:4" {
+		t.Errorf("finding = %+v, want api-port at env/app.yaml:4", found)
+	}
+	if strings.Contains(found.Message, "70000") {
+		t.Errorf("finding leaked the value: %+v", found)
 	}
 }
 

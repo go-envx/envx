@@ -111,8 +111,6 @@ func (p projectYAML) toDomain(root string) workspace.Project {
 
 // settingsYAML is the YAML schema representation of resolution settings.
 type settingsYAML struct {
-	// Delimiter joins list-valued leaves into a single string.
-	Delimiter *textYAML `yaml:"delimiter,omitempty"`
 	// Env selects the target environment.
 	Env *string `yaml:"env,omitempty"`
 	// Overload lets file values override existing host environment variables.
@@ -131,7 +129,6 @@ type textYAML string
 // toDomain converts the decoded settings into workspace.Settings.
 func (s settingsYAML) toDomain() workspace.Settings {
 	return workspace.Settings{
-		Delimiter:        (*string)(s.Delimiter),
 		Env:              s.Env,
 		Overload:         s.Overload,
 		Prefix:           s.Prefix,

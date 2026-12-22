@@ -23,7 +23,10 @@ const schemeSeparator = "://"
 // fieldSeparator joins a path to its field fragment.
 const fieldSeparator = "#"
 
-// schemes lists every supported scheme.
+// schemes lists every supported scheme. Adding one reserves text that was
+// previously ordinary, so a scheme added in a minor release must pass through
+// with a warning while its provider is undeclared, and become an error only in
+// the next major release.
 var schemes = []string{SchemeOnePassword, SchemeBitwarden, SchemePasswordstate}
 
 // Reference is one parsed external reference.

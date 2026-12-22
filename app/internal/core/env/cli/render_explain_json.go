@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
@@ -35,18 +36,26 @@ type explainEntryJSON struct {
 	Internal bool `json:"internal,omitempty"`
 	// Value is the declared raw value.
 	Value string `json:"value"`
-	// Source is the winning source path or label.
-	Source string `json:"source"`
-	// SourceKind identifies the kind of winning source.
-	SourceKind string `json:"sourceKind"`
-	// SourceKey is the key name in the winning source.
-	SourceKey string `json:"sourceKey"`
-	// Shadowed lists source paths overridden by the winner.
-	Shadowed []string `json:"shadowed,omitempty"`
+	// Source is the winning source.
+	Source explainSourceJSON `json:"source"`
+	// Shadowed lists the sources overridden by the winner, oldest first.
+	Shadowed []explainSourceJSON `json:"shadowed,omitempty"`
 	// Status is the resolution diagnostic for the entry.
 	Status explainStatusJSON `json:"status"`
 	// Resolved holds the decrypted plaintext when revealed and resolved.
 	Resolved *string `json:"resolved,omitempty"`
+}
+
+// explainSourceJSON is the JSON representation of a value source.
+type explainSourceJSON struct {
+	// Kind identifies the kind of source.
+	Kind string `json:"kind"`
+	// Path is the source file; omitted for a process variable.
+	Path string `json:"path,omitempty"`
+	// Key is the key name in the source.
+	Key string `json:"key"`
+	// Line is the line in a namespace file; omitted for a host value.
+	Line int `json:"line,omitempty"`
 }
 
 // explainStatusJSON is the JSON representation of an entry resolution status.
@@ -81,17 +90,9 @@ func (r explainRenderer) toEntryJSON(
 	e *env.ExplainEntry,
 	workspaceDir string,
 ) explainEntryJSON {
-	source := e.Origin.Winner.Path
-	if !r.absolute {
-		source = filepath.ToSlash(filex.RelativeTo(workspaceDir, source))
-	}
-	shadowed := make([]string, 0, len(e.Origin.Shadowed))
+	shadowed := make([]explainSourceJSON, 0, len(e.Origin.Shadowed))
 	for _, s := range e.Origin.Shadowed {
-		path := s.Path
-		if !r.absolute {
-			path = filepath.ToSlash(filex.RelativeTo(workspaceDir, path))
-		}
-		shadowed = append(shadowed, path)
+		shadowed = append(shadowed, r.toSourceJSON(s, workspaceDir))
 	}
 
 	var resolved *string
@@ -101,19 +102,34 @@ func (r explainRenderer) toEntryJSON(
 
 	status := r.status(e)
 	return explainEntryJSON{
-		Key:        e.Key,
-		Type:       e.Evaluation.Kind.String(),
-		Internal:   e.Internal,
-		Value:      e.Raw,
-		Source:     source,
-		SourceKind: e.Origin.Winner.Kind.String(),
-		SourceKey:  e.Origin.Winner.Key,
-		Shadowed:   shadowed,
+		Key:      e.Key,
+		Type:     e.Evaluation.Kind.String(),
+		Internal: e.Internal,
+		Value:    e.Raw,
+		Source:   r.toSourceJSON(e.Origin.Winner, workspaceDir),
+		Shadowed: shadowed,
 		Status: explainStatusJSON{
 			Severity: status.Level.DisplayString(),
 			Code:     string(status.Code),
 			Message:  status.Message,
 		},
 		Resolved: resolved,
+	}
+}
+
+// toSourceJSON converts a value source to its tagged JSON view.
+func (r explainRenderer) toSourceJSON(
+	s resolve.Source,
+	workspaceDir string,
+) explainSourceJSON {
+	path := s.Path
+	if path != "" && !r.absolute {
+		path = filepath.ToSlash(filex.RelativeTo(workspaceDir, path))
+	}
+	return explainSourceJSON{
+		Kind: s.Kind.String(),
+		Path: path,
+		Key:  s.Key,
+		Line: s.Line,
 	}
 }

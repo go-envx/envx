@@ -1,14 +1,11 @@
 package pack
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 )
 
 // PackParams are the caller's selections and destination.
@@ -89,14 +86,14 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 		}
 	}
 	ws := s.planWorkspace(b.namespaces, environments, b.store != nil)
-	if err := env.ValidateSettings(ws); err != nil {
+	if err := resolve.ValidateSettings(ws); err != nil {
 		return PackResult{}, err
 	}
 	if b.manifest, err = s.deps.EncodeManifest(ws); err != nil {
 		return PackResult{}, err
 	}
 
-	if err := stage(outDir, b, params.Force); err != nil {
+	if err := publish(outDir, b, params.Force); err != nil {
 		return PackResult{}, err
 	}
 
@@ -111,45 +108,4 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 		Projects:     names,
 		Environments: environments,
 	}, nil
-}
-
-// ensureOutsideSources rejects an existing destination that is, or is an
-// ancestor of, any protected location. Comparing file identity rather than
-// path strings also catches symlinks, case-insensitive names, and bind mounts.
-func (s *Service) ensureOutsideSources(outDir string) error {
-	dest, err := os.Stat(outDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("inspecting output directory %s: %w", outDir, err)
-	}
-	for _, source := range s.protected {
-		if s.isWithin(source, dest) {
-			return fmt.Errorf("%w: %s", ErrOutputContainsSource, source)
-		}
-	}
-	return nil
-}
-
-// isWithin reports whether source or any ancestor, as written or with symlinks
-// resolved, is dest.
-func (s *Service) isWithin(source string, dest fs.FileInfo) bool {
-	paths := []string{source}
-	if resolved, err := filepath.EvalSymlinks(source); err == nil {
-		paths = append(paths, resolved)
-	}
-	for _, path := range paths {
-		for {
-			if info, err := os.Stat(path); err == nil && os.SameFile(dest, info) {
-				return true
-			}
-			parent := filepath.Dir(path)
-			if parent == path {
-				break
-			}
-			path = parent
-		}
-	}
-	return false
 }

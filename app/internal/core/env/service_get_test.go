@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
@@ -16,7 +17,6 @@ func getFixture(t *testing.T, host ...string) (*Service, *fakeOpener) {
 		host: db.local
 		url: postgres://{{HOST}}:{{PASSWORD}}
 		broken: secret://db/missing
-		hosts: [a, b]
 	`)
 	opener := &fakeOpener{plaintext: map[string]string{"secret://db/password": "s3cr3t"}}
 	s := newService(t, testWorkspace(), Dependencies{
@@ -27,7 +27,7 @@ func getFixture(t *testing.T, host ...string) (*Service, *fakeOpener) {
 	return s, opener
 }
 
-// TestGet verifies masked and revealed reads of plain, secret, list, and
+// TestGet verifies masked and revealed reads of plain, secret, and
 // templated values.
 func TestGet(t *testing.T) {
 	t.Parallel()
@@ -45,7 +45,6 @@ func TestGet(t *testing.T) {
 		{key: "password", reveal: true, want: "s3cr3t"},
 		{key: "url", want: "postgres://{{HOST}}:{{PASSWORD}}"},
 		{key: "url", reveal: true, want: "postgres://db.local:s3cr3t"},
-		{key: "hosts", want: "a,b"},
 	}
 	for _, tt := range tests {
 		s, opener := getFixture(t)
@@ -90,7 +89,7 @@ func TestGetFailures(t *testing.T) {
 		t.Errorf("dependency error = %v", err)
 	}
 	_, err = failing.Get(GetParams{Key: "loop", Reveal: true})
-	if !errors.Is(err, ErrCircularReference) {
+	if !errors.Is(err, resolve.ErrCircularReference) {
 		t.Errorf("cycle error = %v, want ErrCircularReference", err)
 	}
 }
@@ -149,12 +148,12 @@ func TestGetDependencyValidation(t *testing.T) {
 	})
 
 	_, err := s.Get(GetParams{Key: "endpoint", Reveal: true})
-	if !errors.Is(err, ErrValidationFailed) {
+	if !errors.Is(err, resolve.ErrValidationFailed) {
 		t.Fatalf("Get(endpoint, reveal) error = %v, want ErrValidationFailed", err)
 	}
-	if !strings.Contains(err.Error(), "BADPORT") ||
+	if !strings.Contains(err.Error(), "badport (env/app.yaml:4)") ||
 		strings.Contains(err.Error(), "70000") {
-		t.Errorf("Get(endpoint, reveal) error = %q, want BADPORT without value", err)
+		t.Errorf("Get(endpoint, reveal) error = %q, want badport located without value", err)
 	}
 
 	got, err := s.Get(GetParams{Key: "unrelated", Reveal: true})
@@ -168,7 +167,8 @@ func TestGetDependencyValidation(t *testing.T) {
 		HostEnvLookup: hostOf("BADPORT=99999"),
 	})
 	_, err = badHost.Get(GetParams{Key: "endpoint", Reveal: true})
-	if !errors.Is(err, ErrValidationFailed) || strings.Contains(err.Error(), "99999") {
+	if !errors.Is(err, resolve.ErrValidationFailed) ||
+		strings.Contains(err.Error(), "99999") {
 		t.Errorf(
 			"Get(endpoint, bad host dep) error = %v, want ErrValidationFailed without value",
 			err,

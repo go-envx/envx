@@ -195,7 +195,7 @@ func (s *Schema) compileAndValidate(rawKey string) error {
 			return fmt.Errorf("%q: $enum is not supported for $type %q", rawKey, t)
 		}
 		for i, choice := range s.Enum {
-			if msg := s.ValidateItem(choice, false); msg != "" {
+			if msg := s.violation(choice); msg != "" {
 				return fmt.Errorf(
 					"%q: $enum[%d] %s", rawKey, i, msg,
 				)
@@ -286,35 +286,26 @@ func (s *Schema) maxLessThanMin() bool {
 	}
 }
 
-// ValidateItems checks a resolved scalar or list against $required and all
-// item-level schema rules ($type, $min, $max, $pattern, $enum). Error messages
-// never include the offending value.
-func (s *Schema) ValidateItems(
-	items []string, isList bool, joined string,
-) (code diagnostic.Code, message string) {
-	if s.Required && strings.TrimSpace(joined) == "" {
+// Validate checks a resolved value against $required and every other schema
+// rule, returning an empty code when it passes. A blank required value reports
+// only that it is missing. The message never includes the value.
+func (s *Schema) Validate(v string) (code diagnostic.Code, message string) {
+	if s.Required && strings.TrimSpace(v) == "" {
 		return diagnostic.MissingRequiredVariable, "required variable is unset or blank"
 	}
-	if !isList {
-		if len(items) == 0 {
-			return "", ""
-		}
-		if msg := s.ValidateItem(items[0], true); msg != "" {
-			return diagnostic.InvalidVariableValue, msg
-		}
-		return "", ""
+	if msg := s.violation(v); msg != "" {
+		return diagnostic.InvalidVariableValue, msg
 	}
-	for i, item := range items {
-		if msg := s.ValidateItem(item, true); msg != "" {
-			return diagnostic.InvalidVariableValue, fmt.Sprintf("list item %d %s", i+1, msg)
-		}
+	if len(s.Enum) > 0 && !slices.Contains(s.Enum, v) {
+		return diagnostic.InvalidVariableValue,
+			fmt.Sprintf("must be one of [%s]", strings.Join(s.Enum, ", "))
 	}
 	return "", ""
 }
 
-// ValidateItem validates a single scalar string against $type, $min, $max,
-// $pattern, and optionally $enum. It never echoes v in the returned message.
-func (s *Schema) ValidateItem(v string, checkEnum bool) string {
+// violation describes the first of $type, $min, $max, and $pattern that v
+// breaks, without including v, or returns "".
+func (s *Schema) violation(v string) string {
 	switch s.effectiveType() {
 	case TypeString:
 		// Any string satisfies $type: string.
@@ -387,10 +378,6 @@ func (s *Schema) ValidateItem(v string, checkEnum bool) string {
 
 	if s.pattern != nil && !s.pattern.MatchString(v) {
 		return fmt.Sprintf("must match pattern %s", s.Pattern)
-	}
-
-	if checkEnum && len(s.Enum) > 0 && !slices.Contains(s.Enum, v) {
-		return fmt.Sprintf("must be one of [%s]", strings.Join(s.Enum, ", "))
 	}
 
 	return ""

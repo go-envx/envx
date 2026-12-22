@@ -32,7 +32,6 @@ func TestEncodePreservesWorkspace(t *testing.T) {
 	source := testutil.YAML(`
 		environments: [development, production]
 		settings: &defaults
-		  delimiter: "\n"
 		  env: production
 		  overload: true
 		  prefix: web
@@ -46,7 +45,7 @@ func TestEncodePreservesWorkspace(t *testing.T) {
 		    settings:
 		      <<: *defaults
 		      overload: false
-		      delimiter: " "
+		      referencePattern: "\n(x) "
 		  worker:
 		    <<: *base
 		secrets:

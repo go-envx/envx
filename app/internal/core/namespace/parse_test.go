@@ -50,7 +50,22 @@ func TestParseValidation(t *testing.T) {
 				  development:
 				    host: localhost
 			`),
-			wantSub: "must be a scalar or list of scalars",
+			wantSub: `line 2: "db.development" must be a scalar`,
+		},
+		{
+			name:    "shorthand list rejected",
+			yaml:    "a: x\nhosts: [a, b]\n",
+			wantSub: `line 2: "hosts" is a list`,
+		},
+		{
+			name:    "empty environment list rejected",
+			yaml:    "hosts:\n  $type: string\n  production: []\n",
+			wantSub: `line 3: "hosts.production" is a list`,
+		},
+		{
+			name:    "default list rejected",
+			yaml:    "hosts:\n  $default:\n    - a\n",
+			wantSub: `line 2: "hosts.$default" is a list`,
 		},
 		{
 			name: "pattern unsupported on integer",
@@ -234,6 +249,42 @@ func TestParseKeyNames(t *testing.T) {
 				t.Errorf("specs = %v, want key %q", specs, tt.want)
 			}
 		})
+	}
+}
+
+// TestParseRecordsLines verifies each value carries the line of the key it is
+// declared under, including through an alias, and an unset one the variable's.
+func TestParseRecordsLines(t *testing.T) {
+	t.Parallel()
+
+	specs, err := Parse([]byte(testutil.YAML(`
+		# comment
+		host: &host localhost
+		port:
+		  $type: string
+		  $default: *host
+
+		  production: 5432
+		note:
+		  production: |
+		    text
+	`)), "env/app.yaml", []string{"development", "production"})
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	for _, tt := range []struct {
+		name, env string
+		want      int
+	}{
+		{"HOST", "production", 2},
+		{"PORT", "development", 5},
+		{"PORT", "production", 7},
+		{"NOTE", "production", 9},
+		{"NOTE", "development", 8},
+	} {
+		if got, _, _ := specs[tt.name].ResolveForEnv(tt.env); got.Line != tt.want {
+			t.Errorf("%s in %s line = %d, want %d", tt.name, tt.env, got.Line, tt.want)
+		}
 	}
 }
 

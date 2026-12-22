@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
@@ -174,7 +175,9 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 		t.Parallel()
 		f := newFixture("api")
 		f.explainer.entries["api"] = []env.ExplainEntry{
-			entry("TOKEN", "plain", "secret://Shared/token", `\secret://shared/escaped`),
+			entry("PLAIN", "plain"),
+			entry("TOKEN", "secret://Shared/token"),
+			entry("ESCAPED", `\secret://shared/escaped`),
 		}
 		f.inspector.audit = audit
 
@@ -205,7 +208,8 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 			"algorithmMismatch": "error",
 		}
 		f.explainer.entries["api"] = []env.ExplainEntry{
-			entry("TOKEN", "secret://Shared/token", "secret://legacy/foreign"),
+			entry("TOKEN", "secret://Shared/token"),
+			entry("FOREIGN", "secret://legacy/foreign"),
 		}
 		f.inspector.audit = audit
 
@@ -370,8 +374,7 @@ func TestValidateReportsMaskedResolutionFindings(t *testing.T) {
 	t.Parallel()
 	f := newFixture("api")
 	f.ws.Environments = []string{"production"}
-	mixed := failing("HOSTS", diagnostic.SecretIsNotEncrypted,
-		"secret://shared/plain", "secret://shared/missing")
+	mixed := failing("HOSTS", diagnostic.SecretIsNotEncrypted, "secret://shared/plain")
 	def, _ := diagnostic.Lookup(diagnostic.SecretReferenceNotFound)
 	mixed.Findings = append(mixed.Findings, diagnostic.Finding{
 		Code: diagnostic.SecretReferenceNotFound, Level: def.Level, Message: "m",
@@ -385,69 +388,6 @@ func TestValidateReportsMaskedResolutionFindings(t *testing.T) {
 	want := []diagnostic.Code{diagnostic.SecretReferenceNotFound}
 	if got := codes(report.Findings); !slices.Equal(got, want) {
 		t.Errorf("findings = %v, want %v", got, want)
-	}
-}
-
-// TestValidatePreservesDistinctInvalidVariableMessages verifies multiple
-// distinct INVALID_VARIABLE_VALUE findings on the same key (such as separate
-// invalid list items) are all reported rather than collapsed.
-func TestValidatePreservesDistinctInvalidVariableMessages(t *testing.T) {
-	t.Parallel()
-	f := newFixture("api")
-	f.ws.Environments = []string{"production"}
-	def, _ := diagnostic.Lookup(diagnostic.InvalidVariableValue)
-	entry := env.ExplainEntry{
-		Key: "PORTS",
-		Findings: []diagnostic.Finding{
-			{
-				Code:        diagnostic.InvalidVariableValue,
-				Level:       def.Level,
-				Project:     "api",
-				Environment: "production",
-				Key:         "PORTS",
-				Message:     "list item 1 must be a valid port",
-			},
-			{
-				Code:        diagnostic.UnresolvedVariableReference,
-				Level:       def.Level,
-				Project:     "api",
-				Environment: "production",
-				Key:         "PORTS",
-				Message:     "references an undefined variable",
-			},
-			{
-				Code:        diagnostic.InvalidVariableValue,
-				Level:       def.Level,
-				Project:     "api",
-				Environment: "production",
-				Key:         "PORTS",
-				Message:     "list item 3 must be a valid port",
-			},
-			{
-				Code:        diagnostic.InvalidVariableValue,
-				Level:       def.Level,
-				Project:     "api",
-				Environment: "production",
-				Key:         "PORTS",
-				Message:     "list item 3 must be a valid port",
-			},
-		},
-	}
-	f.explainer.entries["api"] = []env.ExplainEntry{entry}
-
-	report := f.validate(t, ValidateParams{})
-
-	if n := count(report.Findings, diagnostic.InvalidVariableValue); n != 2 {
-		t.Errorf(
-			"INVALID_VARIABLE_VALUE reported %d times, want 2: %+v",
-			n, report.Findings,
-		)
-	}
-	if n := count(report.Findings, diagnostic.UnresolvedVariableReference); n != 1 {
-		t.Errorf(
-			"UNRESOLVED_VARIABLE_REFERENCE reported %d times, want 1: %+v",
-			n, report.Findings,
-		)
 	}
 }
 
@@ -476,11 +416,12 @@ func TestValidateReportsUnavailableProvidersOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture("api", "web")
 	hostWinner := entry("PS", "passwordstate://13138")
-	hostWinner.Origin.Winner.Kind = env.SourceProcess
+	hostWinner.Origin.Winner.Kind = resolve.SourceProcess
 	for _, project := range []string{"api", "web"} {
 		f.explainer.entries[project] = []env.ExplainEntry{
 			entry("A", "op://vault/item/a"),
-			entry("B", "op://vault/item/b", "bws://project/key"),
+			entry("B", "op://vault/item/b"),
+			entry("C", "bws://project/key"),
 			entry("ESCAPED", `\op://vault/item/c`),
 			hostWinner,
 		}
@@ -512,21 +453,21 @@ func TestValidateOpensProvidersOnlyWhenNeeded(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
-		items    []string
+		declared string
 		selected []diagnostic.Code
 		opens    int
 	}{
-		{"referenced", []string{"op://v/i/f"}, nil, 1},
+		{"referenced", "op://v/i/f", nil, 1},
 		{
 			"provider check only",
-			[]string{"op://v/i/f"},
+			"op://v/i/f",
 			[]diagnostic.Code{diagnostic.ExternalProviderUnavailable},
 			1,
 		},
-		{"no references", []string{"plain"}, nil, 0},
+		{"no references", "plain", nil, 0},
 		{
 			"not selected",
-			[]string{"op://v/i/f"},
+			"op://v/i/f",
 			[]diagnostic.Code{diagnostic.SecretReferenceNotFound},
 			0,
 		},
@@ -535,7 +476,7 @@ func TestValidateOpensProvidersOnlyWhenNeeded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture("api")
-			f.explainer.entries["api"] = []env.ExplainEntry{entry("V", tt.items...)}
+			f.explainer.entries["api"] = []env.ExplainEntry{entry("V", tt.declared)}
 
 			f.validate(t, ValidateParams{Selected: tt.selected})
 

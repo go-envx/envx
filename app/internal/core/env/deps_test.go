@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 	"github.com/go-envx/envx/v3/app/internal/lib/process"
@@ -73,13 +75,15 @@ func (f *fakeNamespaces) base(t *testing.T, include, text string) *fakeNamespace
 }
 
 // Load implements NamespaceReader.
-func (f *fakeNamespaces) Load(include string) (NamespaceFile, error) {
+func (f *fakeNamespaces) Load(include string) (namespace.File, error) {
 	f.reads++
 	data, ok := f.files[include]
 	if !ok {
-		return NamespaceFile{}, fmt.Errorf("loading %s.yaml: %w", include, os.ErrNotExist)
+		return namespace.File{}, fmt.Errorf(
+			"loading %s.yaml: %w", include, os.ErrNotExist,
+		)
 	}
-	return NamespaceFile{Data: data, SourcePath: include + ".yaml"}, nil
+	return namespace.File{Data: data, SourcePath: include + ".yaml"}, nil
 }
 
 // Resolve implements ValueResolver.
@@ -121,7 +125,9 @@ func (r fakeResolver) Evaluate(raw, _ string) value.Evaluation {
 }
 
 // open implements Dependencies.NewValueResolver.
-func (o *fakeOpener) open(params ResolverParams) (ValueResolver, error) {
+func (o *fakeOpener) open(
+	params resolve.ResolverParams,
+) (resolve.ValueResolver, error) {
 	o.calls++
 	o.reveal = params.Reveal
 	return fakeResolver{
@@ -141,12 +147,6 @@ func (e *fakeExecutor) run(command process.Command) error {
 // hostOf returns a lookup over KEY=value pairs.
 func hostOf(environ ...string) *hostenv.Lookup {
 	return hostenv.From(environ)
-}
-
-// hostVars returns the variables of KEY=value pairs as an operation's host map.
-func hostVars(environ ...string) map[string]hostenv.Var {
-	vars, _ := hostOf(environ...).All()
-	return vars
 }
 
 // fileHostOf returns a lookup over a local env file with content and the given

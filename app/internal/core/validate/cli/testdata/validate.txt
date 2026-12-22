@@ -1,3 +1,4 @@
-SEVERITY  SCOPE           KEY            STATUS                      MESSAGE
-error     api/production  PASSWORD       SECRET_REFERENCE_NOT_FOUND  no stored value for this reference
-warning   secrets         shared/unused  SECRET_IS_NOT_REFERENCED    stored value is never referenced by any environment
+SEVERITY  SCOPE           KEY              SOURCE          STATUS                      MESSAGE
+error     api/production  db-password      env/api.yaml:3  SECRET_REFERENCE_NOT_FOUND  no stored value for this reference
+error     web/production  port (WEB_PORT)  env/web.yaml:7  INVALID_VARIABLE_VALUE      must be a valid port (1-65535)
+warning   secrets         shared/unused                    SECRET_IS_NOT_REFERENCED    stored value is never referenced by any environment

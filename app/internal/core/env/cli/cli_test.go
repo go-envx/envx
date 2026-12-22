@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
 	"github.com/go-envx/envx/v3/app/internal/lib/filex"
@@ -111,8 +113,8 @@ func (f *fakeFactory) NewEnvService(configPath string) (*env.Service, error) {
 			Environ: func() []string { return f.host },
 		}),
 		NewValueResolver: func(
-			params env.ResolverParams,
-		) (env.ValueResolver, error) {
+			params resolve.ResolverParams,
+		) (resolve.ValueResolver, error) {
 			f.reveals = append(f.reveals, params.Reveal)
 			// A nil resolver is identity resolution.
 			return nil, nil
@@ -124,13 +126,13 @@ func (f *fakeFactory) NewEnvService(configPath string) (*env.Service, error) {
 	})
 }
 
-// Load implements env.NamespaceReader.
-func (n fakeNamespaces) Load(include string) (env.NamespaceFile, error) {
+// Load implements resolve.NamespaceReader.
+func (n fakeNamespaces) Load(include string) (namespace.File, error) {
 	data, ok := n[include]
 	if !ok {
-		return env.NamespaceFile{}, fmt.Errorf("no namespace %q", include)
+		return namespace.File{}, fmt.Errorf("no namespace %q", include)
 	}
-	return env.NamespaceFile{Data: []byte(data), SourcePath: include + ".yaml"}, nil
+	return namespace.File{Data: []byte(data), SourcePath: include + ".yaml"}, nil
 }
 
 // execute binds --config on cmd, runs it with args, and returns its captured

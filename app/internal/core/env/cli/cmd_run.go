@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
 	"github.com/go-envx/envx/v3/app/internal/lib/printer"
 	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
@@ -156,7 +157,7 @@ func outputInjection(w io.Writer, injection env.Injection) error {
 }
 
 // originLabel names the winning source and every source whose value it replaced.
-func originLabel(origin env.Origin, workspaceDir string) string {
+func originLabel(origin resolve.Origin, workspaceDir string) string {
 	label := sourceLabel(origin.Winner, workspaceDir, false)
 	var replaced []string
 	for _, source := range origin.Shadowed {

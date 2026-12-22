@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
@@ -285,23 +286,34 @@ func TestResolveEscapedReference(t *testing.T) {
 	}
 }
 
-// TestResolveUndeclaredProviderPassesThrough verifies references to disabled
-// providers pass through with a diagnostic warning.
-func TestResolveUndeclaredProviderPassesThrough(t *testing.T) {
+// TestResolveUndeclaredProvider verifies references to undeclared providers are
+// rejected whether or not revealing, while an escaped one is literal text.
+func TestResolveUndeclaredProvider(t *testing.T) {
 	t.Parallel()
 
-	r := newResolver(t, true)
+	for _, reveal := range []bool{false, true} {
+		r := newResolver(t, reveal, &fakeProvider{scheme: "op"})
 
-	got, err := r.Resolve("bws://id", "dev")
-	if err != nil || got != "bws://id" {
-		t.Errorf("Resolve = %q, %v; want unchanged", got, err)
-	}
-	eval := r.Evaluate("bws://id", "dev")
-	if eval.Value != "bws://id" ||
-		eval.Diagnostic.Code != diagnostic.ExternalProviderNotEnabled {
-		t.Errorf("Evaluate = %+v, want not-enabled warning", eval)
-	}
-	if eval := r.Evaluate("plain", "dev"); !eval.Diagnostic.IsZero() {
-		t.Errorf("plain value diagnosed: %+v", eval)
+		got, err := r.Resolve("bws://id", "dev")
+		if err == nil || got != "" || !strings.Contains(err.Error(), `"bws" provider`) {
+			t.Errorf("Resolve = %q, %v; want an error naming bws", got, err)
+		}
+		eval := r.Evaluate("bws://id", "dev")
+		if eval.Kind != value.Secret || eval.Resolved ||
+			eval.Diagnostic.Code != diagnostic.ExternalProviderNotEnabled {
+			t.Errorf("Evaluate = %+v, want an unresolved not-enabled secret", eval)
+		}
+
+		got, err = r.Resolve(`\bws://id`, "dev")
+		if err != nil || got != "bws://id" {
+			t.Errorf("Resolve(escaped) = %q, %v; want literal", got, err)
+		}
+		want := value.Evaluation{Kind: value.Config, Value: "bws://id", Resolved: true}
+		if eval := r.Evaluate(`\bws://id`, "dev"); eval != want {
+			t.Errorf("Evaluate(escaped) = %+v, want %+v", eval, want)
+		}
+		if eval := r.Evaluate("plain", "dev"); !eval.Diagnostic.IsZero() {
+			t.Errorf("plain value diagnosed: %+v", eval)
+		}
 	}
 }
