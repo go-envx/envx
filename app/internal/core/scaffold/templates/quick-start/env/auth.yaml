@@ -8,4 +8,3 @@ auth_secret:
   $required: true
   dev: dev-only-insecure-secret
   prod: secret://prod_shared/auth_secret
-

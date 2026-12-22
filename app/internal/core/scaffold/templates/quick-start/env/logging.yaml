@@ -7,4 +7,3 @@ log_level:
   prod: info
 
 log_format: json
-

@@ -29,4 +29,3 @@ swagger_enabled:
   $type: boolean
   dev: true
   prod: false
-

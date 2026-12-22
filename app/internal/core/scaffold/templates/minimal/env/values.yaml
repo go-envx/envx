@@ -15,4 +15,3 @@ log_level:
   $type: string
   $enum: [error, warn, info, debug]
   $default: debug
-
