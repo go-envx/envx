@@ -394,7 +394,8 @@ func (e *evaluator) validateStaticItemsOnError(
 		if !e.isStaticItemGraph(rawItem, map[string]bool{key: true}) {
 			continue
 		}
-		resolved, err := e.engine.resolveItem(key, rawItem)
+		staticVal, _ := e.staticItemValue(rawItem)
+		resolved, err := e.engine.resolveItem(key, staticVal)
 		if err != nil {
 			continue
 		}

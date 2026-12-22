@@ -829,6 +829,7 @@ func TestPackTrimsDefaultEnvironments(t *testing.T) {
 		name         string
 		manifest     string
 		selected     []string
+		projects     []string
 		wantContains []string
 		wantAbsent   []string
 		wantWSEnv    string
@@ -868,6 +869,41 @@ func TestPackTrimsDefaultEnvironments(t *testing.T) {
 			wantWSEnv:    "production",
 			wantAPIEnv:   "production",
 		},
+		{
+			name: "drops aliased excluded defaults without leaving dangling anchors",
+			manifest: testutil.YAML(`
+				environments: [development, production]
+				settings:
+				  env: &default development
+				projects:
+				  api:
+				    includes: [env/app]
+				    settings:
+				      env: *default
+			`),
+			selected:   []string{"production"},
+			wantAbsent: []string{"default", "development"},
+		},
+		{
+			name: "inlines retained alias when anchor lived in excluded project",
+			manifest: testutil.YAML(`
+				environments: [development, production]
+				projects:
+				  web:
+				    includes: [env/app]
+				    settings:
+				      env: &prod production
+				  api:
+				    includes: [env/app]
+				    settings:
+				      env: *prod
+			`),
+			selected:     []string{"production"},
+			projects:     []string{"api"},
+			wantContains: []string{"env: production"},
+			wantAbsent:   []string{"*prod", "&prod"},
+			wantAPIEnv:   "production",
+		},
 	}
 
 	for _, tt := range tests {
@@ -876,10 +912,17 @@ func TestPackTrimsDefaultEnvironments(t *testing.T) {
 			f := newFixture(t, "development", "production")
 			f.ws.Path = f.write(t, "envx.yaml", tt.manifest)
 			f.project("api", "env/app")
+			if len(tt.projects) > 0 {
+				f.project("web", "env/app")
+			}
 			f.write(t, "env/app.yaml", "port: 8080\n")
 
 			out := filepath.Join(t.TempDir(), "dist")
-			f.pack(t, PackParams{OutDir: out, Environments: tt.selected})
+			f.pack(t, PackParams{
+				OutDir:       out,
+				Environments: tt.selected,
+				Projects:     tt.projects,
+			})
 
 			manifest := readFile(t, out, "envx.yaml")
 			for _, sub := range tt.wantContains {
@@ -948,7 +991,7 @@ func TestPackIgnoresSchemaMetadataSecretReferences(t *testing.T) {
 		  $enum: [secret://app/from_enum, plain]
 		  $default: plain
 		pattern_only:
-		  $pattern: '^secret://app/from_pattern$'
+		  $pattern: 'secret://app/from_pattern'
 		  $default: other
 	`))
 	f.useStore(t, "envx.secrets.yaml", secrets.Group{

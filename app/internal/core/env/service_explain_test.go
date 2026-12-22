@@ -395,6 +395,9 @@ func TestExplainEscapedLiteralStaticValidation(t *testing.T) {
 		literal_url:
 		  $type: url
 		  $default: '\secret://example/path'
+		mixed_urls:
+		  $type: url
+		  $default: ['\secret://example/path', '{{ MISSING_URL }}']
 	`)
 	open := func(_ ResolverParams) (ValueResolver, error) {
 		unescape := func(raw string) string {
@@ -434,6 +437,15 @@ func TestExplainEscapedLiteralStaticValidation(t *testing.T) {
 			t.Errorf(
 				"reveal=%v LITERAL_URL = %+v, want resolved secret://example/path",
 				reveal, entry.Evaluation,
+			)
+		}
+
+		mixed := entries["MIXED_URLS"]
+		if len(mixed.Findings) != 1 ||
+			mixed.Findings[0].Code != diagnostic.UnresolvedVariableReference {
+			t.Errorf(
+				"reveal=%v MIXED_URLS findings = %+v, want only UnresolvedVariableReference",
+				reveal, mixed.Findings,
 			)
 		}
 	}

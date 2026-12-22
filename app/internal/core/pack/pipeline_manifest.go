@@ -26,8 +26,8 @@ func rewriteManifest(
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
 		return nil, errors.New("manifest is empty")
 	}
-	root := doc.Content[0]
-	if root.Kind != yaml.MappingNode {
+	root := yamlx.UnwrapAlias(doc.Content[0])
+	if root == nil || root.Kind != yaml.MappingNode {
 		return nil, errors.New("manifest root is not a mapping")
 	}
 
@@ -39,15 +39,17 @@ func rewriteManifest(
 	// The bundled store sits beside the manifest at the default path.
 	yamlx.DeleteMappingEntry(root, "localEnvPath")
 	yamlx.DeleteMappingEntry(root, "localKeysPath")
-	if entry, found := yamlx.FindMappingEntry(root, "secrets"); found &&
-		entry.ValueNode != nil && entry.ValueNode.Kind == yaml.MappingNode {
-		block := entry.ValueNode
-		yamlx.DeleteMappingEntry(block, "path")
-		trimProviderEnvironments(block, environments)
-		if len(block.Content) == 0 {
-			yamlx.DeleteMappingEntry(root, "secrets")
+	if entry, found := yamlx.FindMappingEntry(root, "secrets"); found {
+		if block := yamlx.UnwrapAlias(entry.ValueNode); block != nil &&
+			block.Kind == yaml.MappingNode {
+			yamlx.DeleteMappingEntry(block, "path")
+			trimProviderEnvironments(block, environments)
+			if len(block.Content) == 0 {
+				yamlx.DeleteMappingEntry(root, "secrets")
+			}
 		}
 	}
+	yamlx.ResolveDanglingAliases(&doc)
 
 	indent := defaultIndent
 	if detected, ok := yamlx.IndentLevel(&doc); ok {
@@ -65,13 +67,17 @@ func rewriteManifest(
 // default resolves to a packed one.
 func trimEnvironments(root *yaml.Node, selected []string) {
 	entry, found := yamlx.FindMappingEntry(root, "environments")
-	if !found || entry.ValueNode == nil || entry.ValueNode.Kind != yaml.SequenceNode {
+	if !found {
 		return
 	}
-	seq := entry.ValueNode
+	seq := yamlx.UnwrapAlias(entry.ValueNode)
+	if seq == nil || seq.Kind != yaml.SequenceNode {
+		return
+	}
 	kept := seq.Content[:0]
 	for _, item := range seq.Content {
-		if slices.Contains(selected, item.Value) {
+		resolved := yamlx.UnwrapAlias(item)
+		if resolved != nil && slices.Contains(selected, resolved.Value) {
 			kept = append(kept, item)
 		}
 	}
@@ -84,14 +90,17 @@ func trimEnvironments(root *yaml.Node, selected []string) {
 func trimDefaultEnvironments(root *yaml.Node, selected []string) {
 	trimSettingsEnv(root, selected)
 	projectsEntry, found := yamlx.FindMappingEntry(root, "projects")
-	if !found || projectsEntry.ValueNode == nil ||
-		projectsEntry.ValueNode.Kind != yaml.MappingNode {
+	if !found {
 		return
 	}
-	projects := projectsEntry.ValueNode
+	projects := yamlx.UnwrapAlias(projectsEntry.ValueNode)
+	if projects == nil || projects.Kind != yaml.MappingNode {
+		return
+	}
 	for i := 1; i < len(projects.Content); i += 2 {
-		if projects.Content[i].Kind == yaml.MappingNode {
-			trimSettingsEnv(projects.Content[i], selected)
+		proj := yamlx.UnwrapAlias(projects.Content[i])
+		if proj != nil && proj.Kind == yaml.MappingNode {
+			trimSettingsEnv(proj, selected)
 		}
 	}
 }
@@ -100,17 +109,22 @@ func trimDefaultEnvironments(root *yaml.Node, selected []string) {
 // unselected environment, dropping the settings mapping if it becomes empty.
 func trimSettingsEnv(parent *yaml.Node, selected []string) {
 	settingsEntry, found := yamlx.FindMappingEntry(parent, "settings")
-	if !found || settingsEntry.ValueNode == nil ||
-		settingsEntry.ValueNode.Kind != yaml.MappingNode {
+	if !found {
 		return
 	}
-	settingsBlock := settingsEntry.ValueNode
+	settingsBlock := yamlx.UnwrapAlias(settingsEntry.ValueNode)
+	if settingsBlock == nil || settingsBlock.Kind != yaml.MappingNode {
+		return
+	}
 	envEntry, found := yamlx.FindMappingEntry(settingsBlock, "env")
-	if !found || envEntry.ValueNode == nil ||
-		envEntry.ValueNode.Kind != yaml.ScalarNode {
+	if !found {
 		return
 	}
-	if slices.Contains(selected, envEntry.ValueNode.Value) {
+	envNode := yamlx.UnwrapAlias(envEntry.ValueNode)
+	if envNode == nil || envNode.Kind != yaml.ScalarNode {
+		return
+	}
+	if slices.Contains(selected, envNode.Value) {
 		return
 	}
 	yamlx.DeleteMappingEntry(settingsBlock, "env")
