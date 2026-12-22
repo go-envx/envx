@@ -171,14 +171,18 @@ func trimProviderEnvironments(secretsBlock *yaml.Node, selected []string) {
 }
 
 // rewriteIncludes replaces selected projects' includes with "<dir>/<stem>" and
-// deletes projects the bundle does not carry.
+// deletes projects the bundle does not carry. Each selected project receives an
+// independent includes sequence so aliased or shared include lists and entries
+// are rewritten per project without mutating shared anchors.
 func rewriteIncludes(root *yaml.Node, bundles []projectBundle) error {
 	projectsEntry, found := yamlx.FindMappingEntry(root, "projects")
-	if !found || projectsEntry.ValueNode == nil ||
-		projectsEntry.ValueNode.Kind != yaml.MappingNode {
+	if !found {
 		return errors.New("manifest has no projects mapping")
 	}
-	projects := projectsEntry.ValueNode
+	projects := yamlx.UnwrapAlias(projectsEntry.ValueNode)
+	if projects == nil || projects.Kind != yaml.MappingNode {
+		return errors.New("manifest has no projects mapping")
+	}
 
 	byName := make(map[string]projectBundle, len(bundles))
 	for _, bundle := range bundles {
@@ -187,22 +191,85 @@ func rewriteIncludes(root *yaml.Node, bundles []projectBundle) error {
 
 	// Walk back to front so deleting an entry never shifts one still to visit.
 	for i := len(projects.Content) - 2; i >= 0; i -= 2 {
-		name := projects.Content[i].Value
+		keyNode := yamlx.UnwrapAlias(projects.Content[i])
+		if keyNode == nil || keyNode.Kind != yaml.ScalarNode {
+			continue
+		}
+		name := keyNode.Value
 		bundle, ok := byName[name]
 		if !ok {
 			yamlx.DeleteMappingEntry(projects, name)
 			continue
 		}
-		includesEntry, found := yamlx.FindMappingEntry(projects.Content[i+1], "includes")
-		if !found || includesEntry.ValueNode == nil ||
-			includesEntry.ValueNode.Kind != yaml.SequenceNode {
+		projNode := projects.Content[i+1]
+		proj := yamlx.UnwrapAlias(projNode)
+		if proj == nil || proj.Kind != yaml.MappingNode {
 			continue
 		}
-		for _, entry := range includesEntry.ValueNode.Content {
-			if stem, ok := bundle.names[entry.Value]; ok {
-				yamlx.SetScalarNode(entry, bundle.dir+"/"+stem)
-			}
+		if projNode.Kind == yaml.AliasNode {
+			proj = cloneMappingShallow(proj, projNode)
+			projects.Content[i+1] = proj
 		}
+		includesEntry, found := yamlx.FindMappingEntry(proj, "includes")
+		if !found {
+			continue
+		}
+		seq := yamlx.UnwrapAlias(includesEntry.ValueNode)
+		if seq == nil || seq.Kind != yaml.SequenceNode {
+			continue
+		}
+		proj.Content[includesEntry.Index+1] = rewriteIncludeSequence(
+			seq, includesEntry.ValueNode, bundle,
+		)
 	}
 	return nil
+}
+
+// cloneMappingShallow returns a shallow copy of mapping with its anchor
+// cleared and comments taken from alias.
+func cloneMappingShallow(mapping, alias *yaml.Node) *yaml.Node {
+	return &yaml.Node{
+		Kind:        mapping.Kind,
+		Style:       mapping.Style,
+		Tag:         mapping.Tag,
+		HeadComment: alias.HeadComment,
+		LineComment: alias.LineComment,
+		FootComment: alias.FootComment,
+		Content:     slices.Clone(mapping.Content),
+	}
+}
+
+// rewriteIncludeSequence builds a fresh includes sequence for bundle with each
+// scalar or aliased include entry rewritten to "<dir>/<stem>".
+func rewriteIncludeSequence(
+	seq, original *yaml.Node, bundle projectBundle,
+) *yaml.Node {
+	rewritten := &yaml.Node{
+		Kind:        yaml.SequenceNode,
+		Style:       seq.Style,
+		Tag:         "!!seq",
+		HeadComment: original.HeadComment,
+		LineComment: original.LineComment,
+		FootComment: original.FootComment,
+		Content:     make([]*yaml.Node, len(seq.Content)),
+	}
+	for i, entry := range seq.Content {
+		resolved := yamlx.UnwrapAlias(entry)
+		if resolved == nil || resolved.Kind != yaml.ScalarNode {
+			rewritten.Content[i] = entry
+			continue
+		}
+		val := resolved.Value
+		if stem, ok := bundle.names[val]; ok {
+			val = bundle.dir + "/" + stem
+		}
+		item := &yaml.Node{
+			HeadComment: entry.HeadComment,
+			LineComment: entry.LineComment,
+			FootComment: entry.FootComment,
+		}
+		yamlx.SetScalarNode(item, val)
+		rewritten.Content[i] = item
+	}
+	return rewritten
 }

@@ -618,6 +618,107 @@ func TestPackAndValidateRoundTripWithAliases(t *testing.T) {
 			t.Errorf("Get(token) = %q, %v; want s3cr3t", got.Value, err)
 		}
 	})
+
+	t.Run("with aliased manifest includes and defaults", func(t *testing.T) {
+		t.Parallel()
+		dir := testutil.CopyDir(t, minimalWorkspace)
+		writeFile(t, filepath.Join(dir, "envx.yaml"), testutil.YAML(`
+			environments: [development, production]
+			settings:
+			  env: &default_env development
+			projects:
+			  web:
+			    includes: &shared
+			      - &common env/common
+			      - env/web
+			    settings:
+			      env: *default_env
+			  api:
+			    includes: *shared
+			    settings:
+			      env: *default_env
+			  worker:
+			    includes:
+			      - *common
+			      - env/worker
+		`))
+		writeFile(t, filepath.Join(dir, "env", "common.yaml"), testutil.YAML(`
+			port:
+			  development: 3000
+			  production: 8080
+		`))
+		writeFile(t, filepath.Join(dir, "env", "web.yaml"), "role: frontend\n")
+		writeFile(t, filepath.Join(dir, "env", "worker.yaml"), "role: worker\n")
+
+		f, _ := countingFactory()
+		packer, err := f.NewPackService(dir)
+		if err != nil {
+			t.Fatalf("NewPackService: %v", err)
+		}
+
+		// Pack only api (excluding web, which holds the &shared and &common anchors).
+		apiOnlyDir := filepath.Join(t.TempDir(), "api-only")
+		if _, err := packer.Pack(pack.PackParams{
+			Environments: []string{"production"},
+			Projects:     []string{"api"},
+			OutDir:       apiOnlyDir,
+		}); err != nil {
+			t.Fatalf("Pack api-only: %v", err)
+		}
+		validator, err := f.NewValidateService(apiOnlyDir)
+		if err != nil {
+			t.Fatalf("NewValidateService(api-only): %v", err)
+		}
+		report, err := validator.Validate(validate.ValidateParams{Strict: true})
+		if err != nil || report.Failed {
+			t.Fatalf("Validate(api-only) = %+v, %v", report.Findings, err)
+		}
+		envSvc, err := f.NewEnvService(apiOnlyDir)
+		if err != nil {
+			t.Fatalf("NewEnvService(api-only): %v", err)
+		}
+		for k, want := range map[string]string{"port": "8080", "role": "frontend"} {
+			got, err := envSvc.Get(env.GetParams{Project: "api", Key: k, Reveal: true})
+			if err != nil || got.Value != want {
+				t.Errorf("api-only Get(%s) = %q, %v; want %q", k, got.Value, err, want)
+			}
+		}
+
+		// Pack all projects and verify every project resolves its own rewritten includes.
+		allDir := filepath.Join(t.TempDir(), "all")
+		if _, err := packer.Pack(pack.PackParams{
+			Environments: []string{"production"},
+			OutDir:       allDir,
+		}); err != nil {
+			t.Fatalf("Pack all: %v", err)
+		}
+		validator, err = f.NewValidateService(allDir)
+		if err != nil {
+			t.Fatalf("NewValidateService(all): %v", err)
+		}
+		report, err = validator.Validate(validate.ValidateParams{Strict: true})
+		if err != nil || report.Failed {
+			t.Fatalf("Validate(all) = %+v, %v", report.Findings, err)
+		}
+		envSvc, err = f.NewEnvService(allDir)
+		if err != nil {
+			t.Fatalf("NewEnvService(all): %v", err)
+		}
+		for proj, wantRole := range map[string]string{
+			"web":    "frontend",
+			"api":    "frontend",
+			"worker": "worker",
+		} {
+			gotPort, err := envSvc.Get(env.GetParams{Project: proj, Key: "port", Reveal: true})
+			if err != nil || gotPort.Value != "8080" {
+				t.Errorf("all Get(%s, port) = %q, %v; want 8080", proj, gotPort.Value, err)
+			}
+			gotRole, err := envSvc.Get(env.GetParams{Project: proj, Key: "role", Reveal: true})
+			if err != nil || gotRole.Value != wantRole {
+				t.Errorf("all Get(%s, role) = %q, %v; want %q", proj, gotRole.Value, err, wantRole)
+			}
+		}
+	})
 }
 
 // TestNewScaffoldServiceNeedsNoWorkspace verifies the scaffold service extracts the

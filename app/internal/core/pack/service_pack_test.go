@@ -1021,6 +1021,146 @@ func TestPackIgnoresSchemaMetadataSecretReferences(t *testing.T) {
 	}
 }
 
+// TestPackRewritesAliasedIncludes verifies pack materializes independent
+// bundle-relative include lists when projects use YAML aliases for an entire
+// includes sequence or individual include paths.
+func TestPackRewritesAliasedIncludes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		manifest     string
+		projects     map[string][]string
+		selectedProj []string
+		wantIncludes map[string][]string
+		wantAbsent   []string
+	}{
+		{
+			name: "alias whose anchor belongs to excluded project",
+			manifest: testutil.YAML(`
+				environments: [development, production]
+				projects:
+				  web:
+				    includes: &shared [env/common]
+				  api:
+				    includes: *shared
+			`),
+			projects: map[string][]string{
+				"web": {"env/common"},
+				"api": {"env/common"},
+			},
+			selectedProj: []string{"api"},
+			wantIncludes: map[string][]string{
+				"api": {"api/common"},
+			},
+			wantAbsent: []string{"*shared", "&shared"},
+		},
+		{
+			name: "two retained projects sharing an anchored include sequence",
+			manifest: testutil.YAML(`
+				environments: [development, production]
+				projects:
+				  web:
+				    includes: &shared [env/common]
+				  api:
+				    includes: *shared
+			`),
+			projects: map[string][]string{
+				"web": {"env/common"},
+				"api": {"env/common"},
+			},
+			wantIncludes: map[string][]string{
+				"web": {"web/common"},
+				"api": {"api/common"},
+			},
+			wantAbsent: []string{"*shared", "&shared"},
+		},
+		{
+			name: "individual aliased include paths",
+			manifest: testutil.YAML(`
+				environments: [development, production]
+				projects:
+				  web:
+				    includes:
+				      - &common env/common
+				      - env/web
+				  api:
+				    includes:
+				      - *common
+				      - env/api
+			`),
+			projects: map[string][]string{
+				"web": {"env/common", "env/web"},
+				"api": {"env/common", "env/api"},
+			},
+			wantIncludes: map[string][]string{
+				"web": {"web/common", "web/web"},
+				"api": {"api/common", "api/api"},
+			},
+			wantAbsent: []string{"*common", "&common"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "development", "production")
+			f.ws.Path = f.write(t, "envx.yaml", tt.manifest)
+			for proj, incs := range tt.projects {
+				f.project(proj, incs...)
+			}
+			f.write(t, "env/common.yaml", "port: 8080\n")
+			f.write(t, "env/web.yaml", "web_var: web\n")
+			f.write(t, "env/api.yaml", "api_var: api\n")
+
+			out := filepath.Join(t.TempDir(), "dist")
+			f.pack(t, PackParams{
+				OutDir:       out,
+				Environments: []string{"production"},
+				Projects:     tt.selectedProj,
+			})
+
+			manifest := readFile(t, out, "envx.yaml")
+			for _, sub := range tt.wantAbsent {
+				if strings.Contains(manifest, sub) {
+					t.Errorf("packed manifest should not contain %q:\n%s", sub, manifest)
+				}
+			}
+
+			repo, err := workspacefilestore.New(workspacefilestore.Params{
+				Path: filepath.Join(out, "envx.yaml"),
+			})
+			if err != nil {
+				t.Fatalf("workspacefilestore.New: %v", err)
+			}
+			ws, err := repo.Load()
+			if err != nil {
+				t.Fatalf("loading packed manifest failed: %v\n%s", err, manifest)
+			}
+			if err := ws.Validate(); err != nil {
+				t.Fatalf("packed workspace Validate() failed: %v\n%s", err, manifest)
+			}
+			if len(ws.Projects) != len(tt.wantIncludes) {
+				t.Fatalf("packed projects = %d, want %d\n%s",
+					len(ws.Projects), len(tt.wantIncludes), manifest)
+			}
+			for proj, want := range tt.wantIncludes {
+				got := ws.Projects[proj].Includes
+				if !slices.Equal(got, want) {
+					t.Errorf("project %q includes = %v, want %v\n%s",
+						proj, got, want, manifest)
+				}
+				for _, inc := range got {
+					p := filepath.Join(out, filepath.FromSlash(inc)+".yaml")
+					if _, err := os.Stat(p); err != nil {
+						t.Errorf("expected packed namespace %s: %v", p, err)
+					}
+				}
+			}
+		})
+	}
+}
+
 // TestNewRequiresDependencies verifies construction rejects missing adapters
 // and unresolved include paths.
 func TestNewRequiresDependencies(t *testing.T) {
