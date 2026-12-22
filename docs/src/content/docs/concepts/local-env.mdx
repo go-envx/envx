@@ -63,18 +63,12 @@ The examples below use this `api` workspace:
   <Fragment slot="files">
     ```yaml
     # app.yaml
-    api_token: # set per environment
-    ```
-
-    ```yaml
-    # app.development.yaml
-    dev_email: ""
-    api_token: bws://00000000-0000-0000-0000-000000000000
-    ```
-
-    ```yaml
-    # app.production.yaml
-    api_token: bws://11111111-1111-1111-1111-111111111111
+    dev_email:
+      development: ""
+    api_token:
+      $required: true
+      development: bws://00000000-0000-0000-0000-000000000000
+      production: bws://11111111-1111-1111-1111-111111111111
     ```
   </Fragment>
 </ExampleBox>

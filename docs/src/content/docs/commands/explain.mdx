@@ -45,38 +45,29 @@ The examples below use the same `api` workspace:
     <Fragment slot="files">
       ```yaml
       # db.yaml
-      db:
-        host: # set per environment
-        port: 5432
-        pool_size: 10
-      ```
-
-      ```yaml
-      # db.development.yaml
-      db:
-        host: localhost
-      ```
-
-      ```yaml
-      # db.production.yaml
-      db:
-        host: prod.internal
-        pool_size: 50
+      db_host:
+        $required: true
+        development: localhost
+        production: prod.internal
+      db_port: 5432
+      db_pool_size:
+        $default: 10
+        production: 50
       ```
     </Fragment>
     <Fragment slot="commands">
       ```sh
       # Explain every key.
       envx explain api
-      # KEY           TYPE    VALUE      SOURCE               STATUS
-      # DB_HOST       config   localhost  db.development.yaml  OK
-      # DB_POOL_SIZE  config   10         db.yaml              OK
-      # DB_PORT       config   5432       db.yaml              OK
+      # KEY           TYPE    VALUE      SOURCE   STATUS
+      # DB_HOST       config  localhost  db.yaml  OK
+      # DB_POOL_SIZE  config  10         db.yaml  OK
+      # DB_PORT       config  5432       db.yaml  OK
 
       # Explain one key.
       envx explain api DB_HOST
-      # KEY      TYPE    VALUE      SOURCE               STATUS
-      # DB_HOST  config   localhost  db.development.yaml  OK
+      # KEY      TYPE    VALUE      SOURCE   STATUS
+      # DB_HOST  config  localhost  db.yaml  OK
 
       # Machine-readable output.
       envx explain api --output json
@@ -91,12 +82,9 @@ The examples below use the same `api` workspace:
       #       "key": "DB_HOST",
       #       "type": "config",
       #       "value": "localhost",
-      #       "source": "db.development.yaml",
+      #       "source": "db.yaml",
       #       "sourceKind": "namespace",
-      #       "sourceKey": "db.host",
-      #       "shadowed": [
-      #         "db.yaml"
-      #       ],
+      #       "sourceKey": "db_host.development",
       #       "status": {
       #         "severity": "ok",
       #         "code": "OK"

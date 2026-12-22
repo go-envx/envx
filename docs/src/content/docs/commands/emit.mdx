@@ -89,24 +89,15 @@ The examples below emit from this `api` workspace, where `development/db_passwor
   <Fragment slot="files">
     ```yaml
     # db.yaml
-    db:
-      host: # set per environment
-      port: 5432
-      password: # set per environment
-    ```
-
-    ```yaml
-    # db.development.yaml
-    db:
-      host: localhost
-      password: secret://development/db_password
-    ```
-
-    ```yaml
-    # db.production.yaml
-    db:
-      host: prod.internal
-      password: secret://production/db_password
+    db_host:
+      $required: true
+      development: localhost
+      production: prod.internal
+    db_port: 5432
+    db_password:
+      $required: true
+      development: secret://development/db_password
+      production: secret://production/db_password
     ```
   </Fragment>
 </ExampleBox>

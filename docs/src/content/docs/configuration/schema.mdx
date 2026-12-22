@@ -121,12 +121,8 @@ Examples on this page are collapsed by default to keep it scannable.
 
       ```yaml
       # values.yaml
-      dev_email: # set per environment
-      ```
-
-      ```yaml
-      # values.development.yaml
-      dev_email: "{{LOCAL_DEV_EMAIL}}"
+      dev_email:
+        development: "{{LOCAL_DEV_EMAIL}}"
       ```
     </Fragment>
     <Fragment slot="commands">
@@ -335,17 +331,9 @@ Examples on this page are collapsed by default to keep it scannable.
     <Fragment slot="files">
       ```yaml
       # values.yaml
-      host: # set per environment
-      ```
-
-      ```yaml
-      # values.development.yaml
-      host: dev.local
-      ```
-
-      ```yaml
-      # values.production.yaml
-      host: prod.internal
+      host:
+        development: dev.local
+        production: prod.internal
       ```
     </Fragment>
     <Fragment slot="commands">

@@ -66,23 +66,14 @@ The examples below validate a workspace where `envx.secrets.yaml` has an unused 
   <Fragment slot="files">
     ```yaml
     # db.yaml
-    db:
-      host: # set per environment
-      password: # set per environment
-    ```
-
-    ```yaml
-    # db.development.yaml
-    db:
-      host: localhost
-      password: secret://development/db_password
-    ```
-
-    ```yaml
-    # db.production.yaml
-    db:
-      host: prod.internal
-      password: op://prod/db/password
+    db_host:
+      $required: true
+      development: localhost
+      production: prod.internal
+    db_password:
+      $required: true
+      development: secret://development/db_password
+      production: op://prod/db/password
     ```
   </Fragment>
   <Fragment slot="commands">
