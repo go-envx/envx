@@ -225,12 +225,15 @@ func (e *evaluator) validateStaticLeaf(
 	findings *[]diagnostic.Finding,
 ) {
 	allStatic := true
+	staticItems := make([]string, len(leaf.Items))
 	for i, item := range leaf.Items {
-		if !e.isStaticItem(item) {
+		val, ok := e.staticItemValue(item)
+		if !ok {
 			allStatic = false
 			continue
 		}
-		if msg := schema.ValidateItem(item, true); msg != "" {
+		staticItems[i] = val
+		if msg := schema.ValidateItem(val, true); msg != "" {
 			if leaf.List {
 				msg = fmt.Sprintf("list item %d %s", i+1, msg)
 			}
@@ -243,29 +246,41 @@ func (e *evaluator) validateStaticLeaf(
 			}
 		}
 	}
-	literal := leaf.Literal(e.op.settings.delimiter)
-	if allStatic && schema.Required && strings.TrimSpace(literal) == "" {
-		f := e.finding(
-			diagnostic.MissingRequiredVariable,
-			"required variable is unset or blank",
-		)
-		if f.Outranks(eval.Diagnostic) {
-			eval.Diagnostic = f
-		}
-		if !slices.Contains(*findings, f) {
-			*findings = append(*findings, f)
+	if allStatic && schema.Required {
+		literal := strings.Join(staticItems, e.op.settings.delimiter)
+		if strings.TrimSpace(literal) == "" {
+			f := e.finding(
+				diagnostic.MissingRequiredVariable,
+				"required variable is unset or blank",
+			)
+			if f.Outranks(eval.Diagnostic) {
+				eval.Diagnostic = f
+			}
+			if !slices.Contains(*findings, f) {
+				*findings = append(*findings, f)
+			}
 		}
 	}
+}
+
+// staticItemValue returns item's resolved plaintext and true when item is a
+// static plaintext literal (not a secret or external provider reference).
+func (e *evaluator) staticItemValue(item string) (string, bool) {
+	if e.resolver == nil {
+		return item, true
+	}
+	out := e.resolver.Evaluate(item, e.op.environment)
+	if out.Kind == value.Config && out.Resolved && out.Diagnostic.IsZero() {
+		return out.Value, true
+	}
+	return "", false
 }
 
 // isStaticItem reports whether item is a static plaintext literal (not a secret
 // or external provider reference).
 func (e *evaluator) isStaticItem(item string) bool {
-	if e.resolver == nil {
-		return true
-	}
-	out := e.resolver.Evaluate(item, e.op.environment)
-	return out.Kind == value.Config && out.Resolved && out.Diagnostic.IsZero()
+	_, ok := e.staticItemValue(item)
+	return ok
 }
 
 // isStaticItemGraph reports whether item and every variable it transitively
@@ -410,6 +425,38 @@ func (e *evaluator) validateStaticItemsOnError(
 	}
 }
 
+// itemResolverFindings collects deduplicated resolver diagnostics across every
+// item of key's leaf.
+func (e *evaluator) itemResolverFindings(key string) []diagnostic.Finding {
+	if e.resolver == nil {
+		return nil
+	}
+	leaf := e.merged.values[key]
+	var findings []diagnostic.Finding
+	for _, item := range leaf.Items {
+		out := e.resolver.Evaluate(item, e.op.environment)
+		if !out.Diagnostic.IsZero() && !slices.Contains(findings, out.Diagnostic) {
+			findings = append(findings, out.Diagnostic)
+		}
+	}
+	return findings
+}
+
+// mergeFindings appends unseen findings to dst and updates worst when any
+// finding outranks it.
+func mergeFindings(
+	worst *diagnostic.Finding, dst *[]diagnostic.Finding, src []diagnostic.Finding,
+) {
+	for _, f := range src {
+		if f.Outranks(*worst) {
+			*worst = f
+		}
+		if !slices.Contains(*dst, f) {
+			*dst = append(*dst, f)
+		}
+	}
+}
+
 // substitution evaluates a value through the engine and validates the composed
 // value when revealed (or each statically plaintext item offline).
 func (e *evaluator) substitution(
@@ -419,16 +466,20 @@ func (e *evaluator) substitution(
 	if variable {
 		eval.Kind = value.Variable
 	}
+	resolverFindings := e.itemResolverFindings(key)
 	composed, err := e.engine.resolveLeaf(key)
 	if err != nil {
+		var findings []diagnostic.Finding
+		mergeFindings(&eval.Diagnostic, &findings, resolverFindings)
+
 		if ve, ok := errors.AsType[*validationError](err); ok {
 			msg := ve.msg
 			if ve.key != key {
 				msg = fmt.Sprintf("depends on invalid variable %s: %s", ve.outKey, ve.msg)
 			}
 			f := e.finding(ve.code, msg)
-			eval.Diagnostic = f
-			return eval, []diagnostic.Finding{f}
+			mergeFindings(&eval.Diagnostic, &findings, []diagnostic.Finding{f})
+			return eval, findings
 		}
 		if de, ok := errors.AsType[*namespace.DelimiterError](err); ok {
 			msg := de.Error()
@@ -436,33 +487,40 @@ func (e *evaluator) substitution(
 				msg = fmt.Sprintf("list item %d contains the delimiter %q", de.Index, de.Delimiter)
 			}
 			f := e.finding(diagnostic.InvalidVariableValue, msg)
-			eval.Diagnostic = f
-			findings := []diagnostic.Finding{f}
+			mergeFindings(&eval.Diagnostic, &findings, []diagnostic.Finding{f})
 			if !e.reveal {
 				e.validateStaticItemsOnError(key, schema, &eval, &findings)
 			}
 			return eval, findings
 		}
-		code := substitutionCode(err)
-		message := "references an undefined variable"
-		if code == diagnostic.CircularVariableReference {
-			message = "reference cycle detected"
+		_, isMissingRef := errors.AsType[*MissingReferenceError](err)
+		if errors.Is(err, ErrCircularReference) || isMissingRef ||
+			len(resolverFindings) == 0 {
+			code := substitutionCode(err)
+			message := "references an undefined variable"
+			if code == diagnostic.CircularVariableReference {
+				message = "reference cycle detected"
+			}
+			f := e.finding(code, message)
+			mergeFindings(&eval.Diagnostic, &findings, []diagnostic.Finding{f})
 		}
-		eval.Diagnostic = e.finding(code, message)
-		findings := []diagnostic.Finding{eval.Diagnostic}
 		if !e.reveal {
 			e.validateStaticItemsOnError(key, schema, &eval, &findings)
 		}
 		return eval, findings
 	}
 
+	var findings []diagnostic.Finding
+	mergeFindings(&eval.Diagnostic, &findings, resolverFindings)
+
 	if e.reveal {
-		eval.Value = composed.rendered
-		eval.Resolved = true
-		return eval, nil
+		if eval.Diagnostic.Level != severity.Error {
+			eval.Value = composed.rendered
+			eval.Resolved = true
+		}
+		return eval, findings
 	}
 
-	var findings []diagnostic.Finding
 	e.validateStaticComposed(key, composed, schema, &eval, &findings)
 	return eval, findings
 }

@@ -3,6 +3,7 @@ package pack
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"gopkg.in/yaml.v3"
@@ -82,25 +83,70 @@ func scanReferences(items []copyItem) ([]secrets.Reference, error) {
 		if err := yaml.Unmarshal(item.data, &root); err != nil {
 			return nil, fmt.Errorf("parsing %s: %w", item.src, err)
 		}
-		walkValues(&root, visit)
+		walkNamespaceValues(&root, visit)
 	}
 	return refs, nil
 }
 
-// walkValues visits every value scalar, skipping mapping keys.
-func walkValues(node *yaml.Node, visit func(string)) {
+// walkNamespaceValues visits every materialized scalar value in a v3 namespace
+// document (shorthand values, $default, and retained environment entries),
+// skipping schema metadata such as $enum and $pattern.
+func walkNamespaceValues(doc *yaml.Node, visit func(string)) {
+	if doc == nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return
+	}
+	root := unwrapAlias(doc.Content[0])
+	if root == nil || root.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		valNode := unwrapAlias(root.Content[i+1])
+		if valNode == nil {
+			continue
+		}
+		switch valNode.Kind {
+		case yaml.ScalarNode, yaml.SequenceNode:
+			walkLeafValues(valNode, visit)
+		case yaml.MappingNode:
+			for j := 0; j+1 < len(valNode.Content); j += 2 {
+				kNode := unwrapAlias(valNode.Content[j])
+				if kNode == nil || kNode.Kind != yaml.ScalarNode {
+					continue
+				}
+				field := kNode.Value
+				if strings.HasPrefix(field, "$") && field != "$default" {
+					continue
+				}
+				walkLeafValues(unwrapAlias(valNode.Content[j+1]), visit)
+			}
+		default:
+		}
+	}
+}
+
+// walkLeafValues visits every scalar in a scalar or sequence leaf node.
+func walkLeafValues(node *yaml.Node, visit func(string)) {
+	if node == nil {
+		return
+	}
 	switch node.Kind {
-	case yaml.DocumentNode, yaml.SequenceNode:
-		for _, child := range node.Content {
-			walkValues(child, visit)
-		}
-	case yaml.MappingNode:
-		for i := 1; i < len(node.Content); i += 2 {
-			walkValues(node.Content[i], visit)
-		}
 	case yaml.ScalarNode:
 		visit(node.Value)
+	case yaml.SequenceNode:
+		for _, child := range node.Content {
+			walkLeafValues(unwrapAlias(child), visit)
+		}
 	default:
-		// Aliases are scanned where their anchor is defined.
 	}
+}
+
+// unwrapAlias resolves a YAML alias chain to its target node.
+func unwrapAlias(node *yaml.Node) *yaml.Node {
+	for range 16 {
+		if node == nil || node.Kind != yaml.AliasNode || node.Alias == nil {
+			break
+		}
+		node = node.Alias
+	}
+	return node
 }

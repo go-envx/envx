@@ -35,6 +35,7 @@ func rewriteManifest(
 		return nil, err
 	}
 	trimEnvironments(root, environments)
+	trimDefaultEnvironments(root, environments)
 	// The bundled store sits beside the manifest at the default path.
 	yamlx.DeleteMappingEntry(root, "localEnvPath")
 	yamlx.DeleteMappingEntry(root, "localKeysPath")
@@ -75,6 +76,47 @@ func trimEnvironments(root *yaml.Node, selected []string) {
 		}
 	}
 	seq.Content = kept
+}
+
+// trimDefaultEnvironments removes workspace- and project-level settings.env
+// entries that reference an unselected environment, dropping empty settings
+// blocks so packed bundles fall back to a retained environment.
+func trimDefaultEnvironments(root *yaml.Node, selected []string) {
+	trimSettingsEnv(root, selected)
+	projectsEntry, found := yamlx.FindMappingEntry(root, "projects")
+	if !found || projectsEntry.ValueNode == nil ||
+		projectsEntry.ValueNode.Kind != yaml.MappingNode {
+		return
+	}
+	projects := projectsEntry.ValueNode
+	for i := 1; i < len(projects.Content); i += 2 {
+		if projects.Content[i].Kind == yaml.MappingNode {
+			trimSettingsEnv(projects.Content[i], selected)
+		}
+	}
+}
+
+// trimSettingsEnv removes settings.env from parent when it points to an
+// unselected environment, dropping the settings mapping if it becomes empty.
+func trimSettingsEnv(parent *yaml.Node, selected []string) {
+	settingsEntry, found := yamlx.FindMappingEntry(parent, "settings")
+	if !found || settingsEntry.ValueNode == nil ||
+		settingsEntry.ValueNode.Kind != yaml.MappingNode {
+		return
+	}
+	settingsBlock := settingsEntry.ValueNode
+	envEntry, found := yamlx.FindMappingEntry(settingsBlock, "env")
+	if !found || envEntry.ValueNode == nil ||
+		envEntry.ValueNode.Kind != yaml.ScalarNode {
+		return
+	}
+	if slices.Contains(selected, envEntry.ValueNode.Value) {
+		return
+	}
+	yamlx.DeleteMappingEntry(settingsBlock, "env")
+	if len(settingsBlock.Content) == 0 {
+		yamlx.DeleteMappingEntry(parent, "settings")
+	}
 }
 
 // trimProviderEnvironments removes unselected environment keys from

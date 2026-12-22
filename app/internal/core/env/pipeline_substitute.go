@@ -225,5 +225,8 @@ func substitutionCode(err error) diagnostic.Code {
 	if errors.Is(err, ErrCircularReference) {
 		return diagnostic.CircularVariableReference
 	}
+	if _, ok := errors.AsType[*namespace.DelimiterError](err); ok {
+		return diagnostic.InvalidVariableValue
+	}
 	return diagnostic.UnresolvedVariableReference
 }

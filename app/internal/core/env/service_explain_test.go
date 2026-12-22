@@ -3,6 +3,7 @@ package env
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
@@ -303,5 +304,137 @@ func TestExplainKey(t *testing.T) {
 	}
 	if _, err := s.Explain(ExplainParams{Key: "nope"}); !errors.Is(err, ErrKeyNotFound) {
 		t.Errorf("Explain(missing key) error = %v, want ErrKeyNotFound", err)
+	}
+}
+
+// stubResolver delegates Resolve and Evaluate to closures for focused tests.
+type stubResolver struct {
+	resolve  func(raw, env string) (string, error)
+	evaluate func(raw, env string) value.Evaluation
+}
+
+// Resolve implements ValueResolver.
+func (r stubResolver) Resolve(raw, env string) (string, error) {
+	return r.resolve(raw, env)
+}
+
+// Evaluate implements ValueResolver.
+func (r stubResolver) Evaluate(raw, env string) value.Evaluation {
+	return r.evaluate(raw, env)
+}
+
+// TestExplainMixedListDiagnostics verifies lists mixing {{ ... }} templates
+// with secret or undeclared external provider references preserve per-item
+// resolver diagnostics in both masked and revealed modes.
+func TestExplainMixedListDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		base: 123
+		with_missing_secret: ["{{ BASE }}", "secret://db/missing"]
+		with_disabled_provider: ["{{ BASE }}", "op://vault/item/field"]
+	`)
+	open := func(params ResolverParams) (ValueResolver, error) {
+		inner, _ := (&fakeOpener{}).open(params)
+		return stubResolver{
+			resolve: func(raw, env string) (string, error) {
+				return inner.Resolve(raw, env)
+			},
+			evaluate: func(raw, env string) value.Evaluation {
+				if strings.HasPrefix(raw, "op://") {
+					return value.Evaluation{
+						Kind:     value.Config,
+						Value:    raw,
+						Resolved: true,
+						Diagnostic: diagnostic.Finding{
+							Code:    diagnostic.ExternalProviderNotEnabled,
+							Level:   severity.Error,
+							Message: "provider not enabled",
+						},
+					}
+				}
+				return inner.Evaluate(raw, env)
+			},
+		}, nil
+	}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces:    namespaces,
+		NewValueResolver: open,
+	})
+
+	for _, reveal := range []bool{false, true} {
+		entries := explainEntries(t, s, ExplainParams{Reveal: reveal})
+
+		secretEntry := entries["WITH_MISSING_SECRET"]
+		if secretEntry.Evaluation.Resolved ||
+			secretEntry.Evaluation.Diagnostic.Code != diagnostic.SecretReferenceNotFound {
+			t.Errorf(
+				"reveal=%v WITH_MISSING_SECRET = %+v, want SecretReferenceNotFound",
+				reveal, secretEntry.Evaluation,
+			)
+		}
+
+		providerEntry := entries["WITH_DISABLED_PROVIDER"]
+		if providerEntry.Evaluation.Resolved ||
+			providerEntry.Evaluation.Diagnostic.Code != diagnostic.ExternalProviderNotEnabled {
+			t.Errorf(
+				"reveal=%v WITH_DISABLED_PROVIDER = %+v, want ExternalProviderNotEnabled",
+				reveal, providerEntry.Evaluation,
+			)
+		}
+	}
+}
+
+// TestExplainEscapedLiteralStaticValidation verifies offline static validation
+// validates the unescaped plaintext of escaped reference literals so static
+// and runtime validation agree.
+func TestExplainEscapedLiteralStaticValidation(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		literal_url:
+		  $type: url
+		  $default: '\secret://example/path'
+	`)
+	open := func(_ ResolverParams) (ValueResolver, error) {
+		unescape := func(raw string) string {
+			if rest, ok := strings.CutPrefix(raw, `\secret://`); ok {
+				return "secret://" + rest
+			}
+			return raw
+		}
+		return stubResolver{
+			resolve: func(raw, _ string) (string, error) {
+				return unescape(raw), nil
+			},
+			evaluate: func(raw, _ string) value.Evaluation {
+				return value.Evaluation{
+					Kind:     value.Config,
+					Value:    unescape(raw),
+					Resolved: true,
+				}
+			},
+		}, nil
+	}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces:    namespaces,
+		NewValueResolver: open,
+	})
+
+	for _, reveal := range []bool{false, true} {
+		entries := explainEntries(t, s, ExplainParams{Reveal: reveal})
+		entry := entries["LITERAL_URL"]
+		if !entry.Evaluation.Diagnostic.IsZero() || len(entry.Findings) > 0 {
+			t.Errorf(
+				"reveal=%v LITERAL_URL got findings %+v, want none",
+				reveal, entry.Findings,
+			)
+		}
+		if entry.Evaluation.Value != "secret://example/path" || !entry.Evaluation.Resolved {
+			t.Errorf(
+				"reveal=%v LITERAL_URL = %+v, want resolved secret://example/path",
+				reveal, entry.Evaluation,
+			)
+		}
 	}
 }

@@ -692,3 +692,36 @@ func TestDeclaredUnsetDoesNotFallbackToRawHost(t *testing.T) {
 		t.Errorf("WEB_RESULT = %q, want 8", got)
 	}
 }
+
+// TestMaterializeTolerantDelimiterFailure verifies tolerant materialization
+// classifies list delimiter violations as INVALID_VARIABLE_VALUE without
+// leaking the offending value.
+func TestMaterializeTolerantDelimiterFailure(t *testing.T) {
+	t.Parallel()
+
+	s := materializeFixture(t, `
+		part: "secret,value"
+		direct: ["top,secret", "ok"]
+		composed: ["{{ PART }}", "ok"]
+		good: fine
+	`)
+	result, err := s.Materialize(MaterializeParams{IgnoreErrors: true})
+	if err != nil {
+		t.Fatalf("Materialize tolerant: %v", err)
+	}
+	if got, _ := result.Environment.Get("GOOD"); got != "fine" {
+		t.Errorf("GOOD = %q, want fine", got)
+	}
+	if len(result.Warnings) != 2 {
+		t.Fatalf("Warnings = %+v, want 2", result.Warnings)
+	}
+	for _, w := range result.Warnings {
+		if w.Code != diagnostic.InvalidVariableValue {
+			t.Errorf("warning for %s has code %q, want INVALID_VARIABLE_VALUE", w.Key, w.Code)
+		}
+		if strings.Contains(w.Message, "secret,value") ||
+			strings.Contains(w.Message, "top,secret") {
+			t.Errorf("warning for %s leaked value: %q", w.Key, w.Message)
+		}
+	}
+}

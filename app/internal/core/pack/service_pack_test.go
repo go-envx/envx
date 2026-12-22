@@ -819,6 +819,165 @@ func TestPackTrimsProviderEnvironments(t *testing.T) {
 	}
 }
 
+// TestPackTrimsDefaultEnvironments verifies pack removes workspace- and
+// project-level settings.env entries that point to an excluded environment,
+// while preserving retained defaults and unrelated settings.
+func TestPackTrimsDefaultEnvironments(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		manifest     string
+		selected     []string
+		wantContains []string
+		wantAbsent   []string
+		wantWSEnv    string
+		wantAPIEnv   string
+	}{
+		{
+			name: "drops excluded workspace and project defaults",
+			manifest: testutil.YAML(`
+				environments: [development, production]
+				settings:
+				  env: development
+				projects:
+				  api:
+				    includes: [env/app]
+				    settings:
+				      env: development
+				      prefix: api
+			`),
+			selected:     []string{"production"},
+			wantContains: []string{"prefix: api"},
+			wantAbsent:   []string{"env: development"},
+		},
+		{
+			name: "keeps selected workspace and project defaults",
+			manifest: testutil.YAML(`
+				environments: [development, production]
+				settings:
+				  env: production
+				projects:
+				  api:
+				    includes: [env/app]
+				    settings:
+				      env: production
+			`),
+			selected:     []string{"production"},
+			wantContains: []string{"env: production"},
+			wantWSEnv:    "production",
+			wantAPIEnv:   "production",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "development", "production")
+			f.ws.Path = f.write(t, "envx.yaml", tt.manifest)
+			f.project("api", "env/app")
+			f.write(t, "env/app.yaml", "port: 8080\n")
+
+			out := filepath.Join(t.TempDir(), "dist")
+			f.pack(t, PackParams{OutDir: out, Environments: tt.selected})
+
+			manifest := readFile(t, out, "envx.yaml")
+			for _, sub := range tt.wantContains {
+				if !strings.Contains(manifest, sub) {
+					t.Errorf("packed manifest missing %q:\n%s", sub, manifest)
+				}
+			}
+			for _, sub := range tt.wantAbsent {
+				if strings.Contains(manifest, sub) {
+					t.Errorf("packed manifest should not contain %q:\n%s", sub, manifest)
+				}
+			}
+
+			repo, err := workspacefilestore.New(workspacefilestore.Params{
+				Path: filepath.Join(out, "envx.yaml"),
+			})
+			if err != nil {
+				t.Fatalf("workspacefilestore.New: %v", err)
+			}
+			ws, err := repo.Load()
+			if err != nil {
+				t.Fatalf("loading packed manifest failed: %v\n%s", err, manifest)
+			}
+			if err := ws.Validate(); err != nil {
+				t.Fatalf("packed workspace Validate() failed: %v\n%s", err, manifest)
+			}
+			gotWSEnv := ""
+			if ws.Settings.Env != nil {
+				gotWSEnv = *ws.Settings.Env
+			}
+			if gotWSEnv != tt.wantWSEnv {
+				t.Errorf("ws.Settings.Env = %q, want %q", gotWSEnv, tt.wantWSEnv)
+			}
+			gotAPIEnv := ""
+			if ws.Projects["api"].Settings.Env != nil {
+				gotAPIEnv = *ws.Projects["api"].Settings.Env
+			}
+			if gotAPIEnv != tt.wantAPIEnv {
+				t.Errorf("api.Settings.Env = %q, want %q", gotAPIEnv, tt.wantAPIEnv)
+			}
+		})
+	}
+}
+
+// TestPackIgnoresSchemaMetadataSecretReferences verifies secret-shaped values
+// in schema metadata ($enum, $pattern) are not exported to envx.secrets.yaml,
+// while references in shorthand, $default, and retained environments are.
+func TestPackIgnoresSchemaMetadataSecretReferences(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, "development", "production")
+	f.ws.Path = f.write(t, "envx.yaml", testutil.YAML(`
+		environments: [development, production]
+		projects:
+		  api:
+		    includes: [env/app]
+	`))
+	f.project("api", "env/app")
+	f.write(t, "env/app.yaml", testutil.YAML(`
+		shorthand_secret: secret://app/shorthand
+		default_secret:
+		  $default: secret://app/default
+		env_secret:
+		  production: secret://app/prod
+		enum_only:
+		  $enum: [secret://app/from_enum, plain]
+		  $default: plain
+		pattern_only:
+		  $pattern: '^secret://app/from_pattern$'
+		  $default: other
+	`))
+	f.useStore(t, "envx.secrets.yaml", secrets.Group{
+		Name: "app",
+		Values: map[string]string{
+			"shorthand":    "v1",
+			"default":      "v2",
+			"prod":         "v3",
+			"from_enum":    "leaked-enum",
+			"from_pattern": "leaked-pattern",
+		},
+	})
+
+	out := filepath.Join(t.TempDir(), "dist")
+	f.pack(t, PackParams{OutDir: out, Environments: []string{"production"}})
+
+	exported := readFile(t, out, "envx.secrets.yaml")
+	for _, want := range []string{"app/shorthand=v1", "app/default=v2", "app/prod=v3"} {
+		if !strings.Contains(exported, want) {
+			t.Errorf("bundled secrets missing %q:\n%s", want, exported)
+		}
+	}
+	for _, unwanted := range []string{"from_enum", "from_pattern"} {
+		if strings.Contains(exported, unwanted) {
+			t.Errorf("bundled secrets unexpectedly exported %q:\n%s", unwanted, exported)
+		}
+	}
+}
+
 // TestNewRequiresDependencies verifies construction rejects missing adapters
 // and unresolved include paths.
 func TestNewRequiresDependencies(t *testing.T) {
