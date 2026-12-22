@@ -2,11 +2,13 @@ package env
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env/syntax"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
@@ -533,5 +535,132 @@ func TestExplainIgnoreHostOverrides(t *testing.T) {
 	}
 	if got := entries["HOME_DIR"].Findings; len(got) != 0 {
 		t.Errorf("HOME_DIR findings = %+v, want none", got)
+	}
+}
+
+// TestExplainBlankRequiredFindings verifies a blank required value reports only
+// the missing variable, whether literal, listed, or composed and in both masked
+// and revealed modes, while a non-blank list still reports its blank item.
+func TestExplainBlankRequiredFindings(t *testing.T) {
+	t.Parallel()
+
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			blank: ""
+			literal:
+			  $required: true
+			  $type: integer
+			  $default: ""
+			whitespace:
+			  $required: true
+			  $type: integer
+			  $default: "  "
+			listed:
+			  $required: true
+			  $type: integer
+			  $default: [""]
+			composed:
+			  $required: true
+			  $type: integer
+			  $default: "{{ BLANK }}"
+			partial:
+			  $required: true
+			  $type: integer
+			  $default: [1, ""]
+			optional:
+			  $type: integer
+			  $default: ""
+		`),
+	})
+	want := map[string]diagnostic.Code{
+		"LITERAL":    diagnostic.MissingRequiredVariable,
+		"WHITESPACE": diagnostic.MissingRequiredVariable,
+		"LISTED":     diagnostic.MissingRequiredVariable,
+		"COMPOSED":   diagnostic.MissingRequiredVariable,
+		"PARTIAL":    diagnostic.InvalidVariableValue,
+		"OPTIONAL":   diagnostic.InvalidVariableValue,
+	}
+	for _, reveal := range []bool{false, true} {
+		entries := explainEntries(t, s, ExplainParams{Reveal: reveal})
+		for key, code := range want {
+			entry := entries[key]
+			if len(entry.Findings) != 1 || entry.Findings[0].Code != code ||
+				entry.Evaluation.Diagnostic.Code != code {
+				t.Errorf(
+					"reveal=%v %s findings = %+v, want only %s",
+					reveal, key, entry.Findings, code,
+				)
+			}
+		}
+	}
+}
+
+// TestExplainSharedDependenciesEvaluateLinearly verifies masked evaluation of a
+// layered graph, where every variable references the next one twice, does not
+// revisit shared dependencies once per path.
+func TestExplainSharedDependenciesEvaluateLinearly(t *testing.T) {
+	t.Parallel()
+
+	const depth = 14
+	var doc strings.Builder
+	for i := range depth {
+		fmt.Fprintf(&doc, "v%d: \"{{V%d}}{{V%d}}\"\n", i, i+1, i+1)
+	}
+	fmt.Fprintf(&doc, "v%d: \"\"\n", depth)
+
+	evaluations := 0
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, doc.String()),
+		NewValueResolver: func(ResolverParams) (ValueResolver, error) {
+			return stubResolver{
+				resolve: func(raw, _ string) (string, error) { return raw, nil },
+				evaluate: func(raw, _ string) value.Evaluation {
+					evaluations++
+					return value.Evaluation{Kind: value.Config, Value: raw, Resolved: true}
+				},
+			}, nil
+		},
+	})
+	explainEntries(t, s, ExplainParams{})
+	if limit := 10 * (depth + 1); evaluations > limit {
+		t.Errorf("evaluations = %d, want at most %d", evaluations, limit)
+	}
+}
+
+// TestStaticGraphOrderIndependent verifies memoized static classification does
+// not depend on which key of a cyclic or mixed graph is classified first.
+func TestStaticGraphOrderIndependent(t *testing.T) {
+	t.Parallel()
+
+	merged, err := mergeFixture(t, newFakeNamespaces().base(t, appInclude, `
+		loop_a: "{{LOOP_B}}"
+		loop_b: "{{PLAIN}}{{LOOP_C}}"
+		loop_c: "{{LOOP_A}}"
+		into_loop: "{{LOOP_B}}"
+		plain: x
+		uses_plain: "{{PLAIN}}{{PLAIN}}"
+		password: secret://db/password
+		uses_secret: "{{PLAIN}}{{PASSWORD}}"
+	`), "development", []string{appInclude}, resolvedSettings{delimiter: ","})
+	if err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+	grammar, err := syntax.Compile("")
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	want := map[string]bool{
+		"LOOP_A": false, "LOOP_B": false, "LOOP_C": false, "INTO_LOOP": false,
+		"PLAIN": true, "USES_PLAIN": true, "PASSWORD": false, "USES_SECRET": false,
+	}
+	op := operation{environment: "development", grammar: grammar}
+	for first := range want {
+		e := newEvaluator(merged, fakeResolver{}, op, false)
+		e.isStaticGraph(first, make(map[string]bool))
+		for key, static := range want {
+			if got := e.isStaticGraph(key, make(map[string]bool)); got != static {
+				t.Errorf("after %s: %s static = %v, want %v", first, key, got, static)
+			}
+		}
 	}
 }

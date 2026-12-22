@@ -31,6 +31,8 @@ type evaluator struct {
 	leafFindings map[string][]diagnostic.Finding
 	// secrets memoizes secret derivation.
 	secrets map[string]bool
+	// static memoizes whether a variable's whole dependency graph is static.
+	static map[string]bool
 }
 
 // newEvaluator builds an evaluator over one merged environment.
@@ -52,6 +54,7 @@ func newEvaluator(
 		leaves:       make(map[string]value.Evaluation),
 		leafFindings: make(map[string][]diagnostic.Finding),
 		secrets:      make(map[string]bool),
+		static:       make(map[string]bool),
 	}
 }
 
@@ -219,7 +222,8 @@ func (e *evaluator) resolvedItems(key string, leaf namespace.Leaf) []string {
 }
 
 // validateStaticLeaf checks static plaintext literals in offline/masked mode,
-// skipping secret and external provider references.
+// skipping secret and external provider references. As at runtime, a blank
+// required value reports only the missing variable, not its item violations.
 func (e *evaluator) validateStaticLeaf(
 	leaf namespace.Leaf,
 	schema *namespace.Schema,
@@ -227,41 +231,36 @@ func (e *evaluator) validateStaticLeaf(
 	findings *[]diagnostic.Finding,
 ) {
 	allStatic := true
-	staticItems := make([]string, len(leaf.Items))
+	values := make([]string, len(leaf.Items))
+	static := make([]bool, len(leaf.Items))
 	for i, item := range leaf.Items {
-		val, ok := e.staticItemValue(item)
-		if !ok {
-			allStatic = false
-			continue
-		}
-		staticItems[i] = val
-		if msg := schema.ValidateItem(val, true); msg != "" {
-			if leaf.List {
-				msg = fmt.Sprintf("list item %d %s", i+1, msg)
-			}
-			f := e.finding(diagnostic.InvalidVariableValue, msg)
-			if f.Outranks(eval.Diagnostic) {
-				eval.Diagnostic = f
-			}
-			if !slices.Contains(*findings, f) {
-				*findings = append(*findings, f)
-			}
-		}
+		values[i], static[i] = e.staticItemValue(item)
+		allStatic = allStatic && static[i]
 	}
-	if allStatic && schema.Required {
-		literal := strings.Join(staticItems, e.op.settings.delimiter)
-		if strings.TrimSpace(literal) == "" {
-			f := e.finding(
+	joined := strings.Join(values, e.op.settings.delimiter)
+	if allStatic && schema.Required && strings.TrimSpace(joined) == "" {
+		mergeFindings(&eval.Diagnostic, findings, []diagnostic.Finding{
+			e.finding(
 				diagnostic.MissingRequiredVariable,
 				"required variable is unset or blank",
-			)
-			if f.Outranks(eval.Diagnostic) {
-				eval.Diagnostic = f
-			}
-			if !slices.Contains(*findings, f) {
-				*findings = append(*findings, f)
-			}
+			),
+		})
+		return
+	}
+	for i, val := range values {
+		if !static[i] {
+			continue
 		}
+		msg := schema.ValidateItem(val, true)
+		if msg == "" {
+			continue
+		}
+		if leaf.List {
+			msg = fmt.Sprintf("list item %d %s", i+1, msg)
+		}
+		mergeFindings(&eval.Diagnostic, findings, []diagnostic.Finding{
+			e.finding(diagnostic.InvalidVariableValue, msg),
+		})
 	}
 }
 
@@ -308,8 +307,13 @@ func (e *evaluator) isStaticItemGraph(
 
 // isStaticGraph reports whether key and every variable it transitively
 // references are static plaintext literals (no secrets, external providers, or
-// host opaque values).
+// host opaque values). Results are memoized: a key that reaches a cycle is
+// non-static from every starting key, so a traversal cut short by visiting
+// still yields a final answer.
 func (e *evaluator) isStaticGraph(key string, visiting map[string]bool) bool {
+	if static, ok := e.static[key]; ok {
+		return static
+	}
 	if visiting[key] {
 		return false
 	}
@@ -320,12 +324,11 @@ func (e *evaluator) isStaticGraph(key string, visiting map[string]bool) bool {
 	visiting[key] = true
 	defer delete(visiting, key)
 
-	for _, item := range leaf.Items {
-		if !e.isStaticItemGraph(item, visiting) {
-			return false
-		}
-	}
-	return true
+	static := !slices.ContainsFunc(leaf.Items, func(item string) bool {
+		return !e.isStaticItemGraph(item, visiting)
+	})
+	e.static[key] = static
+	return static
 }
 
 // validateStaticComposed checks statically-resolvable items of a substituted
