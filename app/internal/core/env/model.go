@@ -39,6 +39,9 @@ type Source struct {
 	Key string
 	// Kind is where the value came from.
 	Kind SourceKind
+	// Unset reports that the namespace file declares the key without a value for
+	// the active environment.
+	Unset bool
 }
 
 // IsHost reports whether the value came from the host environment, whether the

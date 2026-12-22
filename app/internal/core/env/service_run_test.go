@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/process"
 	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
 )
@@ -101,6 +102,45 @@ func TestRunWarnings(t *testing.T) {
 	})
 	if !errors.Is(err, errPresent) || executor.calls != 0 {
 		t.Errorf("Run error = %v, calls = %d", err, executor.calls)
+	}
+}
+
+// TestRunInjection verifies the report follows warnings, precedes the child,
+// uses affixed keys, omits failed keys, and aborts the run on an error.
+func TestRunInjection(t *testing.T) {
+	t.Parallel()
+
+	s, executor := runFixture(t, `
+		dangling: secret://db/missing
+		ok: fine
+	`)
+	prefix := "app"
+	errPresent := errors.New("write failed")
+	warned := false
+	var keys []string
+	err := s.Run(RunParams{
+		Args:         []string{"x"},
+		IgnoreErrors: true,
+		Options:      workspace.Settings{Prefix: &prefix},
+		OnWarning: func(diagnostic.Finding) error {
+			warned = true
+			return nil
+		},
+		OnInject: func(injection Injection) error {
+			if !warned {
+				t.Error("report presented before warnings")
+			}
+			for _, variable := range injection.Variables {
+				keys = append(keys, variable.Key)
+			}
+			return errPresent
+		},
+	})
+	if !errors.Is(err, errPresent) || executor.calls != 0 {
+		t.Errorf("Run error = %v, calls = %d", err, executor.calls)
+	}
+	if want := []string{"APP_OK"}; !slices.Equal(keys, want) {
+		t.Errorf("keys = %q, want %q", keys, want)
 	}
 }
 

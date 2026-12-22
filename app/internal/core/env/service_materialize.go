@@ -25,9 +25,16 @@ type MaterializeParams struct {
 
 // MaterializeResult is a complete environment and any downgraded failures.
 type MaterializeResult struct {
+	// Project is the materialized project, including when selected implicitly.
+	Project string
+	// EnvironmentName is the selected environment.
+	EnvironmentName string
 	// Environment is the complete materialized environment, including host-only
 	// variables.
 	Environment Environment
+	// Declared lists the sorted keys in Environment that the project's namespaces
+	// declare, excluding host-only variables.
+	Declared []string
 	// Warnings lists downgraded failures sorted by key; nil in fail-closed mode.
 	Warnings []diagnostic.Finding
 }
@@ -64,15 +71,23 @@ func (s *Service) Materialize(params MaterializeParams) (MaterializeResult, erro
 		return MaterializeResult{}, err
 	}
 
+	result := MaterializeResult{Project: op.project, EnvironmentName: op.environment}
 	if params.IgnoreErrors {
-		environment, warnings := s.materializeTolerant(merged, resolver, op)
-		return MaterializeResult{Environment: environment, Warnings: warnings}, nil
+		result.Environment, result.Warnings = s.materializeTolerant(merged, resolver, op)
+	} else {
+		result.Environment, err = s.materializeStrict(merged, resolver, op)
+		if err != nil {
+			return MaterializeResult{}, err
+		}
 	}
-	environment, err := s.materializeStrict(merged, resolver, op)
-	if err != nil {
-		return MaterializeResult{}, err
+	for key := range merged.specs {
+		outKey := affixKey(key, op.settings.prefix, op.settings.suffix)
+		if _, ok := result.Environment.Get(outKey); ok {
+			result.Declared = append(result.Declared, outKey)
+		}
 	}
-	return MaterializeResult{Environment: environment}, nil
+	slices.Sort(result.Declared)
+	return result, nil
 }
 
 // materializeStrict materializes, substitutes, and validates every winner,

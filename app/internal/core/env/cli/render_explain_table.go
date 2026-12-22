@@ -1,10 +1,7 @@
 package cli
 
 import (
-	"path/filepath"
-
 	"github.com/go-envx/envx/v3/app/internal/core/env"
-	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 	"github.com/go-envx/envx/v3/app/internal/lib/printer"
 	"github.com/go-envx/envx/v3/app/internal/lib/str"
 )
@@ -33,7 +30,7 @@ func (r explainRenderer) toTableRow(
 	e *env.ExplainEntry,
 	workspaceDir string,
 ) []printer.Cell {
-	source := r.sourceLabel(e.Origin.Winner, workspaceDir)
+	source := sourceLabel(e.Origin.Winner, workspaceDir, r.absolute)
 	status := r.status(e)
 	typeLabel := e.Evaluation.Kind.String()
 	if e.Internal {
@@ -54,18 +51,6 @@ func (r explainRenderer) toTableRow(
 		row = append(row, printer.Cell{Text: resolved})
 	}
 	return row
-}
-
-// sourceLabel names where a value came from: its file, or "(process)" for a
-// process variable.
-func (r explainRenderer) sourceLabel(s env.Source, workspaceDir string) string {
-	if s.Kind == env.SourceProcess {
-		return "(process)"
-	}
-	if r.absolute {
-		return s.Path
-	}
-	return filepath.ToSlash(filex.RelativeTo(workspaceDir, s.Path))
 }
 
 // toTableBanner writes leading severity lines to standard error when resolution is

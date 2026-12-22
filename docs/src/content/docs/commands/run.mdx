@@ -80,6 +80,15 @@ The examples below use the same `api` workspace, running `printenv` so you can s
           DB_HOST=os.local envx run api \
             --overload -- printenv DB_HOST
           # localhost
+
+          # --verbose lists what was injected.
+          DB_HOST=os.local envx run api \
+            --verbose -- printenv DB_HOST
+          # envx: api (development), 3 variables
+          #   DB_HOST       (process) overrides db.yaml
+          #   DB_POOL_SIZE  db.yaml
+          #   DB_PORT       db.yaml
+          # os.local
           ```
         </TabItem>
         <TabItem label="Windows">
@@ -103,6 +112,15 @@ The examples below use the same `api` workspace, running `printenv` so you can s
             -- powershell -NoProfile -Command '$env:DB_HOST'
           # localhost
 
+          # --verbose lists what was injected.
+          envx run api --verbose `
+            -- powershell -NoProfile -Command '$env:DB_HOST'
+          # envx: api (development), 3 variables
+          #   DB_HOST       (process) overrides db.yaml
+          #   DB_POOL_SIZE  db.yaml
+          #   DB_PORT       db.yaml
+          # os.local
+
           # Unset the OS var when you are done.
           Remove-Item Env:DB_HOST
           ```
@@ -118,6 +136,7 @@ The examples below use the same `api` workspace, running `printenv` so you can s
 | `--env`, `-E` | `ENVX_ENV` | Target environment to resolve. |
 | `--overload` | `ENVX_OVERLOAD` | File values override existing OS env vars. |
 | `--ignore-errors` | | Warn on unresolved values and omit them instead of aborting. |
+| `--verbose` | | List the project's injected variables and their sources on stderr, without values. |
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
 | `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |

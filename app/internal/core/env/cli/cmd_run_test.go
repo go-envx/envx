@@ -126,6 +126,65 @@ func TestRunCommandIgnoreErrors(t *testing.T) {
 	}
 }
 
+// TestRunCommandVerbose verifies --verbose lists declared variables and their
+// sources on stderr only, never a value or a host-only variable.
+func TestRunCommandVerbose(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		// name labels the case.
+		name string
+		// args are the flags before "--".
+		args []string
+		// want is the exact stderr.
+		want string
+	}{
+		{name: "silent by default"},
+		{
+			name: "host wins",
+			args: []string{"--verbose"},
+			want: "envx: app (development), 4 variables\n" +
+				"  DEBUG  env/postgres.yaml\n" +
+				"  HOST   (process) overrides env/postgres.yaml\n" +
+				"  PORT   env/postgres.yaml\n" +
+				"  TOKEN  (process)\n",
+		},
+		{
+			name: "file wins",
+			args: []string{"--verbose", "--overload"},
+			want: "envx: app (development), 4 variables\n" +
+				"  DEBUG  env/postgres.yaml\n" +
+				"  HOST   env/postgres.yaml overrides (process)\n" +
+				"  PORT   env/postgres.yaml\n" +
+				"  TOKEN  (process)\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			factory := newFakeFactory()
+			factory.namespaces[appInclude] += "token:\n  $required: true\n" +
+				"hidden:\n  $default: x\n  $internal: true\n"
+			factory.host = []string{"HOST=from-host", "TOKEN=t0k3n", "HOST_ONLY=x"}
+			args := append(append([]string{}, tt.args...), "--", "true")
+			stdout, stderr, err := execute(t, NewRunCommand(factory), args...)
+			if err != nil {
+				t.Fatalf("Execute(): %v", err)
+			}
+			if stdout != "" {
+				t.Errorf("stdout = %q, want empty", stdout)
+			}
+			if stderr != tt.want {
+				t.Errorf("stderr =\n%s\nwant:\n%s", stderr, tt.want)
+			}
+			if len(factory.runs) != 1 {
+				t.Errorf("runs = %d, want 1", len(factory.runs))
+			}
+		})
+	}
+}
+
 // TestRunCommandReturnsChildError verifies the child's error is returned
 // unchanged so the exit status can propagate.
 func TestRunCommandReturnsChildError(t *testing.T) {

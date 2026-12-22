@@ -87,7 +87,7 @@ func (s *Service) merge(namespaces []loadedNamespace, op operation) *mergedEnv {
 		for _, key := range slices.Sorted(maps.Keys(ns.specs)) {
 			spec := ns.specs[key]
 			leaf, sourceKey, hasValue := spec.ResolveForEnv(op.environment)
-			src := Source{Path: ns.file, Key: sourceKey}
+			src := Source{Path: ns.file, Key: sourceKey, Unset: !hasValue}
 
 			if prevFile, dup := firstFile[key]; dup {
 				merged.conflicts[key] = fmt.Sprintf(
