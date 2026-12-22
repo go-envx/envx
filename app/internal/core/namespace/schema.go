@@ -190,7 +190,7 @@ func (s *Schema) compileAndValidate(rawKey string) error {
 		for i, choice := range s.Enum {
 			if msg := s.ValidateItem(choice, false); msg != "" {
 				return fmt.Errorf(
-					"%q: $enum[%d] (%q) %s", rawKey, i, choice, msg,
+					"%q: $enum[%d] %s", rawKey, i, msg,
 				)
 			}
 		}

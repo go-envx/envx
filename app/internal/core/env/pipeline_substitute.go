@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
 	"github.com/go-envx/envx/v3/app/internal/core/env/syntax"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
 	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 )
 
@@ -15,6 +15,9 @@ import (
 type symbolTable struct {
 	// declared reports whether name is a present namespace variable.
 	declared func(name string) bool
+	// known optionally reports whether name is declared in the namespace even
+	// when unset for the active environment, preventing raw host fallback.
+	known func(name string) bool
 	// opaque reports whether name's value must not be substituted.
 	opaque func(name string) bool
 	// leaf returns name's unsubstituted leaf and provenance key path; called at
@@ -202,10 +205,14 @@ func (s *substituter) finish(key string, c composedLeaf) (composedLeaf, error) {
 
 // reference resolves one canonical reference name. Present namespace variables
 // already reflect host override precedence (including affixed host overrides);
-// non-namespace references fall back to raw host lookup.
+// declared-but-unset namespace variables do not fall back to raw host lookup,
+// while non-namespace references fall back to raw host lookup.
 func (s *substituter) reference(name, key string) (string, error) {
 	if s.symbols.declared(name) {
 		return s.resolve(name)
+	}
+	if s.symbols.known != nil && s.symbols.known(name) {
+		return "", &MissingReferenceError{Key: key, Reference: name}
 	}
 	if hostVar, inHost := s.host[name]; inHost {
 		return hostVar.Value, nil

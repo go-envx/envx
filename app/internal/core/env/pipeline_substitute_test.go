@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
 	"github.com/go-envx/envx/v3/app/internal/core/env/syntax"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
 	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 )
 

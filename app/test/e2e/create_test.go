@@ -46,7 +46,7 @@ func TestCreateQuickStart(t *testing.T) {
 	if res := envx(t, nil, "get", "--config", cfg, "web", "DATABASE_URL"); res.code == 0 {
 		t.Errorf("web sees DATABASE_URL: %q", res.stdout)
 	}
-	// The prod overlays reference secrets that do not exist yet.
+	// The prod entries reference secrets that do not exist yet.
 	if res := envx(t, nil, "validate", "--config", cfg); res.code == 0 {
 		t.Error("validate passed before the prod secrets were stored")
 	}

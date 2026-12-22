@@ -60,23 +60,24 @@ func checkDuplicateKeys(node *yaml.Node) error {
 		for i := 0; i+1 < len(node.Content); i += 2 {
 			keyNode := node.Content[i]
 			valNode := node.Content[i+1]
-			if keyNode.Kind == yaml.ScalarNode {
-				if line, ok := seen[keyNode.Value]; ok {
+			resolvedKey := unwrapAlias(keyNode)
+			if resolvedKey.Kind == yaml.ScalarNode {
+				if line, ok := seen[resolvedKey.Value]; ok {
 					if keyNode.Line > 0 && line > 0 {
 						return fmt.Errorf(
 							"%w %q on line %d (first defined on line %d)",
-							ErrDuplicateKey, keyNode.Value, keyNode.Line, line,
+							ErrDuplicateKey, resolvedKey.Value, keyNode.Line, line,
 						)
 					}
 					if keyNode.Line > 0 {
 						return fmt.Errorf(
 							"%w %q on line %d",
-							ErrDuplicateKey, keyNode.Value, keyNode.Line,
+							ErrDuplicateKey, resolvedKey.Value, keyNode.Line,
 						)
 					}
-					return fmt.Errorf("%w %q", ErrDuplicateKey, keyNode.Value)
+					return fmt.Errorf("%w %q", ErrDuplicateKey, resolvedKey.Value)
 				}
-				seen[keyNode.Value] = keyNode.Line
+				seen[resolvedKey.Value] = keyNode.Line
 			} else if err := checkDuplicateKeys(keyNode); err != nil {
 				return err
 			}
@@ -95,4 +96,15 @@ func checkDuplicateKeys(node *yaml.Node) error {
 	}
 
 	return nil
+}
+
+// unwrapAlias resolves a YAML alias chain to its target node.
+func unwrapAlias(node *yaml.Node) *yaml.Node {
+	for range 16 {
+		if node == nil || node.Kind != yaml.AliasNode || node.Alias == nil {
+			break
+		}
+		node = node.Alias
+	}
+	return node
 }

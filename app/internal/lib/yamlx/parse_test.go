@@ -96,6 +96,16 @@ func TestParse(t *testing.T) {
 			errTarget: yamlx.ErrDuplicateKey,
 		},
 		{
+			name: "duplicate key via alias rejected",
+			yamlData: testutil.YAML(`
+				alias_case:
+				  &target dev: first
+				  *target : second
+			`),
+			wantErr:   true,
+			errTarget: yamlx.ErrDuplicateKey,
+		},
+		{
 			name:     "syntax error",
 			yamlData: "key: [unclosed\n",
 			wantErr:  true,

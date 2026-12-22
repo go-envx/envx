@@ -611,3 +611,84 @@ func TestMaterializeDependencyValidationPropagation(t *testing.T) {
 		)
 	}
 }
+
+// TestDeclaredUnsetDoesNotFallbackToRawHost verifies a declared namespace
+// variable that is unset for the active environment never falls back to an
+// unaffixed raw host variable during substitution, while genuinely undeclared
+// references (like HOME) still fall back and affixed host overrides still work.
+func TestDeclaredUnsetDoesNotFallbackToRawHost(t *testing.T) {
+	t.Parallel()
+
+	const yaml = `
+		worker_limit:
+		  $type: integer
+		  development: 4
+		result: "{{ WORKER_LIMIT }}"
+		home_ref: "{{ HOME }}"
+	`
+	ws := testWorkspace()
+	ws.Settings.Prefix = ptr("web")
+
+	// Unaffixed host WORKER_LIMIT must NOT satisfy {{ WORKER_LIMIT }} in production.
+	s := newService(t, ws, Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
+		HostEnvLookup: hostOf("WORKER_LIMIT=not-an-int", "HOME=/home/prod"),
+	})
+	prodOpts := workspace.Settings{Env: ptr("production")}
+
+	if _, err := s.Get(GetParams{
+		Key: "WEB_RESULT", Reveal: true, Options: prodOpts,
+	}); err == nil {
+		t.Error("Get(WEB_RESULT) succeeded, want MissingReferenceError")
+	} else if _, ok := errors.AsType[*MissingReferenceError](err); !ok {
+		t.Errorf("Get(WEB_RESULT) error = %v, want MissingReferenceError", err)
+	}
+
+	if _, err := s.Materialize(MaterializeParams{
+		Options: prodOpts,
+	}); err == nil {
+		t.Error("Materialize(prod) succeeded, want MissingReferenceError")
+	} else if _, ok := errors.AsType[*MissingReferenceError](err); !ok {
+		t.Errorf("Materialize(prod) error = %v, want MissingReferenceError", err)
+	}
+
+	explained, err := s.Explain(ExplainParams{
+		Key: "WEB_RESULT", Reveal: true, Options: prodOpts,
+	})
+	if err != nil {
+		t.Fatalf("Explain: %v", err)
+	}
+	if len(explained.Entries) != 1 ||
+		explained.Entries[0].Evaluation.Diagnostic.Code !=
+			diagnostic.UnresolvedVariableReference {
+		t.Errorf(
+			"Explain(WEB_RESULT) = %+v, want UnresolvedVariableReference",
+			explained.Entries,
+		)
+	}
+
+	// Pure host-only reference still resolves from raw host.
+	homeGot, err := s.Get(GetParams{
+		Key: "WEB_HOME_REF", Reveal: true, Options: prodOpts,
+	})
+	if err != nil || homeGot.Value != "/home/prod" {
+		t.Errorf("Get(WEB_HOME_REF) = %+v, %v; want /home/prod", homeGot, err)
+	}
+
+	// Affixed host override WEB_WORKER_LIMIT supplies and validates WORKER_LIMIT.
+	withAffixed := newService(t, ws, Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
+		HostEnvLookup: hostOf(
+			"WEB_WORKER_LIMIT=8",
+			"WORKER_LIMIT=not-an-int",
+			"HOME=/home/prod",
+		),
+	})
+	mat, err := withAffixed.Materialize(MaterializeParams{Options: prodOpts})
+	if err != nil {
+		t.Fatalf("Materialize with affixed override: %v", err)
+	}
+	if got, _ := mat.Environment.Get("WEB_RESULT"); got != "8" {
+		t.Errorf("WEB_RESULT = %q, want 8", got)
+	}
+}

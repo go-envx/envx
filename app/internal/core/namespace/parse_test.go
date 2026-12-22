@@ -160,6 +160,24 @@ func TestParseValidation(t *testing.T) {
 			`),
 			wantSub: "$pattern must not be empty",
 		},
+		{
+			name: "duplicate environment key via alias rejected",
+			yaml: testutil.YAML(`
+				port:
+				  &env_key development: 3000
+				  *env_key : 4000
+			`),
+			wantSub: "duplicate mapping key",
+		},
+		{
+			name: "duplicate metadata key via alias rejected",
+			yaml: testutil.YAML(`
+				port:
+				  &meta_key $required: true
+				  *meta_key : false
+			`),
+			wantSub: "duplicate mapping key",
+		},
 	}
 
 	for _, tt := range tests {
@@ -173,5 +191,29 @@ func TestParseValidation(t *testing.T) {
 				t.Errorf("err = %q, want substring %q", err.Error(), tt.wantSub)
 			}
 		})
+	}
+}
+
+// TestParseEnumErrorDoesNotEchoValue verifies parse-time $enum validation
+// failures never include the offending choice value.
+func TestParseEnumErrorDoesNotEchoValue(t *testing.T) {
+	t.Parallel()
+
+	const marker = "secret-enum-marker-xyz"
+	src := testutil.YAML(`
+		port:
+		  $type: port
+		  $enum: [80, secret-enum-marker-xyz]
+	`)
+	_, err := Parse([]byte(src), "env/app.yaml", []string{"production"})
+	if err == nil {
+		t.Fatal("expected parse error, got nil")
+	}
+	if !strings.Contains(err.Error(), "$enum[1]") ||
+		!strings.Contains(err.Error(), "must be a valid port") {
+		t.Errorf("err = %q, want $enum[1] port constraint message", err.Error())
+	}
+	if strings.Contains(err.Error(), marker) {
+		t.Errorf("err = %q, must not echo offending value %q", err.Error(), marker)
 	}
 }

@@ -15,7 +15,7 @@ import (
 type PackParams struct {
 	// Projects selects the projects to bundle; empty selects every project.
 	Projects []string
-	// Environments selects the overlays to bundle; empty selects every
+	// Environments selects the environments to bundle; empty selects every
 	// declared environment.
 	Environments []string
 	// OutDir is the destination directory.
@@ -93,7 +93,7 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 		return PackResult{}, err
 	}
 	var b bundle
-	if b.items, err = planFiles(bundles, environments); err != nil {
+	if b.items, err = planFiles(bundles, s.environments, environments); err != nil {
 		return PackResult{}, err
 	}
 

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 

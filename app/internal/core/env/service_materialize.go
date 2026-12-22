@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
@@ -259,6 +259,7 @@ func (s *Service) leafSymbols(
 ) symbolTable {
 	return symbolTable{
 		declared: func(name string) bool { _, ok := leaves[name]; return ok },
+		known:    func(name string) bool { _, ok := merged.specs[name]; return ok },
 		opaque:   merged.opaque,
 		leaf: func(name string) (namespace.Leaf, string, error) {
 			return leaves[name], merged.origins[name].Winner.Key, nil

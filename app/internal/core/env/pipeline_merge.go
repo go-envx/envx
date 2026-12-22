@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
@@ -242,6 +242,7 @@ func (m *mergedEnv) opaque(key string) bool {
 func (m *mergedEnv) symbols(resolver ValueResolver, op operation) symbolTable {
 	return symbolTable{
 		declared: func(name string) bool { return m.present[name] },
+		known:    func(name string) bool { _, ok := m.specs[name]; return ok },
 		opaque:   m.opaque,
 		leaf: func(name string) (namespace.Leaf, string, error) {
 			resolved, err := resolveLeaf(m.values[name], resolver, op.environment)

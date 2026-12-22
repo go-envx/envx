@@ -41,7 +41,9 @@ func rewriteManifest(
 	if entry, found := yamlx.FindMappingEntry(root, "secrets"); found &&
 		entry.ValueNode != nil && entry.ValueNode.Kind == yaml.MappingNode {
 		block := entry.ValueNode
-		if yamlx.DeleteMappingEntry(block, "path") && len(block.Content) == 0 {
+		yamlx.DeleteMappingEntry(block, "path")
+		trimProviderEnvironments(block, environments)
+		if len(block.Content) == 0 {
 			yamlx.DeleteMappingEntry(root, "secrets")
 		}
 	}
@@ -58,8 +60,8 @@ func rewriteManifest(
 }
 
 // trimEnvironments keeps only the selected environments in the declared list, so
-// the bundle never declares an environment whose overlays it does not carry and
-// the first-declared default resolves to a packed one.
+// the bundle never declares an unselected environment and the first-declared
+// default resolves to a packed one.
 func trimEnvironments(root *yaml.Node, selected []string) {
 	entry, found := yamlx.FindMappingEntry(root, "environments")
 	if !found || entry.ValueNode == nil || entry.ValueNode.Kind != yaml.SequenceNode {
@@ -73,6 +75,43 @@ func trimEnvironments(root *yaml.Node, selected []string) {
 		}
 	}
 	seq.Content = kept
+}
+
+// trimProviderEnvironments removes unselected environment keys from
+// environment-indexed secret provider settings (bws.project and
+// passwordstate.listId), dropping any mapping left empty.
+func trimProviderEnvironments(secretsBlock *yaml.Node, selected []string) {
+	for _, target := range []struct {
+		provider string
+		field    string
+	}{
+		{provider: "bws", field: "project"},
+		{provider: "passwordstate", field: "listId"},
+	} {
+		providerEntry, found := yamlx.FindMappingEntry(secretsBlock, target.provider)
+		if !found || providerEntry.ValueNode == nil ||
+			providerEntry.ValueNode.Kind != yaml.MappingNode {
+			continue
+		}
+		providerBlock := providerEntry.ValueNode
+		fieldEntry, found := yamlx.FindMappingEntry(providerBlock, target.field)
+		if !found || fieldEntry.ValueNode == nil ||
+			fieldEntry.ValueNode.Kind != yaml.MappingNode {
+			continue
+		}
+		mapping := fieldEntry.ValueNode
+		for i := len(mapping.Content) - 2; i >= 0; i -= 2 {
+			if !slices.Contains(selected, mapping.Content[i].Value) {
+				mapping.Content = slices.Delete(mapping.Content, i, i+2)
+			}
+		}
+		if len(mapping.Content) == 0 {
+			yamlx.DeleteMappingEntry(providerBlock, target.field)
+		}
+		if len(providerBlock.Content) == 0 {
+			yamlx.DeleteMappingEntry(secretsBlock, target.provider)
+		}
+	}
 }
 
 // rewriteIncludes replaces selected projects' includes with "<dir>/<stem>" and

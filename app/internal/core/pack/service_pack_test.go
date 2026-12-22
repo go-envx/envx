@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	workspacefilestore "github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
 	"github.com/go-envx/envx/v3/app/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
@@ -154,7 +155,7 @@ func TestPackNamesFiles(t *testing.T) {
 	}
 }
 
-// TestPackSelectsEnvironmentsAndProjects verifies selections narrow overlays
+// TestPackSelectsEnvironmentsAndProjects verifies selections narrow environments
 // and projects, default to everything, and prune the manifest.
 func TestPackSelectsEnvironmentsAndProjects(t *testing.T) {
 	t.Parallel()
@@ -691,6 +692,130 @@ func TestPackRefusesInterruptedScratch(t *testing.T) {
 	}
 	if got := readFile(t, out, scratchName+"/previous/envx.yaml"); got != "previous\n" {
 		t.Errorf("recovery data changed to %q", got)
+	}
+}
+
+// TestPackRejectsUndeclaredEnvironmentInNamespace verifies pack validates each
+// source namespace against all declared environments before pruning, so a
+// misspelled environment fails instead of being silently discarded.
+func TestPackRejectsUndeclaredEnvironmentInNamespace(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, "development", "production")
+	f.ws.Path = f.write(t, "envx.yaml", testutil.YAML(`
+		environments: [development, production]
+		projects:
+		  api:
+		    includes: [env/app]
+	`))
+	f.project("api", "env/app")
+	f.write(t, "env/app.yaml", testutil.YAML(`
+		port:
+		  $default: 1234
+		  producton: 5678
+	`))
+
+	out := filepath.Join(t.TempDir(), "dist")
+	_, err := f.service(t).Pack(PackParams{
+		OutDir:       out,
+		Environments: []string{"production"},
+	})
+	if err == nil {
+		t.Fatal("Pack succeeded with undeclared environment in namespace, want error")
+	}
+	if !strings.Contains(err.Error(), `undeclared environment "producton"`) {
+		t.Errorf("Pack error = %q, want undeclared environment error", err)
+	}
+}
+
+// TestPackTrimsProviderEnvironments verifies pack prunes unselected
+// environment keys from secrets.bws.project and secrets.passwordstate.listId
+// so the packed manifest passes workspace validation.
+func TestPackTrimsProviderEnvironments(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		secretsBlock string
+		selected     []string
+		wantContains []string
+		wantAbsent   []string
+	}{
+		{
+			name: "keeps selected bws and passwordstate entries",
+			secretsBlock: testutil.YAML(`
+				secrets:
+				  bws:
+				    timeout: 20s
+				    project:
+				      development: dev-proj
+				      production: prod-proj
+				  passwordstate:
+				    url: https://passwords.example.com
+				    listId:
+				      development: 100
+				      production: 200
+			`),
+			selected:     []string{"production"},
+			wantContains: []string{"prod-proj", "200", "timeout: 20s"},
+			wantAbsent:   []string{"dev-proj", "development:"},
+		},
+		{
+			name: "drops provider block when no selected environment remains",
+			secretsBlock: testutil.YAML(`
+				secrets:
+				  bws:
+				    project:
+				      development: dev-proj
+			`),
+			selected:   []string{"production"},
+			wantAbsent: []string{"bws:", "project:", "dev-proj", "secrets:"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "development", "production")
+			f.ws.Path = f.write(t, "envx.yaml",
+				"environments: [development, production]\n"+tt.secretsBlock+testutil.YAML(`
+					projects:
+					  api:
+					    includes: [env/app]
+				`),
+			)
+			f.project("api", "env/app")
+			f.write(t, "env/app.yaml", "port: 8080\n")
+
+			out := filepath.Join(t.TempDir(), "dist")
+			f.pack(t, PackParams{OutDir: out, Environments: tt.selected})
+
+			manifest := readFile(t, out, "envx.yaml")
+			for _, sub := range tt.wantContains {
+				if !strings.Contains(manifest, sub) {
+					t.Errorf("packed manifest missing %q:\n%s", sub, manifest)
+				}
+			}
+			for _, sub := range tt.wantAbsent {
+				if strings.Contains(manifest, sub) {
+					t.Errorf("packed manifest should not contain %q:\n%s", sub, manifest)
+				}
+			}
+
+			repo, err := workspacefilestore.New(workspacefilestore.Params{
+				Path: filepath.Join(out, "envx.yaml"),
+			})
+			if err != nil {
+				t.Fatalf("workspacefilestore.New: %v", err)
+			}
+			ws, err := repo.Load()
+			if err != nil {
+				t.Fatalf("loading packed manifest failed: %v\n%s", err, manifest)
+			}
+			if err := ws.Validate(); err != nil {
+				t.Fatalf("packed workspace Validate() failed: %v\n%s", err, manifest)
+			}
+		})
 	}
 }
 

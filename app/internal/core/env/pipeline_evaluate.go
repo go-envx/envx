@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v3/app/internal/core/env/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
