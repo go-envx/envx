@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
 // PackParams are the caller's selections and destination.
@@ -58,11 +56,11 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 		}
 	}
 
-	if len(s.environments) == 0 {
+	if len(s.ws.Environments) == 0 {
 		return PackResult{}, ErrNoEnvironments
 	}
 	environments, err := selectDeclared(
-		s.environments, params.Environments,
+		s.ws.Environments, params.Environments,
 		func(name string) string { return name }, ErrEnvironmentNotDeclared,
 	)
 	if err != nil {
@@ -75,39 +73,22 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 	if err != nil {
 		return PackResult{}, err
 	}
-
-	hasStore := s.secretsPath != "" && exists(s.secretsPath)
-	reserved := []string{bundleManifestName, "envx"}
-	if hasStore {
-		reserved = append(reserved, bundleSecretsName, "secrets")
-	}
-	dirs, err := assignProjectDirs(projects, reserved)
-	if err != nil {
-		return PackResult{}, err
-	}
-	bundles, err := planProjects(projects, dirs)
-	if err != nil {
-		return PackResult{}, err
-	}
 	if err := s.ensureOutsideSources(outDir); err != nil {
 		return PackResult{}, err
 	}
-	var b bundle
-	if b.items, err = planFiles(bundles, s.environments, environments); err != nil {
-		return PackResult{}, err
-	}
 
-	manifest, err := filex.Read(s.manifestPath)
-	if err != nil {
-		return PackResult{}, fmt.Errorf("reading manifest %s: %w", s.manifestPath, err)
-	}
-	if b.manifest, err = rewriteManifest(manifest, bundles, environments); err != nil {
+	var b bundle
+	if b.namespaces, err = s.planNamespaces(projects, environments); err != nil {
 		return PackResult{}, err
 	}
-	if hasStore {
-		if b.store, err = s.exportSecrets(b.items); err != nil {
+	if path := s.ws.Secrets.SecretsPath; path != "" && exists(path) {
+		if b.store, err = s.exportSecrets(b.namespaces); err != nil {
 			return PackResult{}, err
 		}
+	}
+	ws := s.planWorkspace(b.namespaces, environments, b.store != nil)
+	if b.manifest, err = s.deps.EncodeManifest(ws); err != nil {
+		return PackResult{}, err
 	}
 
 	if err := stage(outDir, b, params.Force); err != nil {

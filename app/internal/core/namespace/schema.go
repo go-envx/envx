@@ -96,6 +96,13 @@ func (s *Schema) effectiveType() VarType {
 	return s.Type
 }
 
+// constrained reports whether s declares anything beyond the defaults, which a
+// bare value could not express.
+func (s *Schema) constrained() bool {
+	return s.Required || s.Internal || s.effectiveType() != TypeString ||
+		len(s.Enum) > 0 || s.HasPattern || s.HasMin || s.HasMax
+}
+
 // supportsPattern reports whether $pattern is permitted for t.
 func supportsPattern(t VarType) bool {
 	switch t {

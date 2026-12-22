@@ -66,6 +66,20 @@ func Resolve(overrides map[string]string) (map[Code]severity.Level, error) {
 	return out, nil
 }
 
+// ResolveLevel returns the level of one catalog code after applying overrides,
+// which follow the rules of Resolve.
+func ResolveLevel(overrides map[string]string, code Code) (severity.Level, error) {
+	levels, err := Resolve(overrides)
+	if err != nil {
+		return severity.None, err
+	}
+	if level, ok := levels[code]; ok {
+		return level, nil
+	}
+	def, _ := Lookup(code)
+	return def.Level, nil
+}
+
 // parseLevel parses a severity override string ("off", "warn", or "error").
 func parseLevel(raw string) (severity.Level, error) {
 	switch raw {

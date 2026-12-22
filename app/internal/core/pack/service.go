@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 const (
@@ -18,17 +20,15 @@ const (
 	bundleSecretsName = "envx.secrets.yaml" //nolint:gosec // filename, not a secret
 )
 
-// Service selects environment-scoped workspace files and publishes them as a
-// deployable bundle.
+// Service generates environment-scoped bundles of a workspace and publishes
+// them for deployment.
 type Service struct {
-	// manifestPath is the absolute source manifest path.
-	manifestPath string
-	// secretsPath is the absolute source secrets store path, if configured.
-	secretsPath string
-	// environments lists the declared environments in order.
-	environments []string
+	// ws is the source workspace, which is never modified.
+	ws workspace.Workspace
 	// projects lists the declared projects sorted by name.
 	projects []project
+	// rejectConflicts fails a project whose includes declare the same key.
+	rejectConflicts bool
 	// protected are workspace files and include directories, whether selected
 	// or not, that no destination may be or contain.
 	protected []string
@@ -36,26 +36,30 @@ type Service struct {
 	deps Dependencies
 }
 
-// project is one declared project's name and includes.
+// project is one declared project and its name.
 type project struct {
+	workspace.Project
 	// name is the manifest project name.
 	name string
-	// includes are the project's includes in declaration order.
-	includes []include
 }
 
-// include pairs a declared include with its absolute path prefix.
-type include struct {
-	// rel is the include as written in the manifest.
-	rel string
-	// path is the include joined onto the workspace root.
-	path string
-}
-
-// New privately copies the workspace configuration without performing I/O.
+// New validates the workspace configuration without performing I/O. The caller
+// must not modify ws's maps or slices afterwards.
 func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
+	if deps.Namespaces == nil {
+		return nil, errors.New("namespace reader is required")
+	}
+	if deps.EncodeManifest == nil {
+		return nil, errors.New("manifest encoder is required")
+	}
 	if deps.Secrets == nil {
 		return nil, errors.New("secrets store is required")
+	}
+	conflictLevel, err := diagnostic.ResolveLevel(
+		ws.ValidateSeverities, diagnostic.NamespaceKeyConflict,
+	)
+	if err != nil {
+		return nil, err
 	}
 	protected := []string{ws.Path}
 	localPaths := []string{ws.Secrets.SecretsPath, ws.LocalEnvPath, ws.LocalKeysPath}
@@ -69,23 +73,20 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 		if len(p.IncludePaths) != len(p.Includes) {
 			return nil, fmt.Errorf("project %q has unresolved include paths", name)
 		}
-		includes := make([]include, len(p.Includes))
-		for i, rel := range p.Includes {
-			includes[i] = include{rel: rel, path: p.IncludePaths[i]}
-			protected = append(protected, filepath.Dir(p.IncludePaths[i]))
+		for _, path := range p.IncludePaths {
+			protected = append(protected, filepath.Dir(path))
 		}
-		projects = append(projects, project{name: name, includes: includes})
+		projects = append(projects, project{Project: p, name: name})
 	}
 	slices.SortFunc(projects, func(a, b project) int {
 		return cmp.Compare(a.name, b.name)
 	})
 	return &Service{
-		manifestPath: ws.Path,
-		secretsPath:  ws.Secrets.SecretsPath,
-		environments: slices.Clone(ws.Environments),
-		projects:     projects,
-		protected:    protected,
-		deps:         deps,
+		ws:              ws,
+		projects:        projects,
+		rejectConflicts: conflictLevel == severity.Error,
+		protected:       protected,
+		deps:            deps,
 	}, nil
 }
 

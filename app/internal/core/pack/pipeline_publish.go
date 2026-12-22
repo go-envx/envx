@@ -18,10 +18,10 @@ const scratchName = ".envx-pack"
 
 // bundle is the complete content of a pack before publication.
 type bundle struct {
-	// manifest is the rewritten manifest.
+	// manifest is the generated manifest.
 	manifest []byte
-	// items are the namespace files with their content.
-	items []copyItem
+	// namespaces are the generated namespace files.
+	namespaces []namespaceFile
 	// store is the exported secrets store, or nil when none is bundled.
 	store []byte
 }
@@ -95,8 +95,8 @@ func stage(outDir string, b bundle, force bool) error {
 // files returns the bundle-relative paths of every bundle file, sorted.
 func (b bundle) files() []string {
 	files := []string{bundleManifestName}
-	for _, item := range b.items {
-		files = append(files, item.dest)
+	for _, file := range b.namespaces {
+		files = append(files, file.name())
 	}
 	if b.store != nil {
 		files = append(files, bundleSecretsName)
@@ -110,21 +110,17 @@ func (sc scratch) write(b bundle) error {
 	if err := os.Mkdir(sc.staged, 0o750); err != nil {
 		return fmt.Errorf("creating staging directory %s: %w", sc.staged, err)
 	}
-	write := func(rel string, data []byte, writeFile func(string, []byte) error) error {
-		path := filepath.Join(sc.staged, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			return fmt.Errorf("creating bundle directory for %s: %w", rel, err)
-		}
-		if err := writeFile(path, data); err != nil {
-			return fmt.Errorf("writing bundle file %s: %w", rel, err)
+	write := func(name string, data []byte, writeFile func(string, []byte) error) error {
+		if err := writeFile(filepath.Join(sc.staged, name), data); err != nil {
+			return fmt.Errorf("writing bundle file %s: %w", name, err)
 		}
 		return nil
 	}
 	if err := write(bundleManifestName, b.manifest, atomicfile.Write); err != nil {
 		return err
 	}
-	for _, item := range b.items {
-		if err := write(item.dest, item.data, atomicfile.Write); err != nil {
+	for _, file := range b.namespaces {
+		if err := write(file.name(), file.data, atomicfile.Write); err != nil {
 			return err
 		}
 	}

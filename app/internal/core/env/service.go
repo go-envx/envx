@@ -105,14 +105,11 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	levels, err := diagnostic.Resolve(ws.ValidateSeverities)
+	conflictLevel, err := diagnostic.ResolveLevel(
+		ws.ValidateSeverities, diagnostic.NamespaceKeyConflict,
+	)
 	if err != nil {
 		return nil, err
-	}
-	conflictDef, _ := diagnostic.Lookup(diagnostic.NamespaceKeyConflict)
-	conflictLevel := conflictDef.Level
-	if override, ok := levels[diagnostic.NamespaceKeyConflict]; ok {
-		conflictLevel = override
 	}
 	projects := make(map[string]workspace.Project, len(ws.Projects))
 	for name, p := range ws.Projects {

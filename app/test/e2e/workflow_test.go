@@ -25,9 +25,9 @@ func dataValue(t *testing.T, manifest, key string) string {
 }
 
 // TestPackThenRun verifies pack produces a bundle that run executes through the
-// ordinary --config pipeline: it copies the basic workspace scoped to one
-// environment, then runs a command from the copied directory and confirms the
-// merged environment reaches the child.
+// ordinary --config pipeline: it packs the basic workspace scoped to one
+// environment, then runs a command from the bundle and confirms the merged
+// environment reaches the child.
 func TestPackThenRun(t *testing.T) {
 	t.Parallel()
 
@@ -35,21 +35,21 @@ func TestPackThenRun(t *testing.T) {
 	dist := filepath.Join(t.TempDir(), "dist")
 	mustEnvx(t, nil, "pack", "--config", cfg, "-e", "development", "--out", dist)
 
-	// The bundle nests each namespace under its project directory, keeps the
-	// selected environment's entries, and prunes unselected environments.
-	packedBytes, err := os.ReadFile(filepath.Join(dist, "api-core", "postgres.yaml"))
+	// The bundle merges each project's includes into one file holding only the
+	// selected environment's values.
+	packedBytes, err := os.ReadFile(filepath.Join(dist, "api-core.yaml"))
 	if err != nil {
-		t.Fatalf("reading packed postgres.yaml: %v", err)
+		t.Fatalf("reading packed api-core.yaml: %v", err)
 	}
 	packed := string(packedBytes)
-	if !strings.Contains(packed, "development: dev-db.local") {
-		t.Errorf("packed postgres.yaml missing development entry:\n%s", packed)
+	if !strings.Contains(packed, "host: dev-db.local") {
+		t.Errorf("packed api-core.yaml missing the development value:\n%s", packed)
 	}
-	if strings.Contains(packed, "production:") {
-		t.Errorf("packed postgres.yaml retained unselected production entry:\n%s", packed)
+	if strings.Contains(packed, "prod") {
+		t.Errorf("packed api-core.yaml retained a production value:\n%s", packed)
 	}
 
-	// The copied workspace runs through the ordinary pipeline under --config.
+	// The bundle runs through the ordinary pipeline under --config.
 	res := mustEnvx(t, nil, append([]string{
 		"run", "--config", filepath.Join(dist, "envx.yaml"),
 		"--env", "development", "--overload", "api-core", "--",

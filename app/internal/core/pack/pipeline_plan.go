@@ -1,189 +1,189 @@
 package pack
 
 import (
+	"errors"
 	"fmt"
-	"path/filepath"
+	"maps"
+	"slices"
 	"strings"
 
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
 	"github.com/go-envx/envx/v3/app/internal/core/namespace"
-	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // maxFilenameLen is the per-component filename limit on ext4, APFS, NTFS, and
 // most other filesystems; pack errors rather than produce a longer name.
 const maxFilenameLen = 255
 
-// includeFiles is one namespace's source file within a project.
-type includeFiles struct {
-	// rel is the include as written in the manifest.
-	rel string
-	// file is the absolute namespace file path (<include>.yaml).
-	file string
-}
-
-// projectBundle is one selected project's contribution to the bundle.
-type projectBundle struct {
-	// name is the manifest project name.
-	name string
-	// dir is the bundle-relative project directory.
-	dir string
-	// includes are the project's namespaces in include order.
-	includes []includeFiles
-	// names maps each include's rel to its filename stem within dir.
-	names map[string]string
-}
-
-// copyItem pairs a source file with its bundle-relative destination.
-type copyItem struct {
-	// src is the absolute source path.
-	src string
-	// dest is the slash-separated bundle-relative destination.
-	dest string
-	// data is the pruned namespace content.
+// namespaceFile is one selected project's generated namespace.
+type namespaceFile struct {
+	// project is the manifest project name.
+	project string
+	// stem is the bundle filename without its extension, which is also the
+	// project's include in the bundle manifest.
+	stem string
+	// specs are the project's variables reduced to the selected environments.
+	specs map[string]namespace.Spec
+	// data is the encoded namespace.
 	data []byte
 }
 
-// planProjects discovers each project's namespace files and assigns their names
-// within the project's directory. A namespace two projects include is planned
-// twice.
-func planProjects(
-	projects []project, dirs map[string]string,
-) ([]projectBundle, error) {
-	bundles := make([]projectBundle, 0, len(projects))
+// name returns the bundle-relative filename.
+func (f namespaceFile) name() string {
+	return f.stem + ".yaml"
+}
+
+// planNamespaces generates one namespace file per project.
+func (s *Service) planNamespaces(
+	projects []project, environments []string,
+) ([]namespaceFile, error) {
+	stems, err := assignStems(projects)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]namespaceFile, 0, len(projects))
 	for _, p := range projects {
-		includes, err := discoverIncludes(p)
+		specs, err := s.mergeIncludes(p)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("packing project %q: %w", p.name, err)
 		}
-		names, err := assignProjectNames(includes)
+		for key := range specs {
+			specs[key] = specs[key].Select(environments)
+		}
+		data, err := namespace.Encode(specs)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("packing project %q: %w", p.name, err)
 		}
-		bundles = append(bundles, projectBundle{
-			name:     p.name,
-			dir:      dirs[p.name],
-			includes: includes,
-			names:    names,
+		files = append(files, namespaceFile{
+			project: p.name, stem: stems[p.name], specs: specs, data: data,
 		})
 	}
-	return bundles, nil
+	return files, nil
 }
 
-// discoverIncludes collects each distinct include's single namespace file. An
-// include matching no file fails so a typo cannot ship silently.
-func discoverIncludes(p project) ([]includeFiles, error) {
-	seen := make(map[string]struct{}, len(p.includes))
-	var includes []includeFiles
-	for _, inc := range p.includes {
-		if _, ok := seen[inc.rel]; ok {
-			continue
+// mergeIncludes parses p's namespaces against every declared environment and
+// merges them in include order, a later definition replacing an earlier one as a
+// whole. Every key conflict is reported together when conflicts are errors.
+func (s *Service) mergeIncludes(p project) (map[string]namespace.Spec, error) {
+	merged := make(map[string]namespace.Spec)
+	declaredIn := make(map[string]string)
+	var conflicts []error
+	for _, path := range p.IncludePaths {
+		file, err := s.deps.Namespaces.Load(path)
+		if err != nil {
+			return nil, err
 		}
-		seen[inc.rel] = struct{}{}
-
-		path := strings.TrimSuffix(inc.path, ".yaml") + ".yaml"
-		if !exists(path) {
-			return nil, fmt.Errorf(
-				"include %q in project %q matches no namespace file (%s)",
-				inc.rel, p.name, path,
-			)
+		specs, err := namespace.Parse(file.Data, file.SourcePath, s.ws.Environments)
+		if err != nil {
+			return nil, err
 		}
-		includes = append(includes, includeFiles{rel: inc.rel, file: path})
-	}
-	return includes, nil
-}
-
-// planFiles reads each namespace file once, validates it against all declared
-// environments, prunes unselected environment entries from its YAML AST while
-// preserving comments, blank lines, and $ metadata, and maps each file to
-// "<dir>/<stem>.yaml".
-func planFiles(
-	bundles []projectBundle, declaredEnvs, selectedEnvs []string,
-) ([]copyItem, error) {
-	cache := make(map[string][]byte)
-	var items []copyItem
-	for _, bundle := range bundles {
-		for _, inc := range bundle.includes {
-			data, ok := cache[inc.file]
-			if !ok {
-				raw, err := filex.Read(inc.file)
-				if err != nil {
-					return nil, fmt.Errorf("reading %s: %w", inc.file, err)
-				}
-				pruned, err := namespace.Prune(raw, inc.file, declaredEnvs, selectedEnvs)
-				if err != nil {
-					return nil, err
-				}
-				data = pruned
-				cache[inc.file] = data
+		for _, key := range slices.Sorted(maps.Keys(specs)) {
+			if first, dup := declaredIn[key]; dup {
+				conflicts = append(conflicts, fmt.Errorf(
+					"%w: %s: variable declared in multiple namespaces (%s and %s)",
+					env.ErrNamespaceKeyConflict, key, first, file.SourcePath,
+				))
+			} else {
+				declaredIn[key] = file.SourcePath
 			}
-			dest := bundle.dir + "/" + bundle.names[inc.rel] + ".yaml"
-			items = append(items, copyItem{src: inc.file, dest: dest, data: data})
+			merged[key] = specs[key]
 		}
 	}
-	return items, nil
+	if s.rejectConflicts && len(conflicts) > 0 {
+		return nil, errors.Join(conflicts...)
+	}
+	return merged, nil
 }
 
-// assignProjectDirs maps each project to a unique, filesystem-safe directory
-// name that avoids reserved root names, suffixing "-2", "-3", … in order.
-func assignProjectDirs(
-	projects []project, reserved []string,
-) (map[string]string, error) {
-	used := make(map[string]bool, len(projects)+len(reserved))
-	for _, name := range reserved {
-		used[name] = true
+// planWorkspace returns the source workspace reduced to the bundled projects
+// and environments, with each project including only its generated namespace.
+// hasStore reports whether the bundle holds a secrets store, which never carries
+// public keys, so the check for them is turned off.
+func (s *Service) planWorkspace(
+	files []namespaceFile, environments []string, hasStore bool,
+) *workspace.Workspace {
+	ws := s.ws
+	ws.Environments = environments
+	ws.Settings = selectSettings(ws.Settings, environments)
+	if hasStore {
+		severities := map[string]string{}
+		maps.Copy(severities, ws.ValidateSeverities)
+		severities[diagnostic.ConfigKey(diagnostic.PublicKeyIsMissing)] = "off"
+		ws.ValidateSeverities = severities
 	}
-	dirs := make(map[string]string, len(projects))
+	ws.Projects = make(map[string]workspace.Project, len(files))
+	for _, file := range files {
+		p := s.ws.Projects[file.project]
+		p.Includes, p.IncludePaths = []string{file.stem}, nil
+		p.Settings = selectSettings(p.Settings, environments)
+		ws.Projects[file.project] = p
+	}
+	if bitwarden := ws.Secrets.Providers.Bitwarden; bitwarden != nil {
+		selected := *bitwarden
+		selected.Projects = selectKeys(selected.Projects, environments)
+		ws.Secrets.Providers.Bitwarden = &selected
+	}
+	if passwordstate := ws.Secrets.Providers.Passwordstate; passwordstate != nil {
+		selected := *passwordstate
+		selected.ListIDs = selectKeys(selected.ListIDs, environments)
+		ws.Secrets.Providers.Passwordstate = &selected
+	}
+	return &ws
+}
+
+// selectSettings drops a default environment the bundle does not hold, so the
+// default falls back to a bundled one.
+func selectSettings(
+	settings workspace.Settings, environments []string,
+) workspace.Settings {
+	if settings.Env != nil && !slices.Contains(environments, *settings.Env) {
+		settings.Env = nil
+	}
+	return settings
+}
+
+// selectKeys returns the entries of byEnv for environments.
+func selectKeys[V any](byEnv map[string]V, environments []string) map[string]V {
+	selected := make(map[string]V, len(environments))
+	for _, environment := range environments {
+		if value, ok := byEnv[environment]; ok {
+			selected[environment] = value
+		}
+	}
+	return selected
+}
+
+// assignStems maps each project to a unique, filesystem-safe filename stem that
+// cannot name the manifest, suffixing "-2", "-3", … in order. Stems differ by
+// more than case, so they stay distinct on case-insensitive filesystems.
+func assignStems(projects []project) (map[string]string, error) {
+	used := map[string]bool{strings.TrimSuffix(bundleManifestName, ".yaml"): true}
+	stems := make(map[string]string, len(projects))
 	for _, p := range projects {
-		base := sanitizeDirName(p.name)
+		base := sanitizeName(p.name)
 		candidate := base
-		for n := 2; used[candidate]; n++ {
+		for n := 2; used[strings.ToLower(candidate)]; n++ {
 			candidate = fmt.Sprintf("%s-%d", base, n)
 		}
-		if len(candidate) > maxFilenameLen {
+		if len(candidate+".yaml") > maxFilenameLen {
 			return nil, fmt.Errorf(
-				"cannot pack project %q: its bundle directory name exceeds the"+
+				"cannot pack project %q: its bundle filename exceeds the"+
 					" %d-character filename limit",
 				p.name, maxFilenameLen,
 			)
 		}
-		used[candidate] = true
-		dirs[p.name] = candidate
+		used[strings.ToLower(candidate)] = true
+		stems[p.name] = candidate
 	}
-	return dirs, nil
+	return stems, nil
 }
 
-// assignProjectNames maps each namespace to a filename stem from its final
-// segment, suffixing "-2", "-3", … in include order.
-func assignProjectNames(includes []includeFiles) (map[string]string, error) {
-	usedStems := make(map[string]bool, len(includes))
-	names := make(map[string]string, len(includes))
-	for _, inc := range includes {
-		base := strings.TrimSuffix(filepath.Base(inc.rel), ".yaml")
-		candidate := base
-		for n := 2; ; n++ {
-			filename := candidate + ".yaml"
-			if len(filename) > maxFilenameLen {
-				return nil, fmt.Errorf(
-					"cannot pack include %q: its bundle filename exceeds the"+
-						" %d-character filename limit",
-					inc.rel, maxFilenameLen,
-				)
-			}
-			if !usedStems[candidate] {
-				break
-			}
-			candidate = fmt.Sprintf("%s-%d", base, n)
-		}
-		usedStems[candidate] = true
-		names[inc.rel] = candidate
-	}
-	return names, nil
-}
-
-// sanitizeDirName keeps [A-Za-z0-9-] and collapses every other run of
-// characters, including "_", "." and "/", into one "_", so a project cannot
-// escape the bundle root. A name that sanitizes to empty becomes "project".
-func sanitizeDirName(name string) string {
+// sanitizeName keeps [A-Za-z0-9-] and collapses every other run of characters,
+// including "_", "." and "/", into one "_", so a project cannot escape the
+// bundle root. A name that sanitizes to empty becomes "project".
+func sanitizeName(name string) string {
 	var b strings.Builder
 	b.Grow(len(name))
 	prevUnderscore := false
