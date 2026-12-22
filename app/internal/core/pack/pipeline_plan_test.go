@@ -260,6 +260,67 @@ func TestPackRejectsKeyConflicts(t *testing.T) {
 	f.packFiles(t, PackParams{Projects: []string{"good"}})
 }
 
+// TestPackRejectsInvalidSettings verifies settings that would fail every run of
+// the bundle fail the pack and leave an existing destination untouched. A project
+// value replaces the workspace one, and unselected projects are ignored.
+func TestPackRejectsInvalidSettings(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// global and project are the workspace and selected project settings.
+		global, project string
+		// want is the expected error text; empty expects success.
+		want string
+	}{
+		{name: "project prefix", project: "prefix: bad-name", want: `prefix "bad-name"`},
+		{name: "project suffix", project: "suffix: a=b", want: `suffix "a=b"`},
+		{name: "inherited prefix", global: "prefix: bad-name", want: `prefix "bad-name"`},
+		{name: "inherited suffix", global: "suffix: a=b", want: `suffix "a=b"`},
+		{
+			name: "project pattern", project: "referencePattern: (bad",
+			want: "reference pattern",
+		},
+		{name: "replaced prefix", global: "prefix: bad-name", project: "prefix: good"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.load(t, testutil.YAML(`
+				environments: [production]
+				settings: {`+tt.global+`}
+				projects:
+				  app:
+				    includes: [env/app]
+				    settings: {`+tt.project+`}
+				  other:
+				    includes: [env/app]
+				    settings: {prefix: other-bad, referencePattern: (other}
+			`))
+			f.write(t, "env/app.yaml", "a: 1\n")
+			out := t.TempDir()
+			writeFile(t, out, "previous.yaml", "")
+
+			_, err := f.service(t).Pack(PackParams{
+				Projects: []string{"app"}, OutDir: out, Force: true,
+			})
+			if tt.want == "" {
+				if err != nil {
+					t.Errorf("Pack: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) ||
+				!strings.Contains(err.Error(), `project "app"`) {
+				t.Errorf("err = %v, want project \"app\" and %q", err, tt.want)
+			}
+			if got := listFiles(t, out); !slices.Equal(got, []string{"previous.yaml"}) {
+				t.Errorf("destination files = %v, want it untouched", got)
+			}
+		})
+	}
+}
+
 // TestPackRejectsInvalidNamespace verifies a source is validated against every
 // declared environment, so a misspelled one is not silently dropped.
 func TestPackRejectsInvalidNamespace(t *testing.T) {

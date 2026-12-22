@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/go-envx/envx/v3/app/internal/core/env"
 )
 
 // PackParams are the caller's selections and destination.
@@ -87,6 +89,9 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 		}
 	}
 	ws := s.planWorkspace(b.namespaces, environments, b.store != nil)
+	if err := env.ValidateSettings(ws); err != nil {
+		return PackResult{}, err
+	}
 	if b.manifest, err = s.deps.EncodeManifest(ws); err != nil {
 		return PackResult{}, err
 	}

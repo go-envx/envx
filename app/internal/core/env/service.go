@@ -101,7 +101,7 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 	if deps.EnvNamespaces == nil {
 		return nil, errors.New("namespace reader is required")
 	}
-	grammar, err := syntax.Compile(deref(ws.Settings.ReferencePattern))
+	grammar, err := compilePatterns(&ws)
 	if err != nil {
 		return nil, err
 	}
@@ -113,9 +113,6 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 	}
 	projects := make(map[string]workspace.Project, len(ws.Projects))
 	for name, p := range ws.Projects {
-		if _, err := syntax.Compile(deref(p.Settings.ReferencePattern)); err != nil {
-			return nil, fmt.Errorf("project %q: %w", name, err)
-		}
 		projects[name] = workspace.Project{
 			Includes:     slices.Clone(p.Includes),
 			IncludePaths: slices.Clone(p.IncludePaths),
@@ -133,6 +130,40 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 	}, nil
 }
 
+// ValidateSettings rejects a reference pattern or affix in ws that would fail
+// every operation on a project, judging each project's effective settings
+// without overrides. It performs no I/O.
+func ValidateSettings(ws *workspace.Workspace) error {
+	if _, err := compilePatterns(ws); err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(ws.Projects)) {
+		settings := resolveSettings(
+			workspace.Settings{}, ws.Projects[name].Settings, ws.Settings,
+		)
+		if err := settings.validateAffixes(); err != nil {
+			return fmt.Errorf("project %q: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// compilePatterns compiles every reference pattern ws declares and returns the
+// workspace-level syntax.
+func compilePatterns(ws *workspace.Workspace) (*syntax.Grammar, error) {
+	grammar, err := syntax.Compile(deref(ws.Settings.ReferencePattern))
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(ws.Projects)) {
+		pattern := deref(ws.Projects[name].Settings.ReferencePattern)
+		if _, err := syntax.Compile(pattern); err != nil {
+			return nil, fmt.Errorf("project %q: %w", name, err)
+		}
+	}
+	return grammar, nil
+}
+
 // begin resolves the project, environment, settings, grammar, and host
 // variables for an operation; an empty project selects the only declared one.
 func (s *Service) begin(
@@ -146,7 +177,7 @@ func (s *Service) begin(
 	if err != nil {
 		return operation{}, err
 	}
-	settings := s.resolveSettings(options, project.Settings)
+	settings := resolveSettings(options, project.Settings, s.settings)
 	if err := settings.validateAffixes(); err != nil {
 		return operation{}, err
 	}
@@ -231,10 +262,9 @@ func (s *Service) newValueResolver(params ResolverParams) (ValueResolver, error)
 }
 
 // resolveSettings applies precedence: overrides, project, then workspace.
-func (s *Service) resolveSettings(
-	overrides, project workspace.Settings,
+func resolveSettings(
+	overrides, project, global workspace.Settings,
 ) resolvedSettings {
-	global := s.settings
 	delimiter := firstString(overrides.Delimiter, project.Delimiter, global.Delimiter)
 	if delimiter == "" {
 		delimiter = defaultDelimiter
