@@ -6,7 +6,7 @@
 
 # envx: Config Manager
 
-**One manifest. Every environment.**
+**Environment variables, without the .env sprawl**
 
 [![Release](https://img.shields.io/github/v/release/go-envx/envx?sort=semver)](https://github.com/go-envx/envx/releases) [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](https://go.dev/) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -16,7 +16,7 @@
 
 ---
 
-Compose per-project environments from single-file YAML namespaces with built-in schema validation, keep secrets encrypted or in your vault, and trace every resolved value back to its source.
+Replace scattered `.env` files with validated YAML configs shared across projects and environments, with secrets encrypted in Git or pulled from your vault.
 
 - **Single-file namespaces & schemas** — Define per-environment values, `$type`/`$enum`/`$min`/`$max`/`$pattern`/`$required` constraints, and `$internal` composition helpers in one YAML file per namespace.
 - **Secrets, your way** — Commit post-quantum encrypted secrets, or resolve them live from 1Password, Bitwarden, or Passwordstate.
