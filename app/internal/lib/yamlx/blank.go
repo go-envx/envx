@@ -1,6 +1,11 @@
 package yamlx
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
 
 // PreserveBlankLines reinserts the blank lines from original into rendered.
 //
@@ -10,7 +15,8 @@ import "strings"
 // content line, and blank runs are reinserted before the matching line in the
 // rendered output. Lines are matched by their trimmed text in document order, so
 // added lines gain no separator and removed lines drop theirs. When original is
-// empty, rendered is returned unchanged.
+// empty, or a reinserted line would change a value (such as one landing inside a
+// multiline quoted scalar), rendered is returned unchanged.
 func PreserveBlankLines(original, rendered []byte) []byte {
 	if len(original) == 0 {
 		return rendered
@@ -54,7 +60,28 @@ func PreserveBlankLines(original, rendered []byte) []byte {
 		out = append(out, line)
 		existingBlanks = 0
 	}
-	return []byte(strings.Join(out, "\n"))
+	restored := []byte(strings.Join(out, "\n"))
+	if !sameContent(rendered, restored) {
+		return rendered
+	}
+	return restored
+}
+
+// sameContent reports whether a and b decode to the same YAML nodes, ignoring
+// comments and layout.
+func sameContent(a, b []byte) bool {
+	var docA, docB yaml.Node
+	if yaml.Unmarshal(a, &docA) != nil || yaml.Unmarshal(b, &docB) != nil {
+		return false
+	}
+	return sameNode(&docA, &docB)
+}
+
+// sameNode compares two nodes by kind, tag, value, and children. Aliases match
+// by name, since their targets are compared where they are defined.
+func sameNode(a, b *yaml.Node) bool {
+	return a.Kind == b.Kind && a.Tag == b.Tag && a.Value == b.Value &&
+		slices.EqualFunc(a.Content, b.Content, sameNode)
 }
 
 // blankMarker records one content line and the blank lines that preceded it.

@@ -178,7 +178,22 @@ func TestPrunePreservesMultilineBlockScalars(t *testing.T) {
 		"  development: unused\n" +
 		"  production: >-\n" +
 		"    para one\n\n" +
-		"    para two\n"
+		"    para two\n\n" +
+		"folded_keep:\n" +
+		"  production: >+\n" +
+		"    first\n\n" +
+		"    second\n\n" +
+		"  development: unused\n\n\n" +
+		"folded_indented:\n" +
+		"  development: unused\n" +
+		"  production: >-\n" +
+		"    intro\n" +
+		"      detail\n" +
+		"    outro\n\n" +
+		"literal_leading_blank:\n" +
+		"  development: unused\n" +
+		"  production: |\n\n" +
+		"    body\n"
 
 	origSpecs, err := Parse([]byte(src), "ns.yaml", declared)
 	if err != nil {
@@ -198,6 +213,9 @@ func TestPrunePreservesMultilineBlockScalars(t *testing.T) {
 		"LITERAL_KEEP",
 		"LITERAL_KEEP_BEFORE_PRUNED",
 		"FOLDED_STRIP",
+		"FOLDED_KEEP",
+		"FOLDED_INDENTED",
+		"LITERAL_LEADING_BLANK",
 	}
 	for _, key := range keys {
 		wantLeaf, _, ok := origSpecs[key].ResolveForEnv("production")

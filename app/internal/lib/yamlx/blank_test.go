@@ -150,6 +150,12 @@ func TestPreserveBlankLinesPreservesBlockScalars(t *testing.T) {
 			rendered: "text:\n  prod: >+\n    alpha\nnext: ok\n",
 			want:     "text:\n  prod: >+\n    alpha\nnext: ok\n",
 		},
+		{
+			name:     "multiline quoted scalar does not absorb a removed line's separator",
+			original: "text:\n  dev: 'a\n\n\n    b'\n  prod:  'c\n\n    b'\n",
+			rendered: "text:\n  prod: 'c\n\n    b'\n",
+			want:     "text:\n  prod: 'c\n\n    b'\n",
+		},
 	}
 
 	for _, tt := range tests {
