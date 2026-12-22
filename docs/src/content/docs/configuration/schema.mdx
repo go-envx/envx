@@ -134,7 +134,7 @@ Examples on this page are collapsed by default to keep it scannable.
       # The other environment never reads it.
       envx run web --env production \
         -- printenv DEV_EMAIL
-      # (empty)
+      # (unset; printenv exits with status 1)
       ```
     </Fragment>
   </ExampleBox>

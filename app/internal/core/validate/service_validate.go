@@ -42,7 +42,8 @@ type run struct {
 	params ValidateParams
 	// report accumulates graded findings.
 	report Report
-	// seen records reported findings, ignoring messages.
+	// seen records reported findings, ignoring messages except for
+	// InvalidVariableValue so distinct invalid list items are preserved.
 	seen map[diagnostic.Finding]bool
 	// referenced records every stored value some environment references.
 	referenced map[secrets.Reference]bool
@@ -287,7 +288,8 @@ func (s *Service) audit(r *run) error {
 }
 
 // record grades a selected finding by its code and adds it once per code and
-// subject, dropping codes configured off.
+// subject (preserving distinct messages for InvalidVariableValue), dropping
+// codes configured off.
 func (s *Service) record(r *run, found diagnostic.Finding) {
 	if !r.params.runs(found.Code) {
 		return
