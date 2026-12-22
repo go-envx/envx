@@ -11,7 +11,7 @@ A value in a namespace file can refer to another variable with `{{NAME}}`. envx 
 
 ## Substitution
 
-`NAME` is the flattened, uppercase key of another variable, such as `DB_HOST`. Whitespace inside the braces is trimmed.
+`NAME` is the normalized, uppercase key of another variable, such as `DB_HOST` (hyphens are normalized to underscores). Whitespace inside the braces is trimmed.
 
   <ExampleBox>
     <Fragment slot="manifest">
@@ -29,15 +29,14 @@ A value in a namespace file can refer to another variable with `{{NAME}}`. envx 
     <Fragment slot="files">
       ```yaml
       # db.yaml
-      db:
-        host: localhost
-        port: 5432
-        url: postgres://{{DB_HOST}}:{{DB_PORT}}
+      db_host: localhost
+      db_port: 5432
+      db_url: postgres://{{DB_HOST}}:{{DB_PORT}}
       ```
     </Fragment>
     <Fragment slot="commands">
       ```sh
-      envx get api DB_URL
+      envx get api DB_URL --reveal
       # postgres://localhost:5432
       ```
     </Fragment>

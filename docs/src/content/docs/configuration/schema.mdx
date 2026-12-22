@@ -157,7 +157,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string[]" required />
 
-  The ordered list of namespaces to merge. Each entry `<dir>/<name>` resolves to `<dir>/<name>.yaml`. Declaring the same variable key in more than one included namespace is an error by default; if [`validate.namespaceKeyConflict`](#validate) is set to `warn` or `off`, namespaces merge in declaration order and the one listed last wins.
+  The ordered list of namespaces to merge. Each entry `<dir>/<name>` resolves to `<dir>/<name>.yaml`; see [Namespace files](../namespaces/) for the file format and schema rules. Declaring the same variable key in more than one included namespace is an error by default; if [`validate.namespaceKeyConflict`](#validate) is set to `warn` or `off`, namespaces merge in declaration order and the one listed last wins.
 
   <ExampleAccordion>
   <ExampleBox>

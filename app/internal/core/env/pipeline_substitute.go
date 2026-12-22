@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/env/syntax"
@@ -82,6 +83,9 @@ type substituter struct {
 	delimiter string
 	// overload prefers namespace variables over host variables.
 	overload bool
+	// masked skips delimiter validation on unrevealed/masked list items so
+	// offline validation checks only statically resolvable items.
+	masked bool
 	// composed memoizes composed leaves and validation failures.
 	composed map[string]composedResult
 	// raw memoizes unsubstituted leaves and their errors.
@@ -180,11 +184,17 @@ func (s *substituter) resolveLeaf(key string) (composedLeaf, error) {
 		return composedLeaf{}, subErr
 	}
 
-	rendered, err := (namespace.Leaf{Items: items, List: raw.leaf.List}).Render(
-		raw.path, s.delimiter,
-	)
-	if err != nil {
-		return composedLeaf{}, err
+	var rendered string
+	var err error
+	if s.masked {
+		rendered = strings.Join(items, s.delimiter)
+	} else {
+		rendered, err = (namespace.Leaf{Items: items, List: raw.leaf.List}).Render(
+			raw.path, s.delimiter,
+		)
+		if err != nil {
+			return composedLeaf{}, err
+		}
 	}
 	c := composedLeaf{items: items, list: raw.leaf.List, rendered: rendered}
 	return s.finish(key, c)

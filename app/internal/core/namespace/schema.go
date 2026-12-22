@@ -369,11 +369,15 @@ func (s *Schema) ValidateItem(v string, checkEnum bool) string {
 			return "must be valid json"
 		}
 	case TypeEmail:
-		if strings.ContainsAny(v, "<>") {
+		if strings.TrimSpace(v) != v || strings.ContainsAny(v, "<>") {
 			return "must be a valid email address"
 		}
 		addr, err := mail.ParseAddress(v)
-		if err != nil || addr.Name != "" || addr.Address != v {
+		if err != nil || addr.Name != "" {
+			return "must be a valid email address"
+		}
+		bare := strings.TrimSuffix(strings.TrimPrefix(addr.String(), "<"), ">")
+		if addr.Address != v && bare != v {
 			return "must be a valid email address"
 		}
 	case TypeIP:

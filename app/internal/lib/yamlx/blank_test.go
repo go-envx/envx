@@ -105,3 +105,47 @@ func TestPreserveBlankLinesNoOpWithoutBlankLines(t *testing.T) {
 		t.Errorf("PreserveBlankLines() = %q, want %q", got, rendered)
 	}
 }
+
+// TestPreserveBlankLinesPreservesBlockScalars verifies blank lines inside YAML
+// literal and folded block scalars are not duplicated while blank-line
+// separators between keys remain intact.
+func TestPreserveBlankLinesPreservesBlockScalars(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		original string
+		rendered string
+		want     string
+	}{
+		{
+			name:     "strip literal block scalar with internal and trailing separators",
+			original: "text:\n  dev: unused\n  prod: |-\n    first\n\n    second\n\nother: 1\n",
+			rendered: "text:\n  prod: |-\n    first\n\n    second\nother: 1\n",
+			want:     "text:\n  prod: |-\n    first\n\n    second\n\nother: 1\n",
+		},
+		{
+			name:     "keep literal block scalar preserves exact trailing newlines",
+			original: "text:\n  prod: |+\n    first\n\n    second\n\n\nother: 1\n",
+			rendered: "text:\n  prod: |+\n    first\n\n    second\n\n\nother: 1\n",
+			want:     "text:\n  prod: |+\n    first\n\n    second\n\n\nother: 1\n",
+		},
+		{
+			name: "folded block scalar with paragraph break",
+			original: "bio:\n  dev: skip\n  prod: >-\n" +
+				"    line one\n\n    line two\n\nnext: ok\n",
+			rendered: "bio:\n  prod: >-\n    line one\n\n    line two\nnext: ok\n",
+			want:     "bio:\n  prod: >-\n    line one\n\n    line two\n\nnext: ok\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := string(yamlx.PreserveBlankLines([]byte(tt.original), []byte(tt.rendered)))
+			if got != tt.want {
+				t.Errorf("PreserveBlankLines() =\n%q\nwant\n%q", got, tt.want)
+			}
+		})
+	}
+}

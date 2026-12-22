@@ -165,6 +165,20 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 		if !hasFinding(report, "NAMESPACE_KEY_CONFLICT", "SHARED") {
 			t.Errorf("missing NAMESPACE_KEY_CONFLICT for SHARED; got %+v", report.Findings)
 		}
+
+		// Ambient host overrides must not mask invalid or missing namespace values.
+		reportWithHost, codeWithHost := runValidateJSON(
+			t, []string{"PORT=8080", "REQUIRED_VAR=from-host"}, cfg,
+		)
+		if codeWithHost == 0 || !reportWithHost.Summary.Failed {
+			t.Fatalf("expected failure with host overrides, got exit %d", codeWithHost)
+		}
+		if !hasFinding(reportWithHost, "INVALID_VARIABLE_VALUE", "PORT") {
+			t.Errorf("host override hid INVALID_VARIABLE_VALUE for PORT; got %+v", reportWithHost.Findings)
+		}
+		if !hasFinding(reportWithHost, "MISSING_REQUIRED_VARIABLE", "REQUIRED_VAR") {
+			t.Errorf("host override hid MISSING_REQUIRED_VARIABLE for REQUIRED_VAR; got %+v", reportWithHost.Findings)
+		}
 	})
 
 	t.Run("secretReferenceIsUnresolved on unreadable store", func(t *testing.T) {

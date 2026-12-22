@@ -41,12 +41,14 @@ func newEvaluator(
 	if reveal {
 		symbols.validate = merged.validator(op)
 	}
+	engine := newSubstituter(op, symbols)
+	engine.masked = !reveal
 	return &evaluator{
 		merged:       merged,
 		resolver:     resolver,
 		op:           op,
 		reveal:       reveal,
-		engine:       newSubstituter(op, symbols),
+		engine:       engine,
 		leaves:       make(map[string]value.Evaluation),
 		leafFindings: make(map[string][]diagnostic.Finding),
 		secrets:      make(map[string]bool),
@@ -358,9 +360,22 @@ func (e *evaluator) validateStaticComposed(
 		}
 		return
 	}
+	delim := e.op.settings.delimiter
 	for i, item := range composed.items {
 		if !staticItem[i] {
 			continue
+		}
+		if composed.list && delim != "" && strings.Contains(item, delim) {
+			f := e.finding(
+				diagnostic.InvalidVariableValue,
+				fmt.Sprintf("list item %d contains the delimiter %q", i+1, delim),
+			)
+			if f.Outranks(eval.Diagnostic) {
+				eval.Diagnostic = f
+			}
+			if !slices.Contains(*findings, f) {
+				*findings = append(*findings, f)
+			}
 		}
 		if msg := schema.ValidateItem(item, true); msg != "" {
 			if composed.list {
@@ -552,7 +567,8 @@ func (e *evaluator) leaf(key string) value.Evaluation {
 		if !out.Diagnostic.IsZero() && !slices.Contains(findings, out.Diagnostic) {
 			findings = append(findings, out.Diagnostic)
 		}
-		if leaf.List && out.Resolved && delim != "" && strings.Contains(out.Value, delim) {
+		if leaf.List && out.Resolved && out.Diagnostic.IsZero() &&
+			delim != "" && strings.Contains(out.Value, delim) {
 			delimiterViolation = true
 			f := e.finding(
 				diagnostic.InvalidVariableValue,

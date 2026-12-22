@@ -151,3 +151,54 @@ func TestPruneRejectsUndeclaredEnvironment(t *testing.T) {
 		t.Errorf("Prune error = %q, want undeclared environment error", err)
 	}
 }
+
+// TestPrunePreservesMultilineBlockScalars verifies literal and folded multiline
+// scalars with internal blank lines resolve to identical values before and
+// after pruning.
+func TestPrunePreservesMultilineBlockScalars(t *testing.T) {
+	t.Parallel()
+
+	declared := []string{"development", "production"}
+	src := "literal_strip:\n" +
+		"  development: unused\n" +
+		"  production: |-\n" +
+		"    first\n\n" +
+		"    second\n\n" +
+		"literal_keep:\n" +
+		"  development: unused\n" +
+		"  production: |+\n" +
+		"    alpha\n\n" +
+		"    beta\n\n" +
+		"folded_strip:\n" +
+		"  development: unused\n" +
+		"  production: >-\n" +
+		"    para one\n\n" +
+		"    para two\n"
+
+	origSpecs, err := Parse([]byte(src), "ns.yaml", declared)
+	if err != nil {
+		t.Fatalf("Parse original: %v", err)
+	}
+	pruned, err := Prune([]byte(src), "ns.yaml", declared, []string{"production"})
+	if err != nil {
+		t.Fatalf("Prune: %v", err)
+	}
+	prunedSpecs, err := Parse(pruned, "ns.yaml", []string{"production"})
+	if err != nil {
+		t.Fatalf("Parse pruned: %v\n%s", err, pruned)
+	}
+
+	for _, key := range []string{"LITERAL_STRIP", "LITERAL_KEEP", "FOLDED_STRIP"} {
+		wantLeaf, _, ok := origSpecs[key].ResolveForEnv("production")
+		if !ok {
+			t.Fatalf("original missing %s", key)
+		}
+		gotLeaf, _, ok := prunedSpecs[key].ResolveForEnv("production")
+		if !ok {
+			t.Fatalf("pruned missing %s", key)
+		}
+		if got, want := gotLeaf.Literal(","), wantLeaf.Literal(","); got != want {
+			t.Errorf("%s after Prune = %q, want %q\npruned:\n%s", key, got, want, pruned)
+		}
+	}
+}

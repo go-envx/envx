@@ -88,10 +88,18 @@ func TestSchemaTypesAndNoValueLeak(t *testing.T) {
 		{
 			name:   "email bare RFC 5322",
 			schema: Schema{Type: TypeEmail},
-			valid:  []string{"alice@example.com", "dev+tag@sub.example.org"},
+			valid: []string{
+				"alice@example.com",
+				"dev+tag@sub.example.org",
+				`"first last"@example.com`,
+				`"a(b)"@example.com`,
+			},
 			invalid: []string{
 				"Alice <alice@example.com>",
 				"<alice@example.com>",
+				" alice@example.com ",
+				"alice@example.com (Alice)",
+				"alice@example.com ()",
 				"not-an-email",
 				secretVal,
 			},

@@ -24,15 +24,32 @@ func PreserveBlankLines(original, rendered []byte) []byte {
 	renderedLines := strings.Split(string(rendered), "\n")
 	out := make([]string, 0, len(renderedLines))
 	cursor := 0
+	existingBlanks := 0
+	var tracker blockScalarTracker
 	for _, line := range renderedLines {
 		trimmed := strings.TrimSpace(line)
+		if tracker.step(line) {
+			out = append(out, line)
+			if trimmed == "" {
+				existingBlanks++
+			} else {
+				existingBlanks = 0
+			}
+			continue
+		}
+		if trimmed == "" {
+			out = append(out, line)
+			existingBlanks++
+			continue
+		}
 		if index := matchMarker(markers, cursor, trimmed); index >= 0 {
-			for range markers[index].blankBefore {
+			for range max(0, markers[index].blankBefore-existingBlanks) {
 				out = append(out, "")
 			}
 			cursor = index + 1
 		}
 		out = append(out, line)
+		existingBlanks = 0
 	}
 	return []byte(strings.Join(out, "\n"))
 }
@@ -45,21 +62,153 @@ type blankMarker struct {
 	blankBefore int
 }
 
-// blankMarkers reduces original to its content lines, each carrying the count of
-// blank lines that immediately preceded it.
+// blankMarkers reduces original to its content lines outside YAML block
+// scalars, each carrying the count of blank lines that immediately preceded it.
 func blankMarkers(original []byte) []blankMarker {
 	var markers []blankMarker
 	blank := 0
+	var tracker blockScalarTracker
 	for _, line := range strings.Split(string(original), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
 			blank++
 			continue
 		}
+		if tracker.step(line) {
+			blank = 0
+			continue
+		}
 		markers = append(markers, blankMarker{text: trimmed, blankBefore: blank})
 		blank = 0
 	}
 	return markers
+}
+
+// blockScalarTracker tracks whether the current line lies inside a YAML block
+// scalar (literal | or folded >) so semantic blank lines inside multiline
+// scalar values are neither used as formatting anchors nor duplicated.
+type blockScalarTracker struct {
+	inBlock      bool
+	parentIndent int
+}
+
+// step advances the tracker by one line and reports whether line is a content
+// line inside an active block scalar.
+func (t *blockScalarTracker) step(line string) bool {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" {
+		return t.inBlock
+	}
+	indent := leadingSpaces(line)
+	if t.inBlock {
+		if indent > t.parentIndent {
+			return true
+		}
+		t.inBlock = false
+	}
+	if isBlockScalarHeader(trimmed) {
+		t.inBlock = true
+		t.parentIndent = indent
+	}
+	return false
+}
+
+// leadingSpaces counts the leading space characters of line.
+func leadingSpaces(line string) int {
+	n := 0
+	for n < len(line) && line[n] == ' ' {
+		n++
+	}
+	return n
+}
+
+// isBlockScalarHeader reports whether trimmed (a non-empty, whitespace-trimmed
+// YAML line) opens a block scalar (| or >).
+func isBlockScalarHeader(trimmed string) bool {
+	if trimmed == "" || trimmed[0] == '#' {
+		return false
+	}
+	rest := trimmed
+	for strings.HasPrefix(rest, "- ") || strings.HasPrefix(rest, "-\t") {
+		rest = strings.TrimSpace(rest[1:])
+	}
+	if idx := mappingValueSep(rest); idx >= 0 {
+		rest = strings.TrimSpace(rest[idx+1:])
+	}
+	fields := strings.Fields(rest)
+	var tokens []string
+	for _, f := range fields {
+		if strings.HasPrefix(f, "#") {
+			break
+		}
+		tokens = append(tokens, f)
+	}
+	if len(tokens) == 0 {
+		return false
+	}
+	for _, prop := range tokens[:len(tokens)-1] {
+		if !strings.HasPrefix(prop, "&") && !strings.HasPrefix(prop, "!") {
+			return false
+		}
+	}
+	return isBlockIndicator(tokens[len(tokens)-1])
+}
+
+// mappingValueSep returns the index of the first YAML mapping ':' separator
+// outside quotes in s, or -1 if none exists.
+func mappingValueSep(s string) int {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if quote == '"' && c == '\\' && i+1 < len(s) {
+				i++
+				continue
+			}
+			if c == quote {
+				if quote == '\'' && i+1 < len(s) && s[i+1] == '\'' {
+					i++
+					continue
+				}
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '#':
+			if i == 0 || s[i-1] == ' ' || s[i-1] == '\t' {
+				return -1
+			}
+		case ':':
+			if i+1 == len(s) || s[i+1] == ' ' || s[i+1] == '\t' {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// isBlockIndicator reports whether token is a YAML block scalar header
+// indicator such as |, |-, |+, |2, >-2, or >2+.
+func isBlockIndicator(token string) bool {
+	if token == "" || (token[0] != '|' && token[0] != '>') {
+		return false
+	}
+	rest := token[1:]
+	switch len(rest) {
+	case 0:
+		return true
+	case 1:
+		return rest[0] == '+' || rest[0] == '-' || (rest[0] >= '1' && rest[0] <= '9')
+	case 2:
+		a, b := rest[0], rest[1]
+		return ((a == '+' || a == '-') && (b >= '1' && b <= '9')) ||
+			((a >= '1' && a <= '9') && (b == '+' || b == '-'))
+	default:
+		return false
+	}
 }
 
 // matchMarker returns the index of the first marker at or after cursor whose text

@@ -127,8 +127,9 @@ func (s *Service) diagnose(r *run) error {
 			options := r.params.Options
 			options.Env = &environment
 			result, err := explainer.Explain(env.ExplainParams{
-				Project: project,
-				Options: options,
+				Project:             project,
+				IgnoreHostOverrides: true,
+				Options:             options,
 			})
 			if err != nil {
 				return fmt.Errorf(

@@ -16,6 +16,10 @@ type ExplainParams struct {
 	Key string
 	// Reveal retains materialized plaintext in evaluations.
 	Reveal bool
+	// IgnoreHostOverrides evaluates declared namespace definitions without
+	// letting ambient host variables override or supply namespace keys, while
+	// still allowing pure host references (such as {{ HOME }}) to resolve.
+	IgnoreHostOverrides bool
 	// Options are setting overrides that win over the manifest.
 	Options workspace.Settings
 }
@@ -60,9 +64,18 @@ func (s *Service) Explain(params ExplainParams) (ExplainResult, error) {
 	if err != nil {
 		return ExplainResult{}, err
 	}
-	merged, err := s.load(op, false)
-	if err != nil {
-		return ExplainResult{}, err
+	var merged *mergedEnv
+	if params.IgnoreHostOverrides {
+		namespaces, err := s.loadNamespaces(op.includes)
+		if err != nil {
+			return ExplainResult{}, err
+		}
+		merged = s.merge(namespaces, op)
+	} else {
+		merged, err = s.load(op, false)
+		if err != nil {
+			return ExplainResult{}, err
+		}
 	}
 
 	includeConflicts := op.conflictLevel != severity.None

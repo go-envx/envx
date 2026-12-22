@@ -450,3 +450,88 @@ func TestExplainEscapedLiteralStaticValidation(t *testing.T) {
 		}
 	}
 }
+
+// TestExplainMaskedListDelimiterSkipsUnrevealedReferences verifies that offline
+// masked evaluation does not flag a colon-bearing secret/provider reference as
+// a delimiter violation while still catching static items containing the
+// delimiter.
+func TestExplainMaskedListDelimiterSkipsUnrevealedReferences(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		name: abc
+		valid_mixed: ['bws://item', '{{ NAME }}']
+		bad_static: ['bws://item', 'bad:item', '{{ NAME }}']
+	`)
+	open := func(p ResolverParams) (ValueResolver, error) {
+		return stubResolver{
+			resolve: func(raw, _ string) (string, error) {
+				if raw == "bws://item" {
+					if p.Reveal {
+						return "secret-value", nil
+					}
+					return raw, nil
+				}
+				return raw, nil
+			},
+			evaluate: func(raw, _ string) value.Evaluation {
+				if raw == "bws://item" {
+					if p.Reveal {
+						return value.Evaluation{Kind: value.Secret, Value: "secret-value", Resolved: true}
+					}
+					return value.Evaluation{Kind: value.Secret, Value: raw}
+				}
+				return value.Evaluation{Kind: value.Config, Value: raw, Resolved: true}
+			},
+		}, nil
+	}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces:    namespaces,
+		NewValueResolver: open,
+	})
+
+	entries := explainEntries(t, s, ExplainParams{
+		Reveal:  false,
+		Options: workspace.Settings{Delimiter: ptr(":")},
+	})
+
+	if got := entries["VALID_MIXED"].Findings; len(got) != 0 {
+		t.Errorf("VALID_MIXED masked findings = %+v, want none", got)
+	}
+	bad := entries["BAD_STATIC"].Findings
+	if len(bad) != 1 || bad[0].Code != diagnostic.InvalidVariableValue ||
+		!strings.Contains(bad[0].Message, "list item 2") {
+		t.Errorf(
+			"BAD_STATIC masked findings = %+v, want list item 2 InvalidVariableValue",
+			bad,
+		)
+	}
+}
+
+// TestExplainIgnoreHostOverrides verifies IgnoreHostOverrides evaluates
+// declared namespace values even when ambient host overrides are present, while
+// still allowing pure host references to resolve.
+func TestExplainIgnoreHostOverrides(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		port:
+		  $type: port
+		  development: wrong
+		home_dir: '{{ HOME }}'
+	`)
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: namespaces,
+		HostEnvLookup: hostOf("PORT=8080", "HOME=/home/dev"),
+	})
+
+	entries := explainEntries(t, s, ExplainParams{IgnoreHostOverrides: true})
+	port := entries["PORT"]
+	if len(port.Findings) != 1 ||
+		port.Findings[0].Code != diagnostic.InvalidVariableValue {
+		t.Errorf("PORT findings = %+v, want InvalidVariableValue", port.Findings)
+	}
+	if got := entries["HOME_DIR"].Findings; len(got) != 0 {
+		t.Errorf("HOME_DIR findings = %+v, want none", got)
+	}
+}

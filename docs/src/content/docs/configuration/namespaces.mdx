@@ -1,0 +1,245 @@
+---
+title: Namespace files
+description: Replace .env files with single-file YAML namespaces — flat keys, per-environment values, validation rules, and internal helpers.
+sidebar:
+  order: 2
+---
+
+import ExampleBox from '#components/ExampleBox.astro';
+import SchemaMeta from '#components/SchemaMeta.astro';
+
+Namespace files are envx's replacement for `.env` files and managing configuration across multiple environments:
+
+- Every top-level key represents the key for an environment variable (hyphens turn into underscores and letters become uppercase, so `log-level` becomes `LOG_LEVEL`).
+- For each environment variable, optional metadata can be defined via `$<metadata>` fields.
+- For each environment variable, specific values can be assigned for each environment defined in `envx.yaml` or set directly as a shorthand value for every environment.
+
+<ExampleBox>
+  <Fragment slot="manifest">
+    ```yaml
+    # envx.yaml
+    environments:
+      - development
+      - production
+
+    projects:
+      api:
+        includes:
+          - env/app
+    ```
+  </Fragment>
+  <Fragment slot="files">
+    ```yaml
+    # env/app.yaml
+
+    # Same value in all environments
+    port: 3000
+
+    # Helper only; never exported
+    db_host:
+      $internal: true
+      $required: true
+      development: localhost
+      production: db.internal
+
+    # Validated with per-env override
+    log_level:
+      $required: true
+      $enum: [error, warn, info, debug]
+      $default: info
+      development: debug
+
+    # Built from other variables
+    db_url:
+      $required: true
+      $type: url
+      $default: postgres://{{DB_HOST}}/app
+
+    # Omitted outside development
+    debug_sql:
+      $type: boolean
+      development: true
+    ```
+  </Fragment>
+  <Fragment slot="commands">
+    ```sh
+    # DB_HOST is internal and not exported.
+    # DEBUG_SQL has no production or $default value.
+    envx emit api --env production --target dotenv
+    # DB_URL=postgres://db.internal/app
+    # LOG_LEVEL=info
+    # PORT=3000
+    ```
+  </Fragment>
+</ExampleBox>
+
+## Core properties
+
+Add `$`-prefixed fields to control how a variable resolves and whether it is required or exported.
+
+### `$default`
+
+<SchemaMeta type="scalar | []scalar" />
+
+The fallback value used when the active environment has no entry of its own. If neither is set and `$required` is `false`, the variable is omitted rather than set to an empty string.
+
+```yaml
+log_level:
+  $default: info
+  development: debug
+```
+
+### `$required`
+
+<SchemaMeta type="bool" />
+
+Requires the variable to have a non-blank value in every environment. If any environment is missing a value (or resolves to blank), envx reports an error.
+
+- **Default:** `false`
+
+```yaml
+api_key:
+  $required: true
+  development: dev-key
+  production: secret://production/api_key
+```
+
+### `$internal`
+
+<SchemaMeta type="bool" />
+
+Marks a helper variable used only to build other variables with [`{{VAR}}` substitution](../../concepts/variable-substitution/).
+
+- **Default:** `false`
+
+Internal variables are still validated and visible in [`explain`](../../commands/explain/), [`get`](../../commands/get/), [`diff`](../../commands/diff/), and [`pack`](../../commands/pack/), but they are stripped from [`run`](../../commands/run/) and [`emit`](../../commands/emit/) so helper values and intermediate secrets are never exported.
+
+```yaml
+db_host:
+  $internal: true
+  development: localhost
+  production: db.internal
+
+db_url:
+  $type: url
+  $default: postgres://app@{{DB_HOST}}/app
+```
+
+## Value constraints
+
+Add constraint fields to restrict what values a variable accepts.
+
+### `$type`
+
+<SchemaMeta type="string" />
+
+Checks that the variable's text matches a specific format. Values are only checked as strings — envx never changes or coerces them.
+
+- **Default:** `"string"`
+
+```yaml
+port:
+  $type: port
+  $default: 3000
+
+api_url:
+  $type: url
+  $default: https://api.example.com
+```
+
+#### Supported types
+
+| `$type` | Valid values | Examples |
+| --- | --- | --- |
+| `string` | Any text (default). | `hello`, `""` |
+| `integer` | Signed 64-bit whole number. | `0`, `42`, `-10` |
+| `float` | Finite 64-bit decimal number (no `NaN` or `Inf`). | `3.14`, `-0.5`, `1e5` |
+| `boolean` | Exact literal `true`, `false`, `1`, or `0`. | `true`, `0` |
+| `duration` | Go duration string (`time.ParseDuration`). | `500ms`, `30s`, `2h45m` |
+| `port` | Whole number from `1` to `65535`. | `80`, `3000`, `65535` |
+| `url` | URL with a scheme and non-empty host. | `https://example.com` |
+| `json` | Valid JSON value (`json.Valid`). | `{"a":1}`, `[1,2]`, `"ok"` |
+| `email` | Bare RFC 5322 email (no display name or `< >`). | `alice@example.com` |
+| `ip` | Valid IPv4 or IPv6 address (`netip.ParseAddr`). | `127.0.0.1`, `::1` |
+
+### `$enum`
+
+<SchemaMeta type="[]scalar" />
+
+A non-empty list of allowed values. Every choice in `$enum` must also pass `$type`, `$min`, `$max`, and `$pattern` when the file loads.
+
+- **Allowed With:** `string`, `integer`, `float`, `duration`, `port`, `url`, `email`, `ip`
+
+```yaml
+log_level:
+  $enum: [error, warn, info, debug]
+  $default: info
+```
+
+### `$pattern`
+
+<SchemaMeta type="string" />
+
+A Go RE2 regular expression (`regexp.Compile`) that the value must match. Invalid regex syntax or pairing `$pattern` with an unsupported `$type` fails at load time.
+
+- **Allowed With:** `string`, `url`, `email`
+
+```yaml
+service_name:
+  $type: string
+  $pattern: "^[a-z][a-z0-9-]*$"
+  $default: billing-api
+```
+
+### `$min`
+
+<SchemaMeta type="scalar" />
+
+The smallest allowed value (inclusive), parsed using `$type`.
+
+- **Allowed With:** `integer`, `float`, `duration`, `port`
+
+```yaml
+request_timeout:
+  $type: duration
+  $min: 100ms
+  $default: 5s
+```
+
+### `$max`
+
+<SchemaMeta type="scalar" />
+
+The largest allowed value (inclusive), parsed using `$type`. Must be greater than or equal to `$min`.
+
+- **Allowed With:** `integer`, `float`, `duration`, `port`
+
+```yaml
+worker_threads:
+  $type: integer
+  $min: 1
+  $max: 64
+  $default: 2
+  production: 4
+```
+
+## List values
+
+A variable value can be a YAML list of scalars (`[]scalar`). Before envx joins the items with [`delimiter`](../schema/#delimiter), it checks **every item** against `$type`, `$enum`, `$pattern`, `$min`, and `$max`. If an item already contains the delimiter, envx rejects it as `INVALID_VARIABLE_VALUE`.
+
+```yaml
+# env/app.yaml
+allowed_hosts:
+  $type: string
+  $default:
+    - app.example.com
+    - admin.example.com
+# Joins with "," by default:
+# ALLOWED_HOSTS=app.example.com,admin.example.com
+```
+
+## Validation
+
+- Namespace files are checked as soon as they load for structural mistakes.
+- Defining the same variable in more than one file under [`includes`](../schema/#includes) fails with `NAMESPACE_KEY_CONFLICT` (if [`validate.namespaceKeyConflict`](../schema/#validate) is set to `warn` or `off`, later files replace earlier definitions completely).
+- Value constraints are checked against plain values during [`validate`](../../commands/validate/) and against final resolved values during commands like [`run`](../../commands/run/) and [`emit`](../../commands/emit/). Variable and secret values are never printed in error messages.
