@@ -388,6 +388,69 @@ func TestValidateReportsMaskedResolutionFindings(t *testing.T) {
 	}
 }
 
+// TestValidatePreservesDistinctInvalidVariableMessages verifies multiple
+// distinct INVALID_VARIABLE_VALUE findings on the same key (such as separate
+// invalid list items) are all reported rather than collapsed.
+func TestValidatePreservesDistinctInvalidVariableMessages(t *testing.T) {
+	t.Parallel()
+	f := newFixture("api")
+	f.ws.Environments = []string{"production"}
+	def, _ := diagnostic.Lookup(diagnostic.InvalidVariableValue)
+	entry := env.ExplainEntry{
+		Key: "PORTS",
+		Findings: []diagnostic.Finding{
+			{
+				Code:        diagnostic.InvalidVariableValue,
+				Level:       def.Level,
+				Project:     "api",
+				Environment: "production",
+				Key:         "PORTS",
+				Message:     "list item 1 must be a valid port",
+			},
+			{
+				Code:        diagnostic.UnresolvedVariableReference,
+				Level:       def.Level,
+				Project:     "api",
+				Environment: "production",
+				Key:         "PORTS",
+				Message:     "references an undefined variable",
+			},
+			{
+				Code:        diagnostic.InvalidVariableValue,
+				Level:       def.Level,
+				Project:     "api",
+				Environment: "production",
+				Key:         "PORTS",
+				Message:     "list item 3 must be a valid port",
+			},
+			{
+				Code:        diagnostic.InvalidVariableValue,
+				Level:       def.Level,
+				Project:     "api",
+				Environment: "production",
+				Key:         "PORTS",
+				Message:     "list item 3 must be a valid port",
+			},
+		},
+	}
+	f.explainer.entries["api"] = []env.ExplainEntry{entry}
+
+	report := f.validate(t, ValidateParams{})
+
+	if n := count(report.Findings, diagnostic.InvalidVariableValue); n != 2 {
+		t.Errorf(
+			"INVALID_VARIABLE_VALUE reported %d times, want 2: %+v",
+			n, report.Findings,
+		)
+	}
+	if n := count(report.Findings, diagnostic.UnresolvedVariableReference); n != 1 {
+		t.Errorf(
+			"UNRESOLVED_VARIABLE_REFERENCE reported %d times, want 1: %+v",
+			n, report.Findings,
+		)
+	}
+}
+
 // TestValidateCountsOverriddenReferences verifies a stored value referenced
 // only by a namespace value a host value replaced is not an orphan.
 func TestValidateCountsOverriddenReferences(t *testing.T) {

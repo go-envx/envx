@@ -301,7 +301,9 @@ func (s *Service) record(r *run, found diagnostic.Finding) {
 	}
 	found.Level = level
 	id := found
-	id.Message = ""
+	if found.Code != diagnostic.InvalidVariableValue {
+		id.Message = ""
+	}
 	if r.seen[id] {
 		return
 	}
