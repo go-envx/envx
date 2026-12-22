@@ -14,7 +14,7 @@ envx is built on three terms:
 
 - An **environment** is a named variant such as `development` or `production`.
 - A **project** composes an ordered list of **namespaces** into one resolved environment.
-- A **namespace** is a base file plus its optional per-environment overlays.
+- A **namespace** is a single `<namespace>.yaml` file declaring flat variable keys, optional schema rules (`$type`, `$required`, `$default`, etc.), and per-environment values.
 
 ### Core files
 
@@ -24,9 +24,7 @@ Every workspace is made of these files, all safe to commit:
   <dt>`envx.yaml`</dt>
   <dd>The [workspace manifest](../../configuration/schema/): defines the environments, projects, and any global settings for envx to use.</dd>
   <dt>`<namespace>.yaml`</dt>
-  <dd>The base layer for a namespace: values shared by every environment.</dd>
-  <dt>`<namespace>.<environment>.yaml`</dt>
-  <dd>The environment overlay for a namespace: values that override or extend the base for one specific environment.</dd>
+  <dd>A namespace file: declares variables along with their schema rules, defaults (`$default`), and per-environment values.</dd>
   <dt>`envx.secrets.yaml`</dt>
   <dd>The optional [secrets store](../../concepts/secrets-store/): each group's public key and encrypted values, referenced from namespace files as `secret://<group>/<key>`. Pairs with `envx.local.keys` below.</dd>
 </dl>
@@ -50,7 +48,7 @@ They hold private keys and machine-local secrets. Keep `envx.local.*` in `.gitig
 
 A workspace with two projects and two environments:
 
-- **Projects:** `api` and `web`, each with its own values in `apps/<project>/env/`. `web`'s values are the same in every environment, so it has no environment files
+- **Projects:** `api` and `web`, each with its own namespace file in `apps/<project>/env/values.yaml`
 - **Environments:** `dev` and `prod`
 - **Shared Namespaces:** `logging` and `auth`, included by both projects
 
@@ -67,7 +65,7 @@ A workspace with two projects and two environments:
 
    <TemplateExplorer template="quick-start" />
 
-2. Store the prod secrets that the prod overlays reference; the dev values work without them. Pick each secret's group by who needs to decrypt it: `prod_shared` holds `auth_secret`, which both projects use, and `prod_api` holds `database_url`, which only `api` uses. A deploy of `web` then gets only the `prod_shared` key. envx prompts for each value:
+2. Store the prod secrets referenced by the `prod` entries; the `dev` values work without them. Pick each secret's group by who needs to decrypt it: `prod_shared` holds `auth_secret`, which both projects use, and `prod_api` holds `database_url`, which only `api` uses. A deploy of `web` then gets only the `prod_shared` key. envx prompts for each value:
 
    ```sh
    envx keypair generate prod_shared

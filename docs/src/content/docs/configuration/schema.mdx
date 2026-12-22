@@ -161,7 +161,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string[]" required />
 
-  The ordered list of namespaces to merge. Each entry `<dir>/<name>` resolves to a base `<dir>/<name>.yaml` and an overlay `<dir>/<name>.<environment>.yaml`. Namespaces merge in declaration order, so when two define the same key, the one listed last wins.
+  The ordered list of namespaces to merge. Each entry `<dir>/<name>` resolves to `<dir>/<name>.yaml`. Declaring the same variable key in more than one included namespace is an error by default; if [`validate.namespaceKeyConflict`](#validate) is set to `warn` or `off`, namespaces merge in declaration order and the one listed last wins.
 
   <ExampleAccordion>
   <ExampleBox>
@@ -175,31 +175,28 @@ Examples on this page are collapsed by default to keep it scannable.
         web:
           includes:
             - database
-            - overrides
+            - logging
       ```
     </Fragment>
     <Fragment slot="files">
       ```yaml
       # database.yaml
-      host: db.local
-      port: 5432
+      db_host: db.local
+      db_port: 5432
       ```
 
       ```yaml
-      # overrides.yaml
-      host: override.local
+      # logging.yaml
+      log_level: info
       ```
     </Fragment>
     <Fragment slot="commands">
       ```sh
-      # overrides is listed last,
-      # so it wins over database.
+      envx get web DB_HOST
+      # db.local
 
-      envx get web HOST
-      # override.local
-
-      envx get web PORT
-      # 5432
+      envx get web LOG_LEVEL
+      # info
       ```
     </Fragment>
   </ExampleBox>

@@ -20,8 +20,8 @@ const (
 	createLong = `
 		Create scaffolds a ready-to-run envx workspace to learn from or build on,
 		without wiring up files by hand. Each template writes a self-contained set
-		of envx.yaml, namespace, and overlay files into a target directory, then
-		links to the Getting Started section that walks through it.
+		of envx.yaml and namespace files into a target directory, then links to
+		the Getting Started section that walks through it.
 	`
 
 	// gettingStartedURL is the guide URL; each template has a section whose

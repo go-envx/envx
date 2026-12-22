@@ -26,6 +26,23 @@ type Leaf struct {
 	Opaque bool
 }
 
+// DelimiterError indicates a list item contains the configured list delimiter.
+type DelimiterError struct {
+	// Index is the 1-based position of the offending list item.
+	Index int
+	// Path is the dotted provenance key path for the leaf.
+	Path string
+	// Delimiter is the configured list delimiter.
+	Delimiter string
+}
+
+// Error formats the delimiter violation without exposing the item value.
+func (e *DelimiterError) Error() string {
+	return fmt.Sprintf(
+		"list item %d at %q contains the delimiter %q", e.Index, e.Path, e.Delimiter,
+	)
+}
+
 // Render joins a resolved leaf into its variable value. A list item containing
 // the delimiter is rejected without exposing the item.
 func (l Leaf) Render(path, delimiter string) (string, error) {
@@ -34,9 +51,11 @@ func (l Leaf) Render(path, delimiter string) (string, error) {
 	}
 	for i, item := range l.Items {
 		if delimiter != "" && strings.Contains(item, delimiter) {
-			return "", fmt.Errorf(
-				"list item %d at %q contains the delimiter %q", i+1, path, delimiter,
-			)
+			return "", &DelimiterError{
+				Index:     i + 1,
+				Path:      path,
+				Delimiter: delimiter,
+			}
 		}
 	}
 	return strings.Join(l.Items, delimiter), nil

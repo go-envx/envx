@@ -119,6 +119,15 @@ func (s *substituter) resolve(key string) (string, error) {
 	return c.rendered, nil
 }
 
+// resolveItem substitutes a single raw item in the context of key.
+func (s *substituter) resolveItem(key, item string) (string, error) {
+	s.stack = append(s.stack, key)
+	defer func() { s.stack = s.stack[:len(s.stack)-1] }()
+	return s.grammar.Substitute(item, func(name string) (string, error) {
+		return s.reference(name, key)
+	})
+}
+
 // resolveLeaf returns key's fully composed items, list flag, and rendered
 // value. Opaque values are returned untouched. When a validate hook is set on
 // the symbol table, each resolved symbol is validated before being memoized or

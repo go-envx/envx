@@ -22,7 +22,7 @@ Checks fall into three groups by what they read:
 
 | Group | Reads | Checks |
 | --- | --- | --- |
-| `env_resolution` | Merges each project and environment. | Dangling or undecryptable reference, invalid reference, substitution cycle, undefined variable, malformed or unresolved external reference, and an overlay key its base file never declares. |
+| `env_resolution` | Merges each project and environment. | Dangling or undecryptable reference, invalid reference, substitution cycle, undefined variable, malformed or unresolved external reference, missing required variable, invalid variable value, and duplicate keys across included namespaces. |
 | `secrets_store` | Offline and instant. Only `envx.secrets.yaml` and the keys file. | Unencrypted value, unsupported algorithm, algorithm mismatch, unused value, missing public key, invalid private key, unavailable private key. |
 | `secrets_provider` | Offline. The external providers the merge references. | A declared provider that cannot be used. |
 

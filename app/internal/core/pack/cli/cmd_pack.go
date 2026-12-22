@@ -19,12 +19,13 @@ const (
 	packLong  = `
 		Pack copies an environment-scoped subset of the workspace into an output
 		directory that runs through the ordinary envx pipeline. The bundle contains
-		the manifest, each project's include files (the base namespace file plus
-		only the selected environments' overlays), and a filtered secrets store
-		holding only the values those environments reference.
+		the manifest, each project's included namespace files (trimmed to only the
+		selected environments while preserving comments, schema rules, $default,
+		and $internal variables), and a filtered secrets store holding only the
+		values those environments reference.
 
 		It excludes the local env and keys files — supply private keys at runtime
-		through ENVX_PRIVATE_KEY — every unselected environment's overlays, and
+		through ENVX_PRIVATE_KEY — every unselected environment's entries, and
 		(being run-only) every public key. Nothing is decrypted: secrets stay
 		encrypted and decrypt at runtime exactly as they do for a normal run.
 

@@ -360,6 +360,85 @@ func TestTwoPhaseValidationMixedLists(t *testing.T) {
 	}
 }
 
+// TestTwoPhaseValidationUnresolvedWithInvalidStaticSibling verifies an
+// undefined reference does not suppress validation of independently resolvable
+// static items in the same list.
+func TestTwoPhaseValidationUnresolvedWithInvalidStaticSibling(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		static_bad:
+		  $default: 70000
+		ports:
+		  $type: port
+		  $default: [70000, "{{ REVIEW_PORT }}", "{{ STATIC_BAD }}"]
+	`)
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: namespaces,
+	})
+
+	masked := explainEntries(t, s, ExplainParams{Reveal: false})
+	findings := masked["PORTS"].Findings
+	var hasUnresolved, hasItem1Invalid, hasItem3Invalid bool
+	for _, f := range findings {
+		if f.Code == diagnostic.UnresolvedVariableReference {
+			hasUnresolved = true
+		}
+		if f.Code == diagnostic.InvalidVariableValue {
+			if strings.Contains(f.Message, "list item 1") {
+				hasItem1Invalid = true
+			}
+			if strings.Contains(f.Message, "list item 3") {
+				hasItem3Invalid = true
+			}
+		}
+	}
+	if !hasUnresolved || !hasItem1Invalid || !hasItem3Invalid {
+		t.Errorf(
+			"masked PORTS findings = %+v, want UNRESOLVED_VARIABLE_REFERENCE "+
+				"and INVALID_VARIABLE_VALUE for list items 1 and 3",
+			findings,
+		)
+	}
+}
+
+// TestExplainDelimiterViolationReportsFinding verifies list items containing
+// the configured delimiter produce INVALID_VARIABLE_VALUE without leaking the
+// item value, for both plain and substituted lists.
+func TestExplainDelimiterViolationReportsFinding(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		plain: ["a,b", "c"]
+		with_secret: ["a,b", secret://app/ok]
+		part: "a,b"
+		substituted: ["{{ PART }}", "c"]
+	`)
+	opener := &fakeOpener{plaintext: map[string]string{"secret://app/ok": "ok"}}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces:    namespaces,
+		NewValueResolver: opener.open,
+	})
+
+	masked := explainEntries(t, s, ExplainParams{Reveal: false})
+	for _, key := range []string{"PLAIN", "WITH_SECRET", "SUBSTITUTED"} {
+		entry := masked[key]
+		if entry.Evaluation.Resolved {
+			t.Errorf("%s Resolved = true, want false", key)
+		}
+		d := entry.Evaluation.Diagnostic
+		if d.Code != diagnostic.InvalidVariableValue ||
+			!strings.Contains(d.Message, "list item 1") ||
+			strings.Contains(d.Message, "a,b") {
+			t.Errorf(
+				"%s diagnostic = %+v, want INVALID_VARIABLE_VALUE "+
+					"mentioning list item 1 without value",
+				key, d,
+			)
+		}
+	}
+}
+
 // TestHostFallbackRecordsFile verifies the fallback winner names the file.
 func TestHostFallbackRecordsFile(t *testing.T) {
 	t.Parallel()

@@ -362,6 +362,54 @@ func (e *evaluator) validateStaticComposed(
 	}
 }
 
+// validateStaticItemsOnError checks independently resolvable static items of a
+// substituted leaf when whole-leaf substitution fails in offline/masked mode.
+func (e *evaluator) validateStaticItemsOnError(
+	key string,
+	schema *namespace.Schema,
+	eval *value.Evaluation,
+	findings *[]diagnostic.Finding,
+) {
+	leaf := e.merged.values[key]
+	if !leaf.List {
+		return
+	}
+	delim := e.op.settings.delimiter
+	for i, rawItem := range leaf.Items {
+		if !e.isStaticItemGraph(rawItem, map[string]bool{key: true}) {
+			continue
+		}
+		resolved, err := e.engine.resolveItem(key, rawItem)
+		if err != nil {
+			continue
+		}
+		if delim != "" && strings.Contains(resolved, delim) {
+			f := e.finding(
+				diagnostic.InvalidVariableValue,
+				fmt.Sprintf("list item %d contains the delimiter %q", i+1, delim),
+			)
+			if f.Outranks(eval.Diagnostic) {
+				eval.Diagnostic = f
+			}
+			if !slices.Contains(*findings, f) {
+				*findings = append(*findings, f)
+			}
+		}
+		if msg := schema.ValidateItem(resolved, true); msg != "" {
+			f := e.finding(
+				diagnostic.InvalidVariableValue,
+				fmt.Sprintf("list item %d %s", i+1, msg),
+			)
+			if f.Outranks(eval.Diagnostic) {
+				eval.Diagnostic = f
+			}
+			if !slices.Contains(*findings, f) {
+				*findings = append(*findings, f)
+			}
+		}
+	}
+}
+
 // substitution evaluates a value through the engine and validates the composed
 // value when revealed (or each statically plaintext item offline).
 func (e *evaluator) substitution(
@@ -382,13 +430,30 @@ func (e *evaluator) substitution(
 			eval.Diagnostic = f
 			return eval, []diagnostic.Finding{f}
 		}
+		if de, ok := errors.AsType[*namespace.DelimiterError](err); ok {
+			msg := de.Error()
+			if de.Path == e.merged.origins[key].Winner.Key {
+				msg = fmt.Sprintf("list item %d contains the delimiter %q", de.Index, de.Delimiter)
+			}
+			f := e.finding(diagnostic.InvalidVariableValue, msg)
+			eval.Diagnostic = f
+			findings := []diagnostic.Finding{f}
+			if !e.reveal {
+				e.validateStaticItemsOnError(key, schema, &eval, &findings)
+			}
+			return eval, findings
+		}
 		code := substitutionCode(err)
 		message := "references an undefined variable"
 		if code == diagnostic.CircularVariableReference {
 			message = "reference cycle detected"
 		}
 		eval.Diagnostic = e.finding(code, message)
-		return eval, []diagnostic.Finding{eval.Diagnostic}
+		findings := []diagnostic.Finding{eval.Diagnostic}
+		if !e.reveal {
+			e.validateStaticItemsOnError(key, schema, &eval, &findings)
+		}
+		return eval, findings
 	}
 
 	if e.reveal {
@@ -412,6 +477,8 @@ func (e *evaluator) leaf(key string) value.Evaluation {
 	eval := value.Evaluation{Kind: value.Config, Resolved: true}
 	var findings []diagnostic.Finding
 	items := make([]string, len(leaf.Items))
+	delim := e.op.settings.delimiter
+	delimiterViolation := false
 	for i, item := range leaf.Items {
 		out := value.Evaluation{Kind: value.Config, Value: item, Resolved: true}
 		if e.resolver != nil {
@@ -426,17 +493,25 @@ func (e *evaluator) leaf(key string) value.Evaluation {
 		if !out.Diagnostic.IsZero() && !slices.Contains(findings, out.Diagnostic) {
 			findings = append(findings, out.Diagnostic)
 		}
+		if leaf.List && out.Resolved && delim != "" && strings.Contains(out.Value, delim) {
+			delimiterViolation = true
+			f := e.finding(
+				diagnostic.InvalidVariableValue,
+				fmt.Sprintf("list item %d contains the delimiter %q", i+1, delim),
+			)
+			if f.Outranks(eval.Diagnostic) {
+				eval.Diagnostic = f
+			}
+			if !slices.Contains(findings, f) {
+				findings = append(findings, f)
+			}
+		}
 		items[i] = out.Value
 		eval.Resolved = eval.Resolved && out.Resolved
 	}
-	eval.Value = strings.Join(items, e.op.settings.delimiter)
-	// Reject resolved lists whose items contain the delimiter.
-	if eval.Resolved && leaf.List {
-		resolved := namespace.Leaf{Items: items, List: true}
-		path := e.merged.origins[key].Winner.Key
-		if _, err := resolved.Render(path, e.op.settings.delimiter); err != nil {
-			eval.Value, eval.Resolved = "", false
-		}
+	eval.Value = strings.Join(items, delim)
+	if delimiterViolation {
+		eval.Value, eval.Resolved = "", false
 	}
 	e.leaves[key] = eval
 	e.leafFindings[key] = findings

@@ -31,8 +31,8 @@ const (
 		  env_resolution   merges each project and environment (dangling or undecryptable
 		                   reference, invalid reference, variable-substitution cycle,
 		                   undefined variable, malformed or unresolved external reference,
-		                   and a key an environment overlay declares but its namespace
-		                   base file does not)
+		                   missing required variable, invalid variable value, and a key
+		                   declared in multiple included namespaces)
 
 		By default every check runs. Passing any per-check flag runs only the named
 		checks and skips the cost of the rest, so a pre-commit hook can select just
