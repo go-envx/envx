@@ -54,7 +54,28 @@ type configMapManifest struct {
 	// Metadata carries the name.
 	Metadata k8sMetadata `yaml:"metadata"`
 	// Data maps keys to plaintext values.
-	Data map[string]string `yaml:"data"`
+	Data map[string]configValue `yaml:"data"`
+}
+
+// configValue is a plaintext ConfigMap value.
+type configValue string
+
+// MarshalYAML double-quotes a value that yaml.v3 would otherwise encode to a
+// different one, such as a block scalar that loses its leading line break.
+func (v configValue) MarshalYAML() (any, error) {
+	text := string(v)
+	var buffer bytes.Buffer
+	if err := encodeYAML(&buffer, map[string]string{"value": text}); err != nil {
+		return nil, err
+	}
+	var decoded map[string]string
+	err := yaml.Unmarshal(buffer.Bytes(), &decoded)
+	if err == nil && decoded["value"] == text {
+		return text, nil
+	}
+	return &yaml.Node{
+		Kind: yaml.ScalarNode, Tag: "!!str", Value: text, Style: yaml.DoubleQuotedStyle,
+	}, nil
 }
 
 // config returns the ConfigMap name.
@@ -185,9 +206,9 @@ func buildSecret(name string, items []item) secretManifest {
 
 // buildConfigMap assembles a v1 ConfigMap with plaintext values.
 func buildConfigMap(name string, items []item) configMapManifest {
-	data := make(map[string]string, len(items))
+	data := make(map[string]configValue, len(items))
 	for _, it := range items {
-		data[it.key] = it.value
+		data[it.key] = configValue(it.value)
 	}
 	return configMapManifest{
 		APIVersion: "v1",
