@@ -53,11 +53,10 @@ type validateReport struct {
 // decodes the JSON report alongside the process exit code.
 func runValidateJSON(
 	t *testing.T, env []string, cfg string, extra ...string,
-) (validateReport, int) {
+) (report validateReport, exitCode int) {
 	t.Helper()
 	args := append([]string{"validate", "--config", cfg, "--output=json"}, extra...)
 	res := envx(t, env, args...)
-	var report validateReport
 	if err := json.Unmarshal([]byte(res.stdout), &report); err != nil {
 		t.Fatalf(
 			"validate output is not valid JSON (exit %d): %v\nstdout:\n%s\nstderr:\n%s",
@@ -192,7 +191,10 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 			t.Errorf("missing INVALID_VARIABLE_VALUE for PORT; got %+v", report.Findings)
 		}
 		if !hasFinding(report, "MISSING_REQUIRED_VARIABLE", "REQUIRED_VAR") {
-			t.Errorf("missing MISSING_REQUIRED_VARIABLE for REQUIRED_VAR; got %+v", report.Findings)
+			t.Errorf(
+				"missing MISSING_REQUIRED_VARIABLE for REQUIRED_VAR; got %+v",
+				report.Findings,
+			)
 		}
 		if !hasFinding(report, "NAMESPACE_KEY_CONFLICT", "SHARED") {
 			t.Errorf("missing NAMESPACE_KEY_CONFLICT for SHARED; got %+v", report.Findings)
@@ -206,10 +208,16 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 			t.Fatalf("expected failure with host overrides, got exit %d", codeWithHost)
 		}
 		if !hasFinding(reportWithHost, "INVALID_VARIABLE_VALUE", "PORT") {
-			t.Errorf("host override hid INVALID_VARIABLE_VALUE for PORT; got %+v", reportWithHost.Findings)
+			t.Errorf(
+				"host override hid INVALID_VARIABLE_VALUE for PORT; got %+v",
+				reportWithHost.Findings,
+			)
 		}
 		if !hasFinding(reportWithHost, "MISSING_REQUIRED_VARIABLE", "REQUIRED_VAR") {
-			t.Errorf("host override hid MISSING_REQUIRED_VARIABLE for REQUIRED_VAR; got %+v", reportWithHost.Findings)
+			t.Errorf(
+				"host override hid MISSING_REQUIRED_VARIABLE for REQUIRED_VAR; got %+v",
+				reportWithHost.Findings,
+			)
 		}
 	})
 
@@ -235,7 +243,10 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 			t.Fatalf("expected failure, got exit %d, report %+v", code, report)
 		}
 		if !hasFinding(report, "SECRET_REFERENCE_IS_UNRESOLVED", "API_KEY") {
-			t.Errorf("missing SECRET_REFERENCE_IS_UNRESOLVED for API_KEY; got %+v", report.Findings)
+			t.Errorf(
+				"missing SECRET_REFERENCE_IS_UNRESOLVED for API_KEY; got %+v",
+				report.Findings,
+			)
 		}
 	})
 }
@@ -316,7 +327,10 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		}
 		// PRIVATE_KEY_IS_UNAVAILABLE and ALGORITHM_MISMATCH default to off.
 		if hasFinding(report, "PRIVATE_KEY_IS_UNAVAILABLE", "") {
-			t.Errorf("PRIVATE_KEY_IS_UNAVAILABLE should default to off; got %+v", report.Findings)
+			t.Errorf(
+				"PRIVATE_KEY_IS_UNAVAILABLE should default to off; got %+v",
+				report.Findings,
+			)
 		}
 		if hasFinding(report, "ALGORITHM_MISMATCH", "") {
 			t.Errorf("ALGORITHM_MISMATCH should default to off; got %+v", report.Findings)
@@ -437,7 +451,10 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 
 		report, code := runValidateJSON(t, nil, cfg)
 		if code != 0 || report.Summary.Failed {
-			t.Fatalf("warn-only report should pass without --strict: exit %d, report %+v", code, report)
+			t.Fatalf(
+				"warn-only report should pass without --strict: exit %d, report %+v",
+				code, report,
+			)
 		}
 		if !hasFinding(report, "PRIVATE_KEY_IS_UNAVAILABLE", "app") {
 			t.Errorf("missing PRIVATE_KEY_IS_UNAVAILABLE for app; got %+v", report.Findings)
@@ -563,8 +580,12 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 
 	// Without --strict, a warning-only report exits 0 and off checks are dropped.
 	report, code := runValidateJSON(t, nil, cfg)
-	if code != 0 || report.Summary.Failed || report.Summary.Warnings != 1 || report.Summary.Errors != 0 {
-		t.Fatalf("non-strict report = %+v (exit %d), want 0 errors, 1 warning, pass", report, code)
+	if code != 0 || report.Summary.Failed ||
+		report.Summary.Warnings != 1 || report.Summary.Errors != 0 {
+		t.Fatalf(
+			"non-strict report = %+v (exit %d), want 0 errors, 1 warning, pass",
+			report, code,
+		)
 	}
 	if !hasFinding(report, "UNRESOLVED_VARIABLE_REFERENCE", "MISSING_VAR") {
 		t.Errorf("missing UNRESOLVED_VARIABLE_REFERENCE; got %+v", report.Findings)
@@ -580,7 +601,9 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 	}
 
 	// Selecting an unrelated check skips UNRESOLVED_VARIABLE_REFERENCE.
-	selected, selCode := runValidateJSON(t, nil, cfg, "--strict", "--public-key-is-missing")
+	selected, selCode := runValidateJSON(
+		t, nil, cfg, "--strict", "--public-key-is-missing",
+	)
 	if selCode != 0 || selected.Summary.Failed || len(selected.Findings) != 0 {
 		t.Fatalf("selected report = %+v (exit %d), want 0 findings", selected, selCode)
 	}
@@ -608,7 +631,8 @@ func TestValidateLocatesFindings(t *testing.T) {
 	`)
 
 	all, allCode := runValidateJSON(t, nil, cfg)
-	if allCode == 0 || !all.Summary.Failed || all.Summary.Errors != 2 || len(all.Findings) != 2 {
+	if allCode == 0 || !all.Summary.Failed ||
+		all.Summary.Errors != 2 || len(all.Findings) != 2 {
 		t.Fatalf("unfiltered report = %+v (exit %d), want 2 errors", all, allCode)
 	}
 

@@ -2,6 +2,11 @@
 # https://golangci-lint.run/usage/configuration/
 version: "2"
 
+run:
+  # The end-to-end tests are behind this tag and are skipped without it.
+  build-tags:
+    - e2e
+
 linters:
   enable:
     # Correctness: catches bugs

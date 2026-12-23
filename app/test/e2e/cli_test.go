@@ -357,13 +357,15 @@ func TestKeypairRotateAll(t *testing.T) {
 		ALPHA: ${secret://alpha/val}
 		ZETA: ${secret://zeta/val}
 	`)
-	mustEnvx(t, nil, "keypair", "generate", "zeta", "--cipher", "nacl-box", "--config", cfg)
+	mustEnvx(t, nil,
+		"keypair", "generate", "zeta", "--cipher", "nacl-box", "--config", cfg)
 	mustEnvx(t, nil, "secrets", "set", "zeta", "val", "v-zeta", "--config", cfg)
 	mustEnvx(t, nil, "keypair", "generate", "alpha", "--config", cfg)
 	mustEnvx(t, nil, "secrets", "set", "alpha", "val", "v-alpha", "--config", cfg)
 
 	bad := envx(t, nil, "keypair", "rotate", "--all", "alpha", "--config", cfg)
-	if bad.code == 0 || !strings.Contains(bad.stderr, "cannot combine --all with group arguments") {
+	if bad.code == 0 ||
+		!strings.Contains(bad.stderr, "cannot combine --all with group arguments") {
 		t.Fatalf("rotate --all alpha: exit %d, stderr %q", bad.code, bad.stderr)
 	}
 

@@ -37,6 +37,7 @@ func TestPackThenRun(t *testing.T) {
 
 	// The bundle merges each project's includes into one file holding only the
 	// selected environment's values.
+	//nolint:gosec // path is test-local.
 	packedBytes, err := os.ReadFile(filepath.Join(dist, "envx-api-core.yaml"))
 	if err != nil {
 		t.Fatalf("reading packed envx-api-core.yaml: %v", err)
@@ -81,7 +82,8 @@ func TestUndeclaredDefaultEnvironment(t *testing.T) {
 		{"get", "app", "FOO", "--env", "dev"}, {"validate"}, {"pack", "--out", dist},
 	} {
 		res := envx(t, nil, append(args, "--config", cfg)...)
-		if res.code == 0 || !strings.Contains(res.stderr, `environment "prdo" is not declared`) {
+		if res.code == 0 ||
+			!strings.Contains(res.stderr, `environment "prdo" is not declared`) {
 			t.Errorf("envx %v exited %d, want an undeclared environment error\n%s",
 				args, res.code, res.stderr)
 		}
@@ -216,14 +218,20 @@ func TestLocalFiles(t *testing.T) {
 			writeFile(t, filepath.Join(work, "envx.local.keys"), key+"\n")
 			return nil
 		}},
-		{"ENVX_LOCAL_ENV_PATH and ENVX_LOCAL_KEYS_PATH", func(t *testing.T, _, key string) []string {
-			dir := t.TempDir()
-			envPath := filepath.Join(dir, "machine.env")
-			keysPath := filepath.Join(dir, "machine.keys")
-			writeFile(t, envPath, "REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n")
-			writeFile(t, keysPath, key+"\n")
-			return []string{"ENVX_LOCAL_ENV_PATH=" + envPath, "ENVX_LOCAL_KEYS_PATH=" + keysPath}
-		}},
+		{
+			"ENVX_LOCAL_ENV_PATH and ENVX_LOCAL_KEYS_PATH",
+			func(t *testing.T, _, key string) []string {
+				dir := t.TempDir()
+				envPath := filepath.Join(dir, "machine.env")
+				keysPath := filepath.Join(dir, "machine.keys")
+				writeFile(t, envPath, "REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n")
+				writeFile(t, keysPath, key+"\n")
+				return []string{
+					"ENVX_LOCAL_ENV_PATH=" + envPath,
+					"ENVX_LOCAL_KEYS_PATH=" + keysPath,
+				}
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

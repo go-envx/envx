@@ -104,6 +104,7 @@ func runSuite(m *testing.M) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
 	defer cancel()
+	//nolint:gosec // fixed go build; only the temp output path varies.
 	build := exec.CommandContext(
 		ctx, "go", "build",
 		"-ldflags", "-X main.version=test",

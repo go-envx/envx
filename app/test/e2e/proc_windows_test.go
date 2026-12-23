@@ -31,7 +31,8 @@ func isolate(cmd *exec.Cmd) {
 
 // killTree kills pid and its descendants.
 func killTree(pid int) error {
-	//nolint:gosec // fixed system tool; the PID comes from our own child.
+	// No context: this is cleanup and must run after the test's context is done.
+	//nolint:gosec,noctx // fixed system tool; the PID comes from our own child.
 	return exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid)).Run()
 }
 
