@@ -8,11 +8,11 @@
     "#snippets/*": "./src/snippets/*"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.43.2",
+    "@astrojs/starlight": "0.43.4",
     "@astrojs/starlight-tailwind": "5.0.0",
-    "@iconify-json/material-symbols": "1.2.102",
+    "@iconify-json/material-symbols": "1.2.103",
     "@tailwindcss/vite": "4.3.5",
-    "astro": "7.4.14",
+    "astro": "7.5.3",
     "astro-icon": "1.2.0",
     "sharp": "0.35.6",
     "tailwindcss": "4.3.5"

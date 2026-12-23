@@ -5,26 +5,34 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
 )
 
+// stubCipher is a minimal Cipher implementation for configuration tests.
 type stubCipher struct {
+	// algorithm is the identifier returned by Algorithm.
 	algorithm string
 }
 
+// Algorithm returns the configured algorithm identifier.
 func (s stubCipher) Algorithm() string { return s.algorithm }
 
+// Keypair returns an empty keypair.
 func (stubCipher) Keypair() (crypt.Keypair, error) { return crypt.Keypair{}, nil }
 
+// PublicKey returns an empty public key.
 func (stubCipher) PublicKey(string) (string, error) { return "", nil }
 
+// ValidateKeypair accepts any keypair.
 func (stubCipher) ValidateKeypair(string, string) error { return nil }
 
+// Encrypt returns nil ciphertext.
 func (stubCipher) Encrypt(string, string) ([]byte, error) { return nil, nil }
 
+// Decrypt returns an empty plaintext.
 func (stubCipher) Decrypt([]byte, string) (string, error) { return "", nil }
 
 // TestNewCiphers verifies target selection, algorithm lookup, and public-key

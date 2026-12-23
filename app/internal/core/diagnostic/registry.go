@@ -40,8 +40,8 @@ const (
 	// SecretReferenceNotFound marks a reference to a value absent from the store.
 	SecretReferenceNotFound Code = "SECRET_REFERENCE_NOT_FOUND"
 
-	// InvalidSecretReference marks a value whose secret-reference grammar is
-	// malformed.
+	// InvalidSecretReference marks a reference that is malformed or names an
+	// unknown provider.
 	InvalidSecretReference Code = "INVALID_SECRET_REFERENCE"
 
 	// SecretReferenceIsUnresolved marks a reference that passed every store
@@ -55,16 +55,24 @@ const (
 	// or OS reference.
 	UnresolvedVariableReference Code = "UNRESOLVED_VARIABLE_REFERENCE"
 
-	// PropertyNotDeclaredInBase marks an overlay key its namespace base file
-	// never declares. It is an opt-in best practice, so it is off by default.
-	PropertyNotDeclaredInBase Code = "PROPERTY_NOT_DECLARED_IN_BASE"
+	// MissingRequiredVariable marks a required variable that is unset or blank
+	// in an environment.
+	MissingRequiredVariable Code = "MISSING_REQUIRED_VARIABLE"
+
+	// InvalidVariableValue marks a variable whose value violates its declared
+	// schema ($type, $enum, $pattern, $min, or $max).
+	InvalidVariableValue Code = "INVALID_VARIABLE_VALUE"
+
+	// NamespaceKeyConflict marks a normalized variable key declared in more than
+	// one included namespace of a project.
+	NamespaceKeyConflict Code = "NAMESPACE_KEY_CONFLICT"
 
 	// InvalidExternalReference marks a malformed reference for an enabled
 	// external provider.
 	InvalidExternalReference Code = "INVALID_EXTERNAL_REFERENCE"
 
-	// ExternalProviderNotEnabled marks a value using the scheme of an undeclared
-	// external provider; the value passes through unchanged.
+	// ExternalProviderNotEnabled marks a reference to an undeclared external
+	// provider, which cannot be resolved.
 	ExternalProviderNotEnabled Code = "EXTERNAL_PROVIDER_NOT_ENABLED"
 
 	// ExternalProviderUnavailable marks a declared provider whose CLI or

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
 )
 
 // Private-key availability reported by KeypairMetadata.

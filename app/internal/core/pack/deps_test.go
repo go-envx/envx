@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 )
 
 // memSecrets is an in-memory SecretStore whose exports write

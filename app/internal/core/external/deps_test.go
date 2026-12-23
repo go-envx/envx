@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
 )
 
 // fakeProvider returns canned values and records fetched paths.
@@ -32,10 +32,12 @@ type fakeProvider struct {
 // passthrough is a next resolver that returns every value unchanged.
 type passthrough struct{}
 
+// Scheme returns the fake provider's configured scheme.
 func (p *fakeProvider) Scheme() string {
 	return p.scheme
 }
 
+// Fetch records the path and returns the canned value, error, or cancellation.
 func (p *fakeProvider) Fetch(
 	ctx context.Context, ref external.Reference,
 ) (string, error) {
@@ -54,6 +56,7 @@ func (p *fakeProvider) Fetch(
 	return plaintext, nil
 }
 
+// Qualify optionally prefixes ref's path with environment or returns qualifyErr.
 func (p *fakeProvider) Qualify(
 	ref external.Reference, environment string,
 ) (external.Reference, error) {
@@ -66,16 +69,19 @@ func (p *fakeProvider) Qualify(
 	return ref, nil
 }
 
+// CheckAvailable returns the configured availability error.
 func (p *fakeProvider) CheckAvailable() error {
 	return p.availableErr
 }
 
+// Resolve returns raw unchanged.
 func (passthrough) Resolve(raw, _ string) (string, error) {
 	return raw, nil
 }
 
+// Evaluate returns raw as a resolved secret.
 func (passthrough) Evaluate(raw, _ string) value.Evaluation {
-	return value.Evaluation{Kind: value.Config, Value: raw, Resolved: true}
+	return value.Evaluation{Kind: value.Secret, Value: raw, Resolved: true}
 }
 
 // shortTimeout keeps blocking-provider tests fast.

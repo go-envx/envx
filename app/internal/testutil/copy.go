@@ -157,6 +157,8 @@ func CopyFileContents(src, dst string) error {
 	return copyFile(src, dst)
 }
 
+// copyFile copies a single regular file from src to dst, creating parent
+// directories as needed and ensuring owner read and write permissions.
 func copyFile(src, dst string) error {
 	//nolint:gosec // G304: test utility operates on fixture paths
 	srcFile, err := os.Open(src)

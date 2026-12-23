@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/core/external/onepassword"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/v2/app/internal/lib/process"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/external/onepassword"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/lib/process"
 )
 
 // fakeRunner returns canned output and records the command it received.
@@ -26,6 +26,7 @@ type fakeRunner struct {
 	got process.OutputCommand
 }
 
+// run records command and returns the canned stdout or error.
 func (r *fakeRunner) run(
 	_ context.Context, command process.OutputCommand,
 ) ([]byte, error) {
@@ -41,6 +42,8 @@ func ref(path string) external.Reference {
 	return external.Reference{Scheme: external.SchemeOnePassword, Path: path}
 }
 
+// TestFetchReadsReference verifies op read invocation and minimal CLI
+// environment forwarding.
 func TestFetchReadsReference(t *testing.T) {
 	t.Parallel()
 
@@ -76,6 +79,7 @@ func TestFetchReadsReference(t *testing.T) {
 	}
 }
 
+// TestQualify verifies op reference segment-count and field validation.
 func TestQualify(t *testing.T) {
 	t.Parallel()
 
@@ -100,6 +104,8 @@ func TestQualify(t *testing.T) {
 	}
 }
 
+// TestFetchRejectsField verifies Fetch rejects field fragments without
+// invoking the CLI.
 func TestFetchRejectsField(t *testing.T) {
 	t.Parallel()
 
@@ -118,6 +124,7 @@ func TestFetchRejectsField(t *testing.T) {
 	}
 }
 
+// TestCheckAvailable verifies offline CLI lookup behavior.
 func TestCheckAvailable(t *testing.T) {
 	t.Parallel()
 
@@ -135,6 +142,7 @@ func TestCheckAvailable(t *testing.T) {
 	}
 }
 
+// TestFetchErrors verifies CLI error mapping and stderr truncation.
 func TestFetchErrors(t *testing.T) {
 	t.Parallel()
 

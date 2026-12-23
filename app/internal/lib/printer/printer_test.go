@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
+	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
 )
 
 // boolPtr returns a pointer to b for setting Options.Color explicitly.
@@ -120,8 +120,7 @@ func TestLogErrorNoColor(t *testing.T) {
 }
 
 // TestLogError verifies errors carry the glyph, go to standard error, and are
-// red (not bold) when color is enabled, so the hue matches error-severity table
-// cells.
+// red (not bold) when color is enabled.
 func TestLogError(t *testing.T) {
 	t.Parallel()
 

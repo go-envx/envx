@@ -1,4 +1,4 @@
-KEY    TYPE    VALUE         SOURCE                         STATUS
-DEBUG  config  true          env/postgres.development.yaml  OK
-HOST   config  dev-db.local  env/postgres.development.yaml  OK
-PORT   config  5432          env/postgres.yaml              OK
+KEY    TYPE    VALUE         SOURCE               STATUS
+DEBUG  config  true          env/postgres.yaml:7  OK
+HOST   config  dev-db.local  env/postgres.yaml:3  OK
+PORT   config  5432          env/postgres.yaml:5  OK

@@ -4,7 +4,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // DiffParams selects two environments of one project to compare.
@@ -41,31 +42,20 @@ type DiffResult struct {
 }
 
 // Diff compares the declared literals of two environments over one read of the
-// base namespaces. It never resolves secrets, so a changed reference is visible
-// even when both decrypt to the same plaintext. Host-only keys are not compared.
+// included namespaces without resolving secrets. Host values are never read: one
+// would win on both sides, so it could only hide a difference.
 func (s *Service) Diff(params DiffParams) (DiffResult, error) {
-	op, err := s.begin(params.Project, params.Options)
+	definitions, err := s.pipeline.Open(resolve.OpenParams{
+		Project: params.Project, Overrides: params.Options,
+	})
 	if err != nil {
 		return DiffResult{}, err
 	}
-	from, err := s.diffEnvironment(op, params.EnvironmentA)
+	before, err := s.diffSide(definitions, params.EnvironmentA)
 	if err != nil {
 		return DiffResult{}, err
 	}
-	to, err := s.diffEnvironment(op, params.EnvironmentB)
-	if err != nil {
-		return DiffResult{}, err
-	}
-
-	namespaces, err := s.loadNamespaces(op.includes)
-	if err != nil {
-		return DiffResult{}, err
-	}
-	before, err := s.diffSide(namespaces, from)
-	if err != nil {
-		return DiffResult{}, err
-	}
-	after, err := s.diffSide(namespaces, to)
+	after, err := s.diffSide(definitions, params.EnvironmentB)
 	if err != nil {
 		return DiffResult{}, err
 	}
@@ -95,38 +85,22 @@ func (s *Service) Diff(params DiffParams) (DiffResult, error) {
 	return result, nil
 }
 
-// diffEnvironment validates an explicit side or falls back to op's default.
-func (s *Service) diffEnvironment(op operation, environment string) (operation, error) {
-	if environment == "" {
-		return op, nil
-	}
-	selected, err := s.environment(&environment)
-	if err != nil {
-		return operation{}, err
-	}
-	op.environment = selected
-	return op, nil
-}
-
-// diffSide merges one side and renders each key's declared literal, which
-// still validates list rendering.
+// diffSide returns the literal declared for each present key in environment;
+// empty uses the default.
 func (s *Service) diffSide(
-	namespaces []namespace, op operation,
+	definitions *resolve.Definitions, environment string,
 ) (map[string]string, error) {
-	merged, err := s.merge(namespaces, op)
+	declared, err := definitions.Declare(resolve.DeclareParams{
+		Environment: environment, SkipHost: true,
+	})
 	if err != nil {
 		return nil, err
 	}
-	merged.applyHost(op, false)
-
-	out := make(map[string]string, len(merged.values))
-	for _, key := range slices.Sorted(maps.Keys(merged.values)) {
-		path := merged.origins[key].Winner.Key
-		literal, err := renderLeaf(merged.values[key], path, op.settings.delimiter)
-		if err != nil {
-			return nil, err
+	out := make(map[string]string)
+	for _, declaration := range declared.All() {
+		if declaration.Present() {
+			out[declaration.Key] = declaration.Literal()
 		}
-		out[key] = literal
 	}
 	return out, nil
 }

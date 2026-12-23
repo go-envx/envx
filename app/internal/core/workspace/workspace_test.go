@@ -3,7 +3,7 @@ package workspace_test
 import (
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // testWorkspace builds an in-memory workspace entity for exercising pure query
@@ -100,6 +100,26 @@ func TestValidate(t *testing.T) {
 		"no environments": {
 			Projects: map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
 		},
+		"duplicate environment": {
+			Environments: []string{"development", "development"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
+		"uppercase environment": {
+			Environments: []string{"Production"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
+		"dollar-prefixed environment": {
+			Environments: []string{"$default"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
+		"leading digit environment": {
+			Environments: []string{"1prod"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
+		"dot in environment": {
+			Environments: []string{"prod.us"},
+			Projects:     map[string]workspace.Project{"api": {Includes: []string{"env/x"}}},
+		},
 		"no projects": {
 			Environments: []string{"development"},
 		},
@@ -126,6 +146,50 @@ func TestValidate(t *testing.T) {
 			t.Parallel()
 			if err := ws.Validate(); err == nil {
 				t.Error("expected validation error")
+			}
+		})
+	}
+}
+
+// TestValidateDefaultEnvironment verifies a workspace or project default must be
+// declared, while an empty one counts as unset.
+func TestValidateDefaultEnvironment(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// global and project are the default environments; empty is set but blank.
+		global, project string
+		// want is the expected error; empty expects success.
+		want string
+	}{
+		{name: "blank"},
+		{name: "declared", global: "staging", project: "production"},
+		{
+			name: "undeclared workspace default", global: "prdo", project: "production",
+			want: `manifest: settings.env: environment "prdo" is not declared`,
+		},
+		{
+			name: "undeclared project default", global: "staging", project: "prdo",
+			want: `manifest: project "web": settings.env: environment "prdo" is not declared`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ws := testWorkspace()
+			ws.Settings.Env = &tt.global
+			web := ws.Projects["web"]
+			web.Settings.Env = &tt.project
+			ws.Projects["web"] = web
+
+			var got string
+			if err := ws.Validate(); err != nil {
+				got = err.Error()
+			}
+			if got != tt.want {
+				t.Errorf("Validate() = %q, want %q", got, tt.want)
 			}
 		})
 	}

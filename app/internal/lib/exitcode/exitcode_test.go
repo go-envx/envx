@@ -5,9 +5,11 @@ import (
 	"io"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/exitcode"
+	"github.com/go-envx/envx/v3/app/internal/lib/exitcode"
 )
 
+// TestErrorFormatting verifies Error formats nil receivers, bare codes, and
+// errors with underlying causes.
 func TestErrorFormatting(t *testing.T) {
 	t.Parallel()
 
@@ -49,6 +51,7 @@ func TestErrorFormatting(t *testing.T) {
 	}
 }
 
+// TestErrorUnwrap verifies Unwrap returns the underlying cause or nil.
 func TestErrorUnwrap(t *testing.T) {
 	t.Parallel()
 
@@ -78,6 +81,8 @@ func TestErrorUnwrap(t *testing.T) {
 	})
 }
 
+// TestErrorAsType verifies *exitcode.Error and its cause are discoverable
+// through wrapped error chains.
 func TestErrorAsType(t *testing.T) {
 	t.Parallel()
 
@@ -97,6 +102,8 @@ func TestErrorAsType(t *testing.T) {
 	}
 }
 
+// TestNew verifies New returns nil for zero code with nil cause and an Error
+// otherwise.
 func TestNew(t *testing.T) {
 	t.Parallel()
 
@@ -165,6 +172,8 @@ func TestNew(t *testing.T) {
 	})
 }
 
+// TestFromCode verifies FromCode returns nil for zero and an Error for non-zero
+// codes.
 func TestFromCode(t *testing.T) {
 	t.Parallel()
 

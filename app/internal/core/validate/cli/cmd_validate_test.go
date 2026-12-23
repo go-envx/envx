@@ -10,16 +10,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/validate"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
-	"github.com/go-envx/envx/v2/app/internal/testutil"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/validate"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // testConfig is the manifest path every command test passes with --config.
@@ -134,15 +134,23 @@ func assertGolden(t *testing.T, name string, got []byte) {
 	}
 }
 
-// sampleReport is a mixed error/warning report used by the output tests.
+// sampleReport returns a mixed error and warning validation report.
 func sampleReport() validate.Report {
 	return validate.Report{
 		Findings: []diagnostic.Finding{
 			{
 				Level:   severity.Error,
-				Project: "api", Environment: "production", Key: "PASSWORD",
+				Project: "api", Environment: "production", Key: "DB_PASSWORD",
+				YAMLKey: "db-password", Source: "env/api.yaml:3",
 				Code:    diagnostic.SecretReferenceNotFound,
 				Message: "no stored value for this reference",
+			},
+			{
+				Level:   severity.Error,
+				Project: "web", Environment: "production", Key: "WEB_PORT",
+				YAMLKey: "port", Source: "env/web.yaml:7",
+				Code:    diagnostic.InvalidVariableValue,
+				Message: "must be a valid port (1-65535)",
 			},
 			{
 				Level: severity.Warn,
@@ -150,7 +158,7 @@ func sampleReport() validate.Report {
 				Message: "stored value is never referenced by any environment",
 			},
 		},
-		Errors: 1, Warnings: 1, Failed: true,
+		Errors: 2, Warnings: 1, Failed: true,
 	}
 }
 
@@ -234,7 +242,7 @@ func TestValidateCommandSelectionFlag(t *testing.T) {
 }
 
 // TestValidateCommandSettings verifies setting flags reach every explain
-// request and that --env is not accepted.
+// request and that --env and --overload are not accepted.
 func TestValidateCommandSettings(t *testing.T) {
 	t.Parallel()
 
@@ -252,6 +260,11 @@ func TestValidateCommandSettings(t *testing.T) {
 	_, err := executeValidate(t, &fakeFactory{}, "--env", "production")
 	if err == nil || !strings.Contains(err.Error(), "unknown flag: --env") {
 		t.Errorf("err = %v, want an unknown --env flag error", err)
+	}
+
+	_, err = executeValidate(t, &fakeFactory{}, "--overload")
+	if err == nil || !strings.Contains(err.Error(), "unknown flag: --overload") {
+		t.Errorf("err = %v, want an unknown --overload flag error", err)
 	}
 }
 
@@ -301,7 +314,7 @@ func TestOutputValidateTable(t *testing.T) {
 	assertGolden(t, "validate.txt", out.Bytes())
 
 	banner := errOut.String()
-	for _, want := range []string{"1 error(s) found", "1 warning(s) found"} {
+	for _, want := range []string{"2 error(s) found", "1 warning(s) found"} {
 		if !strings.Contains(banner, want) {
 			t.Errorf("banner missing %q:\n%s", want, banner)
 		}

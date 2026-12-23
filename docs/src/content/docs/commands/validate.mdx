@@ -20,11 +20,11 @@ By default, `validate` fails only on errors. Pass `--strict` to fail on warnings
 
 Checks fall into three groups by what they read:
 
-| Group | Reads | Checks |
-| --- | --- | --- |
-| `env_resolution` | Merges each project and environment. | Dangling or undecryptable reference, invalid reference, substitution cycle, undefined variable, malformed or unresolved external reference, and an overlay key its base file never declares. |
-| `secrets_store` | Offline and instant. Only `envx.secrets.yaml` and the keys file. | Unencrypted value, unsupported algorithm, algorithm mismatch, unused value, missing public key, invalid private key, unavailable private key. |
-| `secrets_provider` | Offline. The external providers the merge references. | A declared provider that cannot be used. |
+| Group | Description |
+| --- | --- |
+| `env_resolution` | Merges each project and environment, and checks for issues related to duplicate keys, invalid values, and invalid references. |
+| `secrets_store` | Checks `envx.secrets.yaml` and the keys file for unencrypted values and issues related to algorithm mismatches and missing public or private keys. |
+| `secrets_provider` | Checks each referenced external secret provider for invalid configuration, without contacting the provider. |
 
 Every check runs by default. Pass one or more per-check flags (the kebab-case form of the check's key, such as `--secret-is-not-encrypted`) to run only those checks and skip the rest. Severities are configured in the [`validate` block](../../configuration/schema/#validate) of `envx.yaml`, never on the command line:
 
@@ -32,7 +32,7 @@ Every check runs by default. Pass one or more per-check flags (the kebab-case fo
 
 ## Examples
 
-The examples below validate a workspace where `envx.secrets.yaml` has an unused secret and `production` references an undeclared external provider:
+The examples below validate a workspace where `envx.secrets.yaml` has an unused secret and `production` is written as a reference to an external provider that is not declared:
 
 <ExampleBox>
   <Fragment slot="manifest">
@@ -66,23 +66,14 @@ The examples below validate a workspace where `envx.secrets.yaml` has an unused 
   <Fragment slot="files">
     ```yaml
     # db.yaml
-    db:
-      host: # set per environment
-      password: # set per environment
-    ```
-
-    ```yaml
-    # db.development.yaml
-    db:
-      host: localhost
-      password: secret://development/db_password
-    ```
-
-    ```yaml
-    # db.production.yaml
-    db:
-      host: prod.internal
-      password: op://prod/db/password
+    db_host:
+      $required: true
+      development: localhost
+      production: prod.internal
+    db_password:
+      $required: true
+      development: secret://development/db_password
+      production: op://prod/db/password
     ```
   </Fragment>
   <Fragment slot="commands">
@@ -90,12 +81,13 @@ The examples below validate a workspace where `envx.secrets.yaml` has an unused 
     # Run every check (default table output).
     # Error and warning counts print to stderr; the table prints to stdout.
     # SCOPE is <project>/<environment> for resolution findings, or secrets for store findings.
+    # KEY and SOURCE show a variable as it is written in its namespace file.
     envx validate
     # ✗ 2 error(s) found
     #
-    # SEVERITY  SCOPE           KEY                    STATUS                         MESSAGE
-    # error     secrets         development/old_token  SECRET_IS_NOT_REFERENCED       stored value is never referenced by any environment
-    # error     api/production  DB_PASSWORD            EXTERNAL_PROVIDER_NOT_ENABLED  the provider for this reference is not declared under secrets
+    # SEVERITY  SCOPE           KEY                    SOURCE     STATUS                         MESSAGE
+    # error     secrets         development/old_token             SECRET_IS_NOT_REFERENCED       stored value is never referenced by any environment
+    # error     api/production  db_password            db.yaml:9  EXTERNAL_PROVIDER_NOT_ENABLED  looks like a secret reference but is used as plain text, because the "op" provider is not declared under secrets in envx.yaml
 
     # Machine-readable output.
     envx validate --output json
@@ -117,8 +109,10 @@ The examples below validate a workspace where `envx.secrets.yaml` has an unused 
     #       "project": "api",
     #       "environment": "production",
     #       "key": "DB_PASSWORD",
+    #       "yamlKey": "db_password",
+    #       "source": "db.yaml:9",
     #       "code": "EXTERNAL_PROVIDER_NOT_ENABLED",
-    #       "message": "the provider for this reference is not declared under secrets"
+    #       "message": "looks like a secret reference but is used as plain text, because the \"op\" provider is not declared under secrets in envx.yaml"
     #     }
     #   ]
     # }
@@ -173,12 +167,8 @@ jobs:
 | --- | --- | --- |
 | `--strict` | | Fail on warnings as well as errors. |
 | `--output`, `-o` | | Output format: `table` (default) or `json`. |
-| `--require-overlays` | `ENVX_REQUIRE_OVERLAYS` | Require every overlay file to exist. |
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
-| `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
-| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `{{VAR}}` substitution. |
-| `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
 | `--<check-code>` | | One flag per check, such as `--secret-is-not-encrypted`. Run only the named checks. |
 
-Plus the [global flags](../overview/#global-flags). `validate` has no `--env` flag because it checks every declared environment.
+Plus the [global flags](../overview/#global-flags). `validate` has no `--env` flag because it checks every declared environment and no `--overload` flag because declared namespace definitions are checked independently of host overrides.

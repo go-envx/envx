@@ -6,9 +6,8 @@ import (
 )
 
 // Dedent removes the common leading whitespace from all non-empty lines in s.
-// Tabs are expanded to spaces first (so Go-indented raw strings work with
-// tab-sensitive formats like YAML). Leading and trailing blank lines are
-// trimmed. An optional second argument specifies the number of spaces to
+// Tabs are expanded to four spaces first, and leading and trailing blank lines
+// are trimmed. An optional second argument specifies the number of spaces to
 // preserve in front of each non-empty line after dedenting.
 func Dedent(s string, indent ...int) string {
 	s = strings.ReplaceAll(s, "\t", "    ")
@@ -27,11 +26,11 @@ func Dedent(s string, indent ...int) string {
 		}
 	}
 
-	if minIndent != 0 && minIndent != math.MaxInt {
-		for i, line := range lines {
-			if len(line) >= minIndent {
-				lines[i] = line[minIndent:]
-			}
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			lines[i] = ""
+		} else if minIndent != 0 && minIndent != math.MaxInt {
+			lines[i] = line[minIndent:]
 		}
 	}
 

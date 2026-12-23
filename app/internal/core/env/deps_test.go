@@ -3,17 +3,18 @@ package env
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
-
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/v2/app/internal/lib/process"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/lib/process"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // secretPrefix marks values the fake resolver treats as secret references.
@@ -21,12 +22,10 @@ const secretPrefix = "secret://"
 
 // fakeNamespaces is an in-memory NamespaceReader keyed by include path.
 type fakeNamespaces struct {
-	// bases maps an include path to its base data.
-	bases map[string]map[string]any
-	// overlays maps an include path and environment to overlay data.
-	overlays map[string]map[string]map[string]any
-	// baseReads counts LoadBase calls.
-	baseReads int
+	// files maps an include path to its raw YAML bytes.
+	files map[string][]byte
+	// reads counts Load calls.
+	reads int
 }
 
 // fakeResolver resolves "secret://" references from a plaintext table.
@@ -64,50 +63,27 @@ type fakeExecutor struct {
 // newFakeNamespaces returns an empty namespace reader.
 func newFakeNamespaces() *fakeNamespaces {
 	return &fakeNamespaces{
-		bases:    make(map[string]map[string]any),
-		overlays: make(map[string]map[string]map[string]any),
+		files: make(map[string][]byte),
 	}
 }
 
-// base sets an include's base document from YAML.
+// base sets an include's single-file namespace document from YAML.
 func (f *fakeNamespaces) base(t *testing.T, include, text string) *fakeNamespaces {
 	t.Helper()
-	f.bases[include] = parseYAML(t, text)
+	f.files[include] = []byte(testutil.YAML(text))
 	return f
 }
 
-// overlay sets an include's overlay document from YAML.
-func (f *fakeNamespaces) overlay(
-	t *testing.T, include, environment, text string,
-) *fakeNamespaces {
-	t.Helper()
-	if f.overlays[include] == nil {
-		f.overlays[include] = make(map[string]map[string]any)
-	}
-	f.overlays[include][environment] = parseYAML(t, text)
-	return f
-}
-
-// LoadBase implements NamespaceReader.
-func (f *fakeNamespaces) LoadBase(include string) (NamespaceData, error) {
-	f.baseReads++
-	data, ok := f.bases[include]
+// Load implements NamespaceReader.
+func (f *fakeNamespaces) Load(include string) (namespace.File, error) {
+	f.reads++
+	data, ok := f.files[include]
 	if !ok {
-		return NamespaceData{}, fmt.Errorf("loading %s.yaml: %w", include, os.ErrNotExist)
+		return namespace.File{}, fmt.Errorf(
+			"loading %s.yaml: %w", include, os.ErrNotExist,
+		)
 	}
-	return NamespaceData{Data: data, SourcePath: include + ".yaml"}, nil
-}
-
-// LoadOverlay implements NamespaceReader.
-func (f *fakeNamespaces) LoadOverlay(
-	include, environment string,
-) (NamespaceData, bool, error) {
-	path := include + "." + environment + ".yaml"
-	data, ok := f.overlays[include][environment]
-	if !ok {
-		return NamespaceData{SourcePath: path}, false, nil
-	}
-	return NamespaceData{Data: data, SourcePath: path}, true, nil
+	return namespace.File{Data: data, SourcePath: include + ".yaml"}, nil
 }
 
 // Resolve implements ValueResolver.
@@ -149,7 +125,9 @@ func (r fakeResolver) Evaluate(raw, _ string) value.Evaluation {
 }
 
 // open implements Dependencies.NewValueResolver.
-func (o *fakeOpener) open(params ResolverParams) (ValueResolver, error) {
+func (o *fakeOpener) open(
+	params resolve.ResolverParams,
+) (resolve.ValueResolver, error) {
 	o.calls++
 	o.reveal = params.Reveal
 	return fakeResolver{
@@ -166,23 +144,23 @@ func (e *fakeExecutor) run(command process.Command) error {
 	return e.err
 }
 
-// parseYAML decodes a dedented YAML mapping.
-func parseYAML(t *testing.T, text string) map[string]any {
-	t.Helper()
-	m := make(map[string]any)
-	if err := yaml.Unmarshal([]byte(str.Dedent(text)), &m); err != nil {
-		t.Fatalf("parsing YAML: %v", err)
-	}
-	return m
-}
-
 // hostOf returns a lookup over KEY=value pairs.
 func hostOf(environ ...string) *hostenv.Lookup {
 	return hostenv.From(environ)
 }
 
-// hostVars returns the variables of KEY=value pairs as an operation's host map.
-func hostVars(environ ...string) map[string]hostenv.Var {
-	vars, _ := hostOf(environ...).All()
-	return vars
+// fileHostOf returns a lookup over a local env file with content and the given
+// process KEY=value pairs, plus the file path.
+func fileHostOf(
+	t *testing.T, content string, environ ...string,
+) (lookup *hostenv.Lookup, path string) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "envx.local.env")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return hostenv.NewLookup(hostenv.Options{
+		File:    path,
+		Environ: func() []string { return environ },
+	}), path
 }

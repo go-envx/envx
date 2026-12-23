@@ -9,16 +9,16 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/scaffold"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/validate"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
-	"github.com/go-envx/envx/v2/app/internal/testutil"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/scaffold"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/validate"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // minimalWorkspace is the read-only composition fixture.
@@ -128,8 +128,8 @@ func TestNewEnvServiceReadsHostOnce(t *testing.T) {
 	}
 	getParams.Reveal = false
 	got, err = service.Get(getParams)
-	if err != nil || got.Value != "secret://app/token" {
-		t.Errorf("masked Get = %q, %v; want secret://app/token", got.Value, err)
+	if err != nil || got.Value != "${secret://app/token}" {
+		t.Errorf("masked Get = %q, %v; want ${secret://app/token}", got.Value, err)
 	}
 }
 
@@ -202,7 +202,7 @@ func TestRotateKeypairWithProcessKeyWritesFileAndWarns(t *testing.T) {
 	}
 }
 
-// localKeysWorkspace returns a workspace with a secret and a {{REGION}}
+// localKeysWorkspace returns a workspace with a secret and a ${REGION}
 // reference to resolve, and its private key removed from envx.local.keys.
 func localKeysWorkspace(t *testing.T) (dir, key string) {
 	t.Helper()
@@ -232,12 +232,15 @@ func localKeysWorkspace(t *testing.T) (dir, key string) {
 	if err := os.Remove(keysPath); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(dir, "env", "app.yaml"),
-		"greeting: hello\ntoken: secret://app/token\nurl: \"api.{{REGION}}\"\n")
+	writeFile(t, filepath.Join(dir, "env", "app.yaml"), testutil.YAML(`
+		greeting: hello
+		token: ${secret://app/token}
+		url: "api.${REGION}"
+	`))
 	return dir, key
 }
 
-// TestLocalFilesFeedGet verifies the local env file supplies {{VAR}} values,
+// TestLocalFilesFeedGet verifies the local env file supplies ${VAR} values,
 // the local keys file supplies the private key, and the process environment
 // wins over both.
 func TestLocalFilesFeedGet(t *testing.T) {
@@ -307,23 +310,22 @@ func TestNewEnvServiceRegistersDeclaredProviders(t *testing.T) {
 	t.Parallel()
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
-	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), strings.Join([]string{
-		"environments: [dev]",
-		"secrets:",
-		"  op: {}",
-		"  bws: {}",
-		"  passwordstate: {}",
-		"projects:",
-		"  app:",
-		"    includes: [env/app]",
-		"",
-	}, "\n"))
-	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), strings.Join([]string{
-		"one: op://vault/item/field",
-		"two: bws://project/key",
-		"three: passwordstate://42",
-		"",
-	}, "\n"))
+	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), testutil.YAML(`
+		environments: [dev]
+		secrets:
+		  op: {}
+		  bws: {}
+		  passwordstate: {}
+		projects:
+		  app:
+		    includes: [env/app]
+	`))
+	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), testutil.YAML(`
+		one: op://vault/item/field
+		two: bws://project/key
+		three: ${passwordstate://42}
+		four: passwordstate://42
+	`))
 	f, _ := countingFactory()
 	service, err := f.NewEnvService(workspaceDir)
 	if err != nil {
@@ -348,9 +350,14 @@ func TestNewEnvServiceRegistersDeclaredProviders(t *testing.T) {
 		t.Errorf("bws evaluation = %+v, want masked secret", bws)
 	}
 	pws := entries["THREE"].Evaluation
-	if pws.Kind != value.Secret || pws.Value != "passwordstate://42" ||
+	if pws.Kind != value.Secret || pws.Value != "${passwordstate://42}" ||
 		!pws.Diagnostic.IsZero() {
 		t.Errorf("passwordstate evaluation = %+v, want masked secret", pws)
+	}
+	bare := entries["FOUR"].Evaluation
+	if bare.Kind != value.Secret || bare.Value != "passwordstate://42" ||
+		!bare.Diagnostic.IsZero() {
+		t.Errorf("bare passwordstate evaluation = %+v, want masked secret", bare)
 	}
 }
 
@@ -384,22 +391,20 @@ func TestNewValidateServiceChecksProvidersOffline(t *testing.T) {
 	t.Parallel()
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
-	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), strings.Join([]string{
-		"environments: [dev, prod]",
-		"secrets:",
-		"  bws: {project: {dev: app}}",
-		"  passwordstate: {}",
-		"projects:",
-		"  app:",
-		"    includes: [env/app]",
-		"",
-	}, "\n"))
-	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), strings.Join([]string{
-		"one: bws://project/key",
-		"two: bws://BARE_KEY",
-		"three: passwordstate://42",
-		"",
-	}, "\n"))
+	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), testutil.YAML(`
+		environments: [dev, prod]
+		secrets:
+		  bws: {project: {dev: app}}
+		  passwordstate: {}
+		projects:
+		  app:
+		    includes: [env/app]
+	`))
+	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), testutil.YAML(`
+		one: ${bws://project/key}
+		two: ${bws://BARE_KEY}
+		three: ${passwordstate://42}
+	`))
 	f, _ := countingFactory()
 	service, err := f.NewValidateService(workspaceDir)
 	if err != nil {
@@ -435,15 +440,14 @@ func TestCipherIsRequiredOnlyByConsumers(t *testing.T) {
 	t.Parallel()
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
-	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), strings.Join([]string{
-		"environments: [dev]",
-		"secrets:",
-		"  cipher: rot13",
-		"projects:",
-		"  app:",
-		"    includes: [env/app]",
-		"",
-	}, "\n"))
+	writeFile(t, filepath.Join(workspaceDir, "envx.yaml"), testutil.YAML(`
+		environments: [dev]
+		secrets:
+		  cipher: rot13
+		projects:
+		  app:
+		    includes: [env/app]
+	`))
 	f, _ := countingFactory()
 
 	if _, err := f.NewEnvService(workspaceDir); err == nil {
@@ -572,16 +576,15 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 
 	workspaceDir := testutil.CopyDir(t, minimalWorkspace)
 	manifestPath := filepath.Join(workspaceDir, "envx.yaml")
-	writeFile(t, manifestPath, strings.Join([]string{
-		"environments: [dev]",
-		"secrets:",
-		"  cipher: nacl-box",
-		"projects:",
-		"  app:",
-		"    includes:",
-		"      - env/app",
-		"",
-	}, "\n"))
+	writeFile(t, manifestPath, testutil.YAML(`
+		environments: [dev]
+		secrets:
+		  cipher: nacl-box
+		projects:
+		  app:
+		    includes:
+		      - env/app
+	`))
 
 	f, _ := countingFactory()
 	secSvc, err := f.NewSecretsService(workspaceDir)
@@ -602,16 +605,15 @@ func TestExistingGroupSurvivesDefaultCipherChange(t *testing.T) {
 	}
 
 	// Switch workspace default cipher to age-pq1.
-	writeFile(t, manifestPath, strings.Join([]string{
-		"environments: [dev]",
-		"secrets:",
-		"  cipher: age-pq1",
-		"projects:",
-		"  app:",
-		"    includes:",
-		"      - env/app",
-		"",
-	}, "\n"))
+	writeFile(t, manifestPath, testutil.YAML(`
+		environments: [dev]
+		secrets:
+		  cipher: age-pq1
+		projects:
+		  app:
+		    includes:
+		      - env/app
+	`))
 
 	secSvc, err = f.NewSecretsService(workspaceDir)
 	if err != nil {

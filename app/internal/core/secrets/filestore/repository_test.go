@@ -7,19 +7,21 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets/filestore"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
-	"github.com/go-envx/envx/v2/app/internal/testutil"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets/filestore"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 const (
+	// envelopeA is a valid sample encrypted envelope fixture.
 	envelopeA = "encrypted-age-pq1:00000000:AAEC"
+	// envelopeB is a second valid sample encrypted envelope fixture.
 	envelopeB = "encrypted-age-pq1:00000000:AwQF"
 )
 
-var sampleDocument = str.Dedent(`
+// sampleDocument is a multi-group secrets YAML fixture with comments.
+var sampleDocument = testutil.YAML(`
 	# managed by envx
 	public-keys:
 	  API: pub-api
@@ -31,7 +33,7 @@ var sampleDocument = str.Dedent(`
 	    OLD: legacy
 	  web:
 	    KEY: encrypted-age-pq1:00000000:AwQF
-`) + "\n"
+`)
 
 // newRepository returns a repository over a temp document seeded with content.
 func newRepository(

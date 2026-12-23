@@ -5,7 +5,7 @@
 # can copy the binary out of it in a build stage, instead of downloading and
 # verifying a release archive themselves:
 #
-#   COPY --from=ghcr.io/go-envx/envx:2.0.0 /envx /usr/local/bin/envx
+#   COPY --from=ghcr.io/go-envx/envx:3.0.0 /envx /usr/local/bin/envx
 #
 # The release workflows build the Linux binaries via GoReleaser and extract
 # the verified binaries per platform into the build context. Do NOT add a build

@@ -49,6 +49,9 @@ The examples below use this `api` workspace:
       - development
       - production
 
+    secrets:
+      bws: {}
+
     projects:
       api:
         includes:
@@ -63,18 +66,12 @@ The examples below use this `api` workspace:
   <Fragment slot="files">
     ```yaml
     # app.yaml
-    api_token: # set per environment
-    ```
-
-    ```yaml
-    # app.development.yaml
-    dev_email: ""
-    api_token: bws://00000000-0000-0000-0000-000000000000
-    ```
-
-    ```yaml
-    # app.production.yaml
-    api_token: bws://11111111-1111-1111-1111-111111111111
+    dev_email:
+      development: ""
+    api_token:
+      $required: true
+      development: bws://00000000-0000-0000-0000-000000000000
+      production: bws://11111111-1111-1111-1111-111111111111
     ```
   </Fragment>
 </ExampleBox>
@@ -88,12 +85,12 @@ envx get api DEV_EMAIL
 # dev@example.com
 ```
 
-Inspect its source with [`explain`](../../commands/explain/). Source paths are relative to the workspace by default, or absolute with `--absolute` (and when the file lies outside the workspace):
+Inspect its source with [`explain`](../../commands/explain/). Host values are masked by default (pass `--reveal` to show them in the `RESOLVED` column), and source paths are relative to the workspace by default, or absolute with `--absolute` (and when the file lies outside the workspace):
 
 ```sh
 envx explain api DEV_EMAIL
-# KEY        TYPE    VALUE            SOURCE          STATUS
-# DEV_EMAIL  config  dev@example.com  envx.local.env  OK
+# KEY        TYPE    VALUE  SOURCE          STATUS
+# DEV_EMAIL  config         envx.local.env  OK
 ```
 
 When the same key is set in the process environment, the process environment wins and `explain` reports `(process)`:
@@ -102,16 +99,16 @@ When the same key is set in the process environment, the process environment win
   <TabItem label="macOS, Linux">
     ```sh
     DEV_EMAIL=hello@example.com envx explain api DEV_EMAIL
-    # KEY        TYPE    VALUE              SOURCE     STATUS
-    # DEV_EMAIL  config  hello@example.com  (process)  OK
+    # KEY        TYPE    VALUE  SOURCE     STATUS
+    # DEV_EMAIL  config         (process)  OK
     ```
   </TabItem>
   <TabItem label="Windows">
     ```powershell
     $env:DEV_EMAIL = 'hello@example.com'
     envx explain api DEV_EMAIL
-    # KEY        TYPE    VALUE              SOURCE     STATUS
-    # DEV_EMAIL  config  hello@example.com  (process)  OK
+    # KEY        TYPE    VALUE  SOURCE     STATUS
+    # DEV_EMAIL  config         (process)  OK
     Remove-Item Env:DEV_EMAIL
     ```
   </TabItem>

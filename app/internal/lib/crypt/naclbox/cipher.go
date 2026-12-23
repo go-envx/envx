@@ -1,4 +1,3 @@
-// Package naclbox implements NaCl sealed-box encryption using Curve25519.
 package naclbox
 
 import (
@@ -10,12 +9,13 @@ import (
 	"golang.org/x/crypto/curve25519"
 	boxpkg "golang.org/x/crypto/nacl/box"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
 )
 
 // Algorithm identifies the NaCl Box encryption algorithm.
 const Algorithm = "nacl-box"
 
+// keySize is the byte length of a Curve25519 public or private key.
 const keySize = 32
 
 // Cipher implements cryptographic operations with anonymous NaCl sealed boxes.
@@ -23,7 +23,7 @@ const keySize = 32
 // value is usable.
 type Cipher struct{}
 
-// Algorithm identifies the envelope algorithm produced by the NaCl Box cipher.
+// Algorithm returns the algorithm identifier for the NaCl Box cipher.
 func (Cipher) Algorithm() string {
 	return Algorithm
 }

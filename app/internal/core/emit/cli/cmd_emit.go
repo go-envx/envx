@@ -5,15 +5,16 @@ import (
 	"io"
 	"path/filepath"
 
-	"github.com/go-envx/envx/v2/app/internal/core/emit"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/atomicfile"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/emit"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/atomicfile"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the emit command.
 const (
 	emitUsage = "emit <project> --target <format>"
 	emitShort = "Render a resolved environment to a delivery target"
@@ -65,10 +66,8 @@ func NewEmitCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(emitExample, 2),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments.
 			project := args[0]
 
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			options := emit.EmitOptions{
 				Target: emit.Target(targetFlag.Value(cmd)),
@@ -79,10 +78,8 @@ func NewEmitCommand(f Factory) *cobra.Command {
 			outputPath := outputFlag.Value(cmd)
 			settings := workspacecli.Settings(cmd)
 
-			// Fail fast, before any decryption, if the output directory is missing —
-			// emit writes the named file but does not create directories, so a bad
-			// path is surfaced clearly rather than as a temp-file error after the
-			// work is done.
+			// Fail fast before decryption if the output directory is missing, since
+			// emit writes the file without creating parent directories.
 			if outputPath != "" {
 				dir := filepath.Dir(outputPath)
 				if err := filex.AssertDirectoryExists(dir); err != nil {
@@ -90,14 +87,11 @@ func NewEmitCommand(f Factory) *cobra.Command {
 				}
 			}
 
-			// Obtain the emit service using the configuration path.
 			emitService, err := f.NewEmitService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Render the environment. Emit validates the options first and fails
-			// closed, so a value that cannot be resolved aborts before any output.
 			result, err := emitService.Emit(emit.EmitParams{
 				Project:  project,
 				Options:  options,
@@ -107,22 +101,19 @@ func NewEmitCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			// Initialize the console printer for output. It carries the confirmation
-			// and the secret-file warning, while the rendered manifest itself goes to
-			// stdout unstyled so it stays pipe-clean.
+			// Use the printer for status messages while raw output goes directly to
+			// stdout.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the rendered result to stdout or the chosen file.
 			return outputEmit(
 				console, cmd.OutOrStdout(), result, outputPath, project, options,
 			)
 		},
 	}
 
-	// Bind the command-line flags.
 	targetFlag.Bind(cmd)
 	onlyFlag.Bind(cmd)
 	nameFlag.Bind(cmd)
@@ -134,11 +125,9 @@ func NewEmitCommand(f Factory) *cobra.Command {
 	return cmd
 }
 
-// outputEmit delivers the rendered bytes: to stdout when outputPath is empty, or
-// atomically to the file otherwise. Emitting to stdout stays quiet so the
-// manifest can be piped cleanly; the confirmation is reserved for a file target,
-// and when that file carries secret material a warning follows it, since the
-// written file is unencrypted and must not be committed.
+// outputEmit writes the rendered bytes to stdout when outputPath is empty, or
+// atomically to outputPath with private permissions otherwise. File output logs
+// a confirmation and, when secrets are present, a stderr warning.
 func outputEmit(
 	console *printer.Printer,
 	stdout io.Writer,
@@ -152,13 +141,12 @@ func outputEmit(
 		return err
 	}
 
-	// The render may carry plaintext secrets, so persist it with private
-	// permissions rather than the world-readable default.
+	// Persist with private permissions because the output may carry plaintext
+	// secrets.
 	if err := atomicfile.WritePrivate(outputPath, result.Data); err != nil {
 		return err
 	}
 
-	// Confirm where the file landed; a k8s-bundle also points to the volume docs.
 	slice := "config and secrets"
 	switch options.Only {
 	case emit.OnlySecrets:
@@ -174,9 +162,6 @@ func outputEmit(
 		return err
 	}
 
-	// When the file carries secret material — the values are unencrypted
-	// (plaintext, or base64 in a Secret) — add a blank line and a stderr caution
-	// not to commit it.
 	if !result.ContainsSecrets {
 		return nil
 	}

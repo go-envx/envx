@@ -23,15 +23,32 @@ tasks:
       - mise use --global 1password-cli@latest
       - mise use --global bitwarden-secrets-manager@latest
 
-  check:
-    desc: Lint and format files across the repository with Biome
+  fix:
+    desc: Format and auto-fix the whole repository (Biome and Go)
     cmds:
       - pnpm exec biome check . --write
+      - task: envx:fix
 
-  ci:
-    desc: Run Biome CI checks across the repository
+  lint:
+    desc: Check formatting and lint across the repository with Biome (read-only)
     cmds:
       - pnpm exec biome ci .
+
+  check:
+    desc: Run every read-only check across the repository
+    cmds:
+      - task: lint
+      - task: envx:check
+      - task: docs:check
+
+  ci:
+    desc: Run every check, test, and build that CI runs through Task
+    cmds:
+      - task: check
+      - task: envx:test
+      - task: npm:test
+      - task: docs:build
+      - task: npm:build
 
   clean:
     desc: Remove build output

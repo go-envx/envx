@@ -6,8 +6,8 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/v2/app/internal/core/pack"
-	"github.com/go-envx/envx/v2/app/internal/lib/cliflags"
+	"github.com/go-envx/envx/v3/app/internal/core/pack"
+	"github.com/go-envx/envx/v3/app/internal/lib/cliflags"
 )
 
 // Flags local to the pack command.
@@ -42,5 +42,6 @@ var (
 
 // Factory defines the capabilities required for the pack command.
 type Factory interface {
+	// NewPackService creates a pack service for the given configuration path.
 	NewPackService(configPath string) (*pack.Service, error)
 }

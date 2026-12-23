@@ -10,13 +10,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/atomicfile"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"github.com/go-envx/envx/v2/app/internal/lib/git"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/atomicfile"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/lib/git"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 )
 
 var _ secrets.Keys = (*Repository)(nil)
@@ -29,7 +29,9 @@ const (
 	// FileVar overrides the local keys file path.
 	FileVar = "ENVX_LOCAL_KEYS_PATH"
 
+	// defaultFilename is the fallback local keys file name.
 	defaultFilename = "envx.local.keys"
+	// timestampLayout formats UTC creation timestamps in the keys file.
 	timestampLayout = "2006-01-02 15:04:05"
 )
 
@@ -52,7 +54,9 @@ type Repository struct {
 
 // entry is one parsed private key.
 type entry struct {
-	id    string
+	// id is the keypair identifier parsed from the private key.
+	id string
+	// value is the raw private key string.
 	value string
 }
 

@@ -3,25 +3,26 @@ package cli
 import (
 	"fmt"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/arg"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/arg"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the explain command.
 const (
 	explainUsage = "explain <project> [key]"
 	explainShort = "Show where each resolved value came from"
 	explainLong  = `
 		Explain resolves a project's environment and reports, for each key, its
-		type, literal value, the file it was resolved from, and a resolution
-		status. It never aborts on a failed value: an unresolved key is reported
-		through its status and the command still exits 0. With no key it explains
-		every key; with a key it explains just that one.
+		type, literal value, the file and line it was resolved from, and a
+		resolution status. It never aborts on a failed value: an unresolved key is
+		reported through its status and the command still exits 0. With no key it
+		explains every key; with a key it explains just that one.
 
 		Secret references are classified without materializing plaintext by
 		default; pass --reveal to add a RESOLVED column with their decrypted
@@ -46,24 +47,20 @@ func NewExplainCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(explainExample, 2),
 		Args:    cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments.
 			project := args[0]
 			key := arg.Optional(args, 1)
 
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			reveal := revealFlag.Value(cmd)
 			absolute := absoluteFlag.Value(cmd)
 			output := outputFlag.Value(cmd)
 			settings := workspacecli.Settings(cmd)
 
-			// Obtain the environment service using the configuration path.
 			envService, err := f.NewEnvService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Perform the environment explain operation.
 			result, err := envService.Explain(env.ExplainParams{
 				Project: project,
 				Key:     key,
@@ -74,18 +71,15 @@ func NewExplainCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the environment explain operation.
 			return outputExplain(console, &result, output, reveal, absolute)
 		},
 	}
 
-	// Bind the command-line flags.
 	outputFlag.Bind(cmd)
 	revealFlag.Bind(cmd)
 	absoluteFlag.Bind(cmd)
@@ -96,8 +90,11 @@ func NewExplainCommand(f Factory) *cobra.Command {
 
 // explainRenderer renders an ExplainResult to the console.
 type explainRenderer struct {
-	console  *printer.Printer
-	reveal   bool
+	// console writes formatted output to the command streams.
+	console *printer.Printer
+	// reveal includes resolved plaintext values in the output.
+	reveal bool
+	// absolute formats source paths as absolute paths instead of relative ones.
 	absolute bool
 }
 

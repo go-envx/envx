@@ -3,41 +3,69 @@ package cli
 import (
 	"path/filepath"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
-// explainResultJSON is the machine-readable envelope for JSON output.
+// explainResultJSON is the JSON representation of an explain result.
 type explainResultJSON struct {
+	// Summary aggregates the diagnostic counts for the explanation.
 	Summary explainSummaryJSON `json:"summary"`
+	// Entries lists the explained environment variables.
 	Entries []explainEntryJSON `json:"entries"`
 }
 
-// explainSummaryJSON is the tagged view of the aggregated diagnostic outcome.
+// explainSummaryJSON is the JSON representation of an explanation summary.
 type explainSummaryJSON struct {
+	// Severity is the overall diagnostic severity label.
 	Severity string `json:"severity"`
-	Errors   int    `json:"errors"`
-	Warnings int    `json:"warnings"`
+	// Errors is the number of entries at error severity.
+	Errors int `json:"errors"`
+	// Warnings is the number of entries at warning severity.
+	Warnings int `json:"warnings"`
 }
 
-// explainEntryJSON is the exported, tagged view of an entry used for JSON output.
+// explainEntryJSON is the JSON representation of an explained entry.
 type explainEntryJSON struct {
-	Key        string            `json:"key"`
-	Type       string            `json:"type"`
-	Value      string            `json:"value"`
-	Source     string            `json:"source"`
-	SourceKind string            `json:"sourceKind"`
-	SourceKey  string            `json:"sourceKey"`
-	Shadowed   []string          `json:"shadowed,omitempty"`
-	Status     explainStatusJSON `json:"status"`
-	Resolved   *string           `json:"resolved,omitempty"`
+	// Key is the environment variable name.
+	Key string `json:"key"`
+	// Type is the classified value kind.
+	Type string `json:"type"`
+	// Internal reports whether the key is marked internal.
+	Internal bool `json:"internal,omitempty"`
+	// Value is the declared raw value.
+	Value string `json:"value"`
+	// Source is the winning source.
+	Source explainSourceJSON `json:"source"`
+	// Shadowed lists the sources overridden by the winner, oldest first.
+	Shadowed []explainSourceJSON `json:"shadowed,omitempty"`
+	// Status is the resolution diagnostic for the entry.
+	Status explainStatusJSON `json:"status"`
+	// Resolved holds the decrypted plaintext when revealed and resolved.
+	Resolved *string `json:"resolved,omitempty"`
 }
 
-// explainStatusJSON is the tagged view of a resolution outcome for JSON output.
+// explainSourceJSON is the JSON representation of a value source.
+type explainSourceJSON struct {
+	// Kind identifies the kind of source.
+	Kind string `json:"kind"`
+	// Path is the source file; omitted for a process variable.
+	Path string `json:"path,omitempty"`
+	// Key is the key name in the source.
+	Key string `json:"key"`
+	// Line is the line in a namespace file; omitted for a host value.
+	Line int `json:"line,omitempty"`
+}
+
+// explainStatusJSON is the JSON representation of an entry resolution status.
 type explainStatusJSON struct {
+	// Severity is the diagnostic severity label.
 	Severity string `json:"severity"`
-	Code     string `json:"code"`
-	Message  string `json:"message,omitempty"`
+	// Code is the diagnostic status code.
+	Code string `json:"code"`
+	// Message describes the diagnostic finding when present.
+	Message string `json:"message,omitempty"`
 }
 
 // json writes the summary and entries as JSON.
@@ -62,17 +90,9 @@ func (r explainRenderer) toEntryJSON(
 	e *env.ExplainEntry,
 	workspaceDir string,
 ) explainEntryJSON {
-	source := e.Origin.Winner.Path
-	if !r.absolute {
-		source = filepath.ToSlash(filex.RelativeTo(workspaceDir, source))
-	}
-	shadowed := make([]string, 0, len(e.Origin.Shadowed))
+	shadowed := make([]explainSourceJSON, 0, len(e.Origin.Shadowed))
 	for _, s := range e.Origin.Shadowed {
-		path := s.Path
-		if !r.absolute {
-			path = filepath.ToSlash(filex.RelativeTo(workspaceDir, path))
-		}
-		shadowed = append(shadowed, path)
+		shadowed = append(shadowed, r.toSourceJSON(s, workspaceDir))
 	}
 
 	var resolved *string
@@ -82,18 +102,34 @@ func (r explainRenderer) toEntryJSON(
 
 	status := r.status(e)
 	return explainEntryJSON{
-		Key:        e.Key,
-		Type:       e.Evaluation.Kind.String(),
-		Value:      e.Raw,
-		Source:     source,
-		SourceKind: e.Origin.Winner.Kind.String(),
-		SourceKey:  e.Origin.Winner.Key,
-		Shadowed:   shadowed,
+		Key:      e.Key,
+		Type:     e.Evaluation.Kind.String(),
+		Internal: e.Internal,
+		Value:    e.Raw,
+		Source:   r.toSourceJSON(e.Origin.Winner, workspaceDir),
+		Shadowed: shadowed,
 		Status: explainStatusJSON{
 			Severity: status.Level.DisplayString(),
 			Code:     string(status.Code),
 			Message:  status.Message,
 		},
 		Resolved: resolved,
+	}
+}
+
+// toSourceJSON converts a value source to its tagged JSON view.
+func (r explainRenderer) toSourceJSON(
+	s resolve.Source,
+	workspaceDir string,
+) explainSourceJSON {
+	path := s.Path
+	if path != "" && !r.absolute {
+		path = filepath.ToSlash(filex.RelativeTo(workspaceDir, path))
+	}
+	return explainSourceJSON{
+		Kind: s.Kind.String(),
+		Path: path,
+		Key:  s.Key,
+		Line: s.Line,
 	}
 }

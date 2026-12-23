@@ -1,10 +1,10 @@
 ---
 title: envx
-description: Layered, composable environment management for multi-project workspaces.
+description: Replace scattered .env files with validated YAML configs shared across projects and environments.
 template: splash
 hero:
-  title: One manifest. Every environment.
-  tagline: Compose per-project environments from reusable YAML layers, keep secrets encrypted or in your vault, and trace every resolved value back to its source.
+  title: Environment variables, without the .env sprawl
+  tagline: Replace scattered .env files with validated YAML configs shared across projects and environments, with secrets encrypted in Git or pulled from your vault.
   image:
     file: ../../assets/logo.png
     alt: envx logo
@@ -29,8 +29,8 @@ import TemplateExplorer from '#components/TemplateExplorer.astro'
       <div class="landing-pillar-icon">
         <Icon name="puzzle" size="1.25rem" aria-hidden="true" />
       </div>
-      <h3>Composable layers</h3>
-      <p>Build each project from reusable YAML namespaces plus small per-environment overlays. Last one wins.</p>
+      <h3>Config that lives in Git</h3>
+      <p>Keep config for every project and environment in Git as validated YAML, without needing an external config manager.</p>
       <ul class="landing-pillar-links">
         <li><a href="configuration/schema/"><code>envx.yaml</code> reference</a></li>
         <li><a href="commands/overview/">Command reference</a></li>
@@ -79,8 +79,8 @@ import TemplateExplorer from '#components/TemplateExplorer.astro'
 
 <section class="landing-section">
   <p class="landing-eyebrow">See a workspace</p>
-  <h2 class="landing-heading">Shared layers, per-environment overlays, encrypted secrets</h2>
-  <p class="landing-lead">Browse a full workspace: two projects that share logging and auth settings, dev and prod overlays over each base, and encrypted prod secrets. Run the commands below to try it yourself, or start smaller with the <a href="guide/getting-started/#minimal">minimal workspace</a>.</p>
+  <h2 class="landing-heading">Shared namespaces, typed schemas, encrypted secrets</h2>
+  <p class="landing-lead">Browse a full workspace: two projects that share logging and auth settings, per-environment values inside each namespace file, and encrypted prod secrets. Run the commands below to try it yourself, or start smaller with the <a href="guide/getting-started/#minimal">minimal workspace</a>.</p>
 
   <Tabs syncKey="os">
     <TabItem label="macOS, Linux">

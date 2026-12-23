@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/emit"
-	"github.com/go-envx/envx/v2/app/internal/core/emit/format"
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/core/emit"
+	"github.com/go-envx/envx/v3/app/internal/core/emit/format"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
+	"gopkg.in/yaml.v3"
 )
 
 // entry builds a resolved entry.
@@ -131,9 +134,15 @@ func TestRenderSecretBundleKey(t *testing.T) {
 		Target: emit.TargetKubernetesBundle, Only: emit.OnlySecrets,
 	})
 	body := "{\n  \"API_KEY\": \"abc123\",\n  \"DB_PASSWORD\": \"s3cr3t\"\n}\n"
-	want := "apiVersion: v1\nkind: Secret\nmetadata:\n  name: api-secrets\n" +
-		"type: Opaque\ndata:\n  secrets.json: " +
-		base64.StdEncoding.EncodeToString([]byte(body)) + "\n"
+	want := testutil.YAML(`
+		apiVersion: v1
+		kind: Secret
+		metadata:
+		  name: api-secrets
+		type: Opaque
+		data:
+		  secrets.json: ` + base64.StdEncoding.EncodeToString([]byte(body)) + `
+	`)
 	if got != want {
 		t.Errorf("bundle = %q, want %q", got, want)
 	}
@@ -154,8 +163,14 @@ func TestRenderEmpty(t *testing.T) {
 		{options: emit.EmitOptions{Target: emit.TargetKubernetes}},
 		{
 			options: emit.EmitOptions{Target: emit.TargetKubernetes, Only: emit.OnlySecrets},
-			want: "apiVersion: v1\nkind: Secret\nmetadata:\n  name: api-secrets\n" +
-				"type: Opaque\ndata: {}\n",
+			want: testutil.YAML(`
+				apiVersion: v1
+				kind: Secret
+				metadata:
+				  name: api-secrets
+				type: Opaque
+				data: {}
+			`),
 		},
 	}
 	for _, tt := range tests {
@@ -221,5 +236,44 @@ func TestRenderRequiresName(t *testing.T) {
 	)
 	if !errors.Is(err, format.ErrUnknownTarget) || buffer.Len() != 0 {
 		t.Errorf("Render = %v, wrote %q", err, buffer.String())
+	}
+}
+
+// TestRenderConfigMapPreservesValues verifies ConfigMap values decode to
+// exactly what was resolved, including those yaml.v3 cannot write as block
+// scalars.
+func TestRenderConfigMapPreservesValues(t *testing.T) {
+	t.Parallel()
+
+	values := map[string]string{
+		"BLOCK":          "a\n\nb\n\n",
+		"LEADING_BREAK":  "\nbody",
+		"LEADING_BREAKS": "\n\n  body\n",
+		"ONLY_BREAK":     "\n",
+		"CRLF":           "a\r\nb\r\n",
+		"BOOL_LIKE":      "yes",
+		"NUMBER_LIKE":    "0123",
+	}
+	entries := make([]env.ExplainEntry, 0, len(values))
+	for key, text := range values {
+		entries = append(entries, entry(key, text, false))
+	}
+
+	out := render(t, entries, emit.EmitOptions{Target: emit.TargetKubernetes})
+	var got struct {
+		Data map[string]string `yaml:"data"`
+	}
+	if err := yaml.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("Unmarshal() error = %v\n%s", err, out)
+	}
+	if !maps.Equal(got.Data, values) {
+		t.Errorf("data = %q, want %q\n%s", got.Data, values, out)
+	}
+	for _, want := range []string{
+		"BLOCK: |+\n", `BOOL_LIKE: "yes"`, `NUMBER_LIKE: "0123"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
 	}
 }

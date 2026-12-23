@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
 // defaultFilename is the conventional workspace manifest filename.
@@ -28,9 +28,12 @@ type Params struct {
 
 // Repository loads the workspace manifest from the local filesystem.
 type Repository struct {
-	path     string
+	// path is the optional explicit manifest file or directory path.
+	path string
+	// filename is the manifest filename to search for.
 	filename string
-	workDir  string
+	// workDir is the starting directory for walk-up discovery.
+	workDir string
 }
 
 // New constructs a file-backed workspace repository.

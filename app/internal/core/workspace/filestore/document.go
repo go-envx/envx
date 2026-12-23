@@ -7,14 +7,14 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/strictyaml"
-	"github.com/go-envx/envx/v2/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/strictyaml"
+	"github.com/go-envx/envx/v3/app/internal/lib/yamlx"
 )
 
 const (
-	// defaultErrorIndent is the number of spaces used to indent follow-up error
-	// lines under the printer's "ERROR:" label.
+	// defaultErrorIndent is the number of spaces used to indent continuation
+	// error lines.
 	defaultErrorIndent = 3
 
 	// defaultManifestIndent is the block indentation applied when a manifest document
@@ -65,11 +65,11 @@ func parseDocument(data []byte, path string) (*workspace.Workspace, error) {
 	return ws, nil
 }
 
-// formatDecodeError translates a strictyaml failure into a manifest-domain error
-// aligned with the CLI printer and referencing SchemaDocsURL for unknown keys.
+// formatDecodeError translates a strictyaml failure into a manifest-domain
+// error, appending SchemaDocsURL for unknown keys.
 func formatDecodeError(err error) error {
-	var decErr *strictyaml.DecodeError
-	if !errors.As(err, &decErr) {
+	decErr, ok := errors.AsType[*strictyaml.DecodeError](err)
+	if !ok {
 		return fmt.Errorf("parsing manifest: %w", err)
 	}
 

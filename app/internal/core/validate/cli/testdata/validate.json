@@ -1,7 +1,7 @@
 {
   "summary": {
     "failed": true,
-    "errors": 1,
+    "errors": 2,
     "warnings": 1
   },
   "findings": [
@@ -9,9 +9,21 @@
       "severity": "error",
       "project": "api",
       "environment": "production",
-      "key": "PASSWORD",
+      "key": "DB_PASSWORD",
+      "yamlKey": "db-password",
+      "source": "env/api.yaml:3",
       "code": "SECRET_REFERENCE_NOT_FOUND",
       "message": "no stored value for this reference"
+    },
+    {
+      "severity": "error",
+      "project": "web",
+      "environment": "production",
+      "key": "WEB_PORT",
+      "yamlKey": "port",
+      "source": "env/web.yaml:7",
+      "code": "INVALID_VARIABLE_VALUE",
+      "message": "must be a valid port (1-65535)"
     },
     {
       "severity": "warning",

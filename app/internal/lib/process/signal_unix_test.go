@@ -12,10 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/exitcode"
-	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
+	"github.com/go-envx/envx/v3/app/internal/lib/exitcode"
+	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
 )
 
+// TestRunSignaledExitCode verifies a child killed by SIGINT maps to exit code
+// 130 (128 + SIGINT).
 func TestRunSignaledExitCode(t *testing.T) {
 	t.Parallel()
 
@@ -36,6 +38,8 @@ func TestRunSignaledExitCode(t *testing.T) {
 	}
 }
 
+// signalHelperEnv selects the re-executed supervisor helper path in
+// TestRunForwardsSignalToChild.
 const signalHelperEnv = "ENVX_PROCESS_SIGNAL_HELPER"
 
 // TestRunForwardsSignalToChild re-executes the test binary as the supervising
@@ -88,6 +92,8 @@ func TestRunForwardsSignalToChild(t *testing.T) {
 	}
 }
 
+// TestShouldForward verifies signal forwarding rules for interactive and
+// non-interactive sessions.
 func TestShouldForward(t *testing.T) {
 	t.Parallel()
 

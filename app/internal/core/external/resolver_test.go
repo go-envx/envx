@@ -4,11 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
 )
 
 // newResolver builds a resolver over passthrough with the given providers.
@@ -31,6 +32,8 @@ func newResolver(
 	return r
 }
 
+// TestNewResolverRejectsInvalidProviders verifies NewResolver rejects nil,
+// unknown, and duplicate provider registrations.
 func TestNewResolverRejectsInvalidProviders(t *testing.T) {
 	t.Parallel()
 
@@ -56,6 +59,8 @@ func TestNewResolverRejectsInvalidProviders(t *testing.T) {
 	}
 }
 
+// TestResolveMasksWithoutFetching verifies a masking resolver returns
+// canonical references without calling providers.
 func TestResolveMasksWithoutFetching(t *testing.T) {
 	t.Parallel()
 
@@ -76,6 +81,8 @@ func TestResolveMasksWithoutFetching(t *testing.T) {
 	}
 }
 
+// TestResolveRevealsAndCaches verifies a revealing resolver fetches once and
+// caches the plaintext.
 func TestResolveRevealsAndCaches(t *testing.T) {
 	t.Parallel()
 
@@ -98,6 +105,7 @@ func TestResolveRevealsAndCaches(t *testing.T) {
 	}
 }
 
+// TestResolveCachesFailures verifies fetch errors are cached without retrying.
 func TestResolveCachesFailures(t *testing.T) {
 	t.Parallel()
 
@@ -116,6 +124,8 @@ func TestResolveCachesFailures(t *testing.T) {
 	}
 }
 
+// TestResolveEmptyValueIsUnresolved verifies an empty fetched value returns
+// ErrReferenceUnresolved.
 func TestResolveEmptyValueIsUnresolved(t *testing.T) {
 	t.Parallel()
 
@@ -129,6 +139,8 @@ func TestResolveEmptyValueIsUnresolved(t *testing.T) {
 	}
 }
 
+// TestResolveFailsFastAfterTimeout verifies a timed-out provider fails later
+// fetches immediately without affecting other providers.
 func TestResolveFailsFastAfterTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -153,6 +165,8 @@ func TestResolveFailsFastAfterTimeout(t *testing.T) {
 	}
 }
 
+// TestResolveInvalidReference verifies malformed references fail with
+// ErrInvalidReference and an invalid-reference finding.
 func TestResolveInvalidReference(t *testing.T) {
 	t.Parallel()
 
@@ -169,6 +183,8 @@ func TestResolveInvalidReference(t *testing.T) {
 	}
 }
 
+// TestResolveQualifiesWithoutFetching verifies qualification errors fail
+// before any provider fetch regardless of reveal mode.
 func TestResolveQualifiesWithoutFetching(t *testing.T) {
 	t.Parallel()
 
@@ -195,6 +211,8 @@ func TestResolveQualifiesWithoutFetching(t *testing.T) {
 	}
 }
 
+// TestResolveCachesByQualifiedReference verifies cache entries are keyed by
+// qualified reference across environments.
 func TestResolveCachesByQualifiedReference(t *testing.T) {
 	t.Parallel()
 
@@ -215,6 +233,8 @@ func TestResolveCachesByQualifiedReference(t *testing.T) {
 	}
 }
 
+// TestResolveMasksReferenceAsWritten verifies masking preserves the written
+// reference form rather than the qualified form.
 func TestResolveMasksReferenceAsWritten(t *testing.T) {
 	t.Parallel()
 
@@ -230,6 +250,8 @@ func TestResolveMasksReferenceAsWritten(t *testing.T) {
 	}
 }
 
+// TestEvaluateProviderRejectedReference verifies provider-returned
+// ErrInvalidReference maps to InvalidExternalReference.
 func TestEvaluateProviderRejectedReference(t *testing.T) {
 	t.Parallel()
 
@@ -242,41 +264,31 @@ func TestEvaluateProviderRejectedReference(t *testing.T) {
 	}
 }
 
-func TestResolveEscapedReference(t *testing.T) {
+// TestResolveUndeclaredProvider verifies references to undeclared providers are
+// rejected whether or not revealing, while every other scheme is delegated.
+func TestResolveUndeclaredProvider(t *testing.T) {
 	t.Parallel()
 
-	op := &fakeProvider{scheme: "op"}
-	r := newResolver(t, true, op)
+	for _, reveal := range []bool{false, true} {
+		r := newResolver(t, reveal, &fakeProvider{scheme: "op"})
 
-	got, err := r.Resolve(`\op://v/i/f`, "dev")
-	if err != nil || got != "op://v/i/f" {
-		t.Errorf("Resolve = %q, %v; want literal", got, err)
-	}
-	eval := r.Evaluate(`\op://v/i/f`, "dev")
-	want := value.Evaluation{Kind: value.Config, Value: "op://v/i/f", Resolved: true}
-	if eval != want {
-		t.Errorf("Evaluate = %+v, want %+v", eval, want)
-	}
-	if len(op.calls) != 0 {
-		t.Errorf("provider called %v for a literal", op.calls)
-	}
-}
+		got, err := r.Resolve("bws://id", "dev")
+		if err == nil || got != "" || !strings.Contains(err.Error(), `"bws" provider`) {
+			t.Errorf("Resolve = %q, %v; want an error naming bws", got, err)
+		}
+		eval := r.Evaluate("bws://id", "dev")
+		if eval.Kind != value.Secret || eval.Resolved ||
+			eval.Diagnostic.Code != diagnostic.ExternalProviderNotEnabled {
+			t.Errorf("Evaluate = %+v, want an unresolved not-enabled secret", eval)
+		}
 
-func TestResolveUndeclaredProviderPassesThrough(t *testing.T) {
-	t.Parallel()
-
-	r := newResolver(t, true)
-
-	got, err := r.Resolve("bws://id", "dev")
-	if err != nil || got != "bws://id" {
-		t.Errorf("Resolve = %q, %v; want unchanged", got, err)
-	}
-	eval := r.Evaluate("bws://id", "dev")
-	if eval.Value != "bws://id" ||
-		eval.Diagnostic.Code != diagnostic.ExternalProviderNotEnabled {
-		t.Errorf("Evaluate = %+v, want not-enabled warning", eval)
-	}
-	if eval := r.Evaluate("plain", "dev"); !eval.Diagnostic.IsZero() {
-		t.Errorf("plain value diagnosed: %+v", eval)
+		for _, raw := range []string{"secret://a/b", "op1://v/i/f"} {
+			if got, err := r.Resolve(raw, "dev"); err != nil || got != raw {
+				t.Errorf("Resolve(%s) = %q, %v; want it delegated", raw, got, err)
+			}
+			if eval := r.Evaluate(raw, "dev"); !eval.Resolved {
+				t.Errorf("Evaluate(%s) = %+v, want it delegated", raw, eval)
+			}
+		}
 	}
 }

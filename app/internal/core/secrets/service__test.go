@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
 )
 
 // fixture bundles a service with its fakes.
@@ -41,6 +41,7 @@ func newMultiCipherFixture(
 	)
 }
 
+// newCipherFixture returns a service wired with target and supported ciphers.
 func newCipherFixture(
 	t *testing.T,
 	target string,

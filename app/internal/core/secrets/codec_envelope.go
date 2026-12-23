@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 )
 
 // envelopePrefix marks an algorithm-tagged ciphertext.
@@ -100,10 +100,14 @@ func decodeEnvelope(stored string) (envelope, error) {
 // openedEnvelope pairs a validated ciphertext payload with its resolved
 // decrypter.
 type openedEnvelope struct {
-	ref       Reference
+	// ref identifies the secret being decrypted.
+	ref Reference
+	// decrypter is the cipher registered for the envelope's algorithm.
 	decrypter Cipher
+	// keypairID identifies the keypair that sealed payload.
 	keypairID string
-	payload   []byte
+	// payload is the decoded native ciphertext.
+	payload []byte
 }
 
 // decrypt decrypts the opened payload with an envx privateKey of the
@@ -124,14 +128,17 @@ func (o openedEnvelope) decrypt(privateKey string) (string, error) {
 	return plaintext, nil
 }
 
-// envelopeError describes a stored value that cannot be opened, separating
-// the secret reference from the concise diagnostic detail so callers can either
-// return it as an error or map it onto a diagnostic finding.
+// envelopeError describes a stored value that cannot be opened, pairing the
+// secret reference with a diagnostic code, detail message, and optional cause.
 type envelopeError struct {
-	ref     Reference
-	code    diagnostic.Code
+	// ref identifies the secret whose value could not be opened.
+	ref Reference
+	// code classifies the envelope failure.
+	code diagnostic.Code
+	// message describes why the stored value could not be opened.
 	message string
-	cause   error
+	// cause holds the underlying error, if any.
+	cause error
 }
 
 // Error formats the reference, diagnostic message, and underlying cause.

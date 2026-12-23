@@ -1,0 +1,293 @@
+package pack
+
+import (
+	"errors"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
+)
+
+// packFiles packs f and returns the content of every bundle file by name.
+func (f *fixture) packFiles(t *testing.T, params PackParams) map[string]string {
+	t.Helper()
+	params.OutDir = filepath.Join(t.TempDir(), "dist")
+	result := f.pack(t, params)
+	files := listFiles(t, params.OutDir)
+	if !slices.Equal(result.Files, files) {
+		t.Errorf("result files = %v, want the published %v", result.Files, files)
+	}
+	contents := make(map[string]string, len(files))
+	for _, file := range files {
+		contents[file] = readFile(t, params.OutDir, file)
+	}
+	return contents
+}
+
+// checkFiles reports every difference between two bundles.
+func checkFiles(t *testing.T, got, want map[string]string) {
+	t.Helper()
+	names := slices.Sorted(maps.Keys(got))
+	if wantNames := slices.Sorted(maps.Keys(want)); !slices.Equal(names, wantNames) {
+		t.Errorf("bundle files = %v, want %v", names, wantNames)
+	}
+	for name, body := range want {
+		if got[name] != body {
+			t.Errorf("%s:\n%s\nwant:\n%s", name, got[name], body)
+		}
+	}
+}
+
+// TestPackWritesMinimalBundle verifies the exact files generated for one
+// environment and for a narrower project selection.
+func TestPackWritesMinimalBundle(t *testing.T) {
+	t.Parallel()
+	web := testutil.YAML(`
+		a: prod
+		token:
+		  $internal: true
+		  production: ${secret://shared/token}
+	`)
+	t.Run("all projects", func(t *testing.T) {
+		t.Parallel()
+		got := newSampleFixture(t).packFiles(t, PackParams{
+			Environments: []string{"production"},
+		})
+		checkFiles(t, got, map[string]string{
+			"envx-api.yaml": testutil.YAML(`
+				a: prod
+				b: base
+				token:
+				  $internal: true
+				  production: ${secret://shared/token}
+			`),
+			"envx-web.yaml":     web,
+			"envx.secrets.yaml": "shared/token=t0k\n",
+			"envx.yaml": testutil.YAML(`
+				environments:
+				  - production
+				projects:
+				  api:
+				    includes:
+				      - envx-api
+				  web:
+				    includes:
+				      - envx-web
+				validate:
+				  publicKeyIsMissing: "off"
+			`),
+		})
+	})
+	t.Run("one project", func(t *testing.T) {
+		t.Parallel()
+		got := newSampleFixture(t).packFiles(t, PackParams{
+			Environments: []string{"production"},
+			Projects:     []string{"web"},
+		})
+		checkFiles(t, got, map[string]string{
+			"envx-web.yaml":     web,
+			"envx.secrets.yaml": "shared/token=t0k\n",
+			"envx.yaml": testutil.YAML(`
+				environments:
+				  - production
+				projects:
+				  web:
+				    includes:
+				      - envx-web
+				validate:
+				  publicKeyIsMissing: "off"
+			`),
+		})
+	})
+}
+
+// TestPackUsesDefaultFilenames verifies a renamed manifest and store are
+// published under the names a bundle is discovered by.
+func TestPackUsesDefaultFilenames(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "production")
+	f.ws.Path = f.write(t, "config.yaml", "")
+	f.project("app", "env/app")
+	f.write(t, "env/app.yaml", "TOKEN: ${secret://shared/token}\n")
+	f.useStore(t, "private/vault.yaml", secrets.Group{
+		Name: "shared", Values: map[string]string{"token": "t0k"},
+	})
+	got := slices.Sorted(maps.Keys(f.packFiles(t, PackParams{})))
+	if want := []string{
+		"envx-app.yaml", "envx.secrets.yaml", "envx.yaml",
+	}; !slices.Equal(got, want) {
+		t.Errorf("bundle files = %v, want %v", got, want)
+	}
+}
+
+// TestPackMergesIncludes verifies a later include replaces a variable as a
+// whole when conflicts are allowed, and includes resolve to the same files a
+// run reads, whatever their names.
+func TestPackMergesIncludes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "production")
+	f.root = filepath.Join(f.root, "workspace")
+	f.ws.ValidateSeverities = map[string]string{"namespaceKeyConflict": "warn"}
+	f.project("app", "env/app", "svc/app.yaml", "../outside", "env/odd.yaml.yaml")
+	f.write(t, "env/app.yaml", "port: {$type: port, $default: 1}\nkept: env\n")
+	f.write(t, "svc/app.yaml", "PORT: 2\n")
+	f.write(t, "../outside.yaml", "outside: 3\n")
+	f.write(t, "env/odd.yaml.yaml", "odd: 4\n")
+
+	got := f.packFiles(t, PackParams{})["envx-app.yaml"]
+	want := "kept: env\nodd: \"4\"\noutside: \"3\"\nPORT: \"2\"\n"
+	if got != want {
+		t.Errorf("envx-app.yaml:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestPackRejectsKeyConflicts verifies a conflict that is an error fails the
+// pack, naming every key, but only for a selected project.
+func TestPackRejectsKeyConflicts(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "production")
+	f.project("bad", "env/one", "env/two")
+	f.project("good", "env/one")
+	f.write(t, "env/one.yaml", "a: 1\nb: 1\n")
+	f.write(t, "env/two.yaml", "A: 2\nb: 2\n")
+
+	_, err := f.service(t).Pack(PackParams{OutDir: filepath.Join(t.TempDir(), "dist")})
+	if !errors.Is(err, resolve.ErrNamespaceKeyConflict) {
+		t.Fatalf("err = %v, want ErrNamespaceKeyConflict", err)
+	}
+	for _, want := range []string{
+		`"bad"`, "a (env/one.yaml:1) and A (env/two.yaml:1)",
+		"b (env/one.yaml:2) and b (env/two.yaml:2)",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
+		}
+	}
+	f.packFiles(t, PackParams{Projects: []string{"good"}})
+}
+
+// TestPackRejectsInvalidNamespace verifies a source is validated against every
+// declared environment, so a misspelled one is not silently dropped.
+func TestPackRejectsInvalidNamespace(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "development", "production")
+	f.project("api", "env/app")
+	f.write(t, "env/app.yaml", "port:\n  $default: 1234\n  developmnt: 5678\n")
+
+	_, err := f.service(t).Pack(PackParams{
+		OutDir:       filepath.Join(t.TempDir(), "dist"),
+		Environments: []string{"production"},
+	})
+	if err == nil || !strings.Contains(
+		err.Error(), `undeclared environment "developmnt"`,
+	) {
+		t.Errorf("err = %v, want an undeclared environment error", err)
+	}
+}
+
+// TestAssignStems verifies filenames are prefixed, sanitized, and distinct even on
+// case-insensitive filesystems.
+func TestAssignStems(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		projects []string
+		want     map[string]string
+	}{
+		{
+			name:     "reserved elsewhere",
+			projects: []string{"aux", "envx", "secrets"},
+			want: map[string]string{
+				"aux": "envx-aux", "envx": "envx-envx", "secrets": "envx-secrets",
+			},
+		},
+		{
+			name:     "sanitized collision",
+			projects: []string{"a/b", "a:b"},
+			want:     map[string]string{"a/b": "envx-a_b", "a:b": "envx-a_b-2"},
+		},
+		{
+			name:     "case collision",
+			projects: []string{"API", "api"},
+			want:     map[string]string{"API": "envx-API", "api": "envx-api-2"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			projects := make([]project, len(tt.projects))
+			for i, name := range tt.projects {
+				projects[i] = project{name: name}
+			}
+			got, err := assignStems(projects)
+			if err != nil {
+				t.Fatalf("assignStems: %v", err)
+			}
+			if !maps.Equal(got, tt.want) {
+				t.Errorf("stems = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	_, err := assignStems([]project{{name: strings.Repeat("p", 246)}})
+	if err == nil || !strings.Contains(err.Error(), "filename limit") {
+		t.Errorf("overlong name err = %v, want a filename-limit error", err)
+	}
+}
+
+// FuzzSanitizeName verifies every project name becomes one safe, non-empty path
+// component that cannot escape the bundle root.
+func FuzzSanitizeName(f *testing.F) {
+	for _, seed := range []string{"api", "a/b", "../escape", "..", ".", "", "a__b"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, name string) {
+		got := sanitizeName(name)
+		if got == "" || strings.Contains(got, "__") ||
+			strings.ContainsFunc(got, func(r rune) bool {
+				return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') &&
+					(r < '0' || r > '9') && r != '-' && r != '_'
+			}) {
+			t.Errorf("sanitizeName(%q) = %q, want one safe component", name, got)
+		}
+	})
+}
+
+// TestNewRequiresDependencies verifies construction rejects missing adapters
+// and unresolved include paths.
+func TestNewRequiresDependencies(t *testing.T) {
+	t.Parallel()
+	unresolved := workspace.Workspace{Projects: map[string]workspace.Project{
+		"app": {Includes: []string{"env/app"}},
+	}}
+	tests := []struct {
+		name string
+		ws   workspace.Workspace
+		omit func(*Dependencies)
+	}{
+		{"no namespace reader", workspace.Workspace{}, func(d *Dependencies) {
+			d.Namespaces = nil
+		}},
+		{"no manifest encoder", workspace.Workspace{}, func(d *Dependencies) {
+			d.EncodeManifest = nil
+		}},
+		{"no store", workspace.Workspace{}, func(d *Dependencies) { d.Secrets = nil }},
+		{"unresolved includes", unresolved, func(*Dependencies) {}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			deps := newFixture(t).deps()
+			tt.omit(&deps)
+			if _, err := New(tt.ws, deps); err == nil {
+				t.Error("New succeeded, want an error")
+			}
+		})
+	}
+}

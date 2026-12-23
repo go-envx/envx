@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
 )
 
 // TestGenerateKeypair verifies generation retains the private key, reports

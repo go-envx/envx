@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
-	"github.com/go-envx/envx/v2/app/internal/lib/style"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/lib/style"
 )
 
 // columnGutter is the number of spaces separating adjacent table columns.
@@ -30,8 +30,7 @@ type Cell struct {
 	// Severity colors the cell; severity.None leaves it unstyled.
 	Severity severity.Level
 	// Color sets an explicit foreground color, overriding Severity when not
-	// style.ColorNone. Used for content whose meaning is not a severity, such as
-	// diff signs.
+	// style.ColorNone.
 	Color style.Color
 }
 
@@ -41,8 +40,8 @@ type Cell struct {
 func (p *Printer) WriteTable(t Table) error {
 	widths := columnWidths(t)
 
-	// A headerless table (for example diff) skips the header row entirely rather
-	// than emitting a blank line.
+	// Skip the header row when no headers are provided rather than emitting
+	// a blank line.
 	if len(t.Headers) > 0 {
 		styledHeaders := make([]string, len(t.Headers))
 		for i, header := range t.Headers {

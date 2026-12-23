@@ -1,17 +1,17 @@
 package app
 
 import (
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/core/external/bitwarden"
-	"github.com/go-envx/envx/v2/app/internal/core/external/onepassword"
-	"github.com/go-envx/envx/v2/app/internal/core/external/passwordstate"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	secretsStore "github.com/go-envx/envx/v2/app/internal/core/secrets/filestore"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	workspaceStore "github.com/go-envx/envx/v2/app/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/external/bitwarden"
+	"github.com/go-envx/envx/v3/app/internal/core/external/onepassword"
+	"github.com/go-envx/envx/v3/app/internal/core/external/passwordstate"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	secretsStore "github.com/go-envx/envx/v3/app/internal/core/secrets/filestore"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	workspaceStore "github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
 )
 
 // localEnvPathVar overrides the workspace's local env file path.
@@ -25,11 +25,12 @@ type Factory struct {
 	Environ func() []string
 }
 
-// workspaceOptions is a loaded workspace with the host lookup its services
-// share.
+// workspaceOptions pairs a loaded workspace with its host environment lookup.
 type workspaceOptions struct {
+	// workspace is the loaded workspace manifest.
 	workspace workspace.Workspace
-	hostEnv   *hostenv.Lookup
+	// hostEnv resolves variables from the process environment and local env file.
+	hostEnv *hostenv.Lookup
 }
 
 // loadWorkspaceOptions loads the workspace at configPath and pairs it with the

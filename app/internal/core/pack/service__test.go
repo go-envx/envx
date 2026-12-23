@@ -6,10 +6,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"gopkg.in/yaml.v3"
+	namespacefilestore "github.com/go-envx/envx/v3/app/internal/core/namespace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	workspacefilestore "github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // fixture bundles a workspace on disk with the pack fakes.
@@ -38,27 +40,45 @@ func newFixture(t *testing.T, environments ...string) *fixture {
 	}
 }
 
-// newSampleFixture returns a two-project workspace with development and
-// production overlays and a store holding referenced and unreferenced values.
+// newSampleFixture returns a two-project workspace with single-file v3
+// namespaces and a store holding referenced and unreferenced values.
 func newSampleFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t, "development", "production")
-	f.write(t, "envx.yaml", "environments: [development, production]\n"+
-		"projects:\n"+
-		"  api:\n    includes: [env/app, env/api]\n"+
-		"  web:\n    includes: [env/app]\n")
-	f.project("api", "env/app", "env/api")
-	f.project("web", "env/app")
-	f.write(t, "env/app.yaml", "A: base\nTOKEN: secret://shared/token\n")
-	f.write(t, "env/app.development.yaml", "A: dev\n")
-	f.write(t, "env/app.production.yaml", "A: prod\n")
-	f.write(t, "env/api.yaml", "B: base\n")
-	f.write(t, "env/api.development.yaml", "B: dev\n")
+	f.load(t, testutil.YAML(`
+		environments: [development, production]
+		projects:
+		  api:
+		    includes: [env/app, env/api]
+		  web:
+		    includes: [env/app]
+	`))
+	f.write(t, "env/app.yaml", testutil.YAML(`
+		# Shared app config
+		a:
+		  $default: base
+		  development: dev
+		  production: prod
+
+		token:
+		  $internal: true
+		  development: ${secret://dev/token}
+		  production: ${secret://shared/token}
+	`))
+	f.write(t, "env/api.yaml", testutil.YAML(`
+		b:
+		  $default: base
+		  development: dev
+	`))
 	f.useStore(t, "envx.secrets.yaml",
 		secrets.Group{
 			Name:      "shared",
 			PublicKey: "PUBKEY",
 			Values:    map[string]string{"token": "t0k", "unused": "nope"},
+		},
+		secrets.Group{
+			Name:   "dev",
+			Values: map[string]string{"token": "dev-t0k"},
 		},
 		secrets.Group{Name: "other", Values: map[string]string{"x": "y"}},
 	)
@@ -90,11 +110,41 @@ func (f *fixture) useStore(t *testing.T, rel string, groups ...secrets.Group) {
 // service constructs a Service over the fixture.
 func (f *fixture) service(t *testing.T) *Service {
 	t.Helper()
-	service, err := New(f.ws, Dependencies{Secrets: f.store})
+	service, err := New(f.ws, f.deps())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	return service
+}
+
+// deps returns the file-backed adapters over the in-memory secrets store.
+func (f *fixture) deps() Dependencies {
+	return Dependencies{
+		Namespaces:     namespacefilestore.Repository{},
+		EncodeManifest: workspacefilestore.Encode,
+		Secrets:        f.store,
+	}
+}
+
+// load writes manifest as envx.yaml and loads the workspace from it.
+func (f *fixture) load(t *testing.T, manifest string) {
+	t.Helper()
+	f.write(t, "envx.yaml", manifest)
+	f.ws = *loadWorkspace(t, f.root)
+}
+
+// loadWorkspace loads the manifest in dir.
+func loadWorkspace(t *testing.T, dir string) *workspace.Workspace {
+	t.Helper()
+	repository, err := workspacefilestore.New(workspacefilestore.Params{Path: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := repository.Load()
+	if err != nil {
+		t.Fatalf("loading %s: %v", dir, err)
+	}
+	return ws
 }
 
 // pack runs Pack and fails the test on error.
@@ -147,24 +197,6 @@ func listFiles(t *testing.T, dir string) []string {
 	}
 	slices.Sort(files)
 	return files
-}
-
-// manifestProjects parses the bundle manifest's projects and their includes.
-func manifestProjects(t *testing.T, outDir string) map[string][]string {
-	t.Helper()
-	var doc struct {
-		Projects map[string]struct {
-			Includes []string `yaml:"includes"`
-		} `yaml:"projects"`
-	}
-	if err := yaml.Unmarshal([]byte(readFile(t, outDir, "envx.yaml")), &doc); err != nil {
-		t.Fatal(err)
-	}
-	projects := make(map[string][]string, len(doc.Projects))
-	for name, p := range doc.Projects {
-		projects[name] = p.Includes
-	}
-	return projects
 }
 
 // present fails the test unless rel exists under dir.

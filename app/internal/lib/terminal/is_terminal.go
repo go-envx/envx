@@ -6,6 +6,8 @@ import (
 	"golang.org/x/term"
 )
 
+// isTerminalFD reports whether a file descriptor refers to an interactive
+// terminal.
 var isTerminalFD = term.IsTerminal
 
 // IsTerminal reports whether file describes an active interactive terminal.

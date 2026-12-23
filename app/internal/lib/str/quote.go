@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// QuotePath quotes a path only when it contains a space, so its boundary stays
-// unambiguous in terminal output while unspaced paths remain copy-paste clean.
+// QuotePath returns path double-quoted when it contains a space, and returns
+// path unchanged otherwise.
 func QuotePath(path string) string {
 	if strings.Contains(path, " ") {
 		return strconv.Quote(path)

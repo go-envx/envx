@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 )
 
 // TestParseReference verifies references are normalized, non-references are
@@ -20,7 +20,6 @@ func TestParseReference(t *testing.T) {
 	}{
 		{raw: "secret://API/Token", want: secrets.Reference{Group: "api", Key: "Token"}},
 		{raw: "plain", notRef: true},
-		{raw: `\secret://api/key`, notRef: true},
 		{raw: "postgres://host/db", notRef: true},
 		{raw: "secret://", wantErr: true},
 		{raw: "secret://api", wantErr: true},

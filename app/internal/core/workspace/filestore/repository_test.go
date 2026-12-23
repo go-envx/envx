@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
-var minimalManifest = str.Dedent(`
+// minimalManifest is a valid single-project manifest for discovery tests.
+var minimalManifest = testutil.YAML(`
 	environments: [dev]
 	projects:
 	  app:
@@ -90,7 +91,7 @@ func TestNewCustomFilename(t *testing.T) {
 func TestLoadValid(t *testing.T) {
 	t.Parallel()
 
-	path := writeManifest(t, str.Dedent(`
+	path := writeManifest(t, testutil.YAML(`
 		environments: [development, production]
 		secrets:
 		  path: ./private/secrets.yaml
@@ -130,7 +131,7 @@ func TestLoadValid(t *testing.T) {
 func TestLoadProviders(t *testing.T) {
 	t.Parallel()
 
-	path := writeManifest(t, str.Dedent(`
+	path := writeManifest(t, testutil.YAML(`
 		environments: [development, production]
 		projects:
 		  app:
@@ -184,64 +185,115 @@ func TestLoadProvidersRejectsInvalid(t *testing.T) {
 		want string
 	}{
 		"unknown provider": {
-			body: "secrets:\n  vault: {}\n",
+			body: testutil.YAML(`
+				secrets:
+				  vault: {}
+			`),
 			want: `unknown secrets setting "vault"`,
 		},
 		"secrets.providers rejected": {
-			body: "secrets:\n  providers:\n    op: {}\n",
+			body: testutil.YAML(`
+				secrets:
+				  providers:
+				    op: {}
+			`),
 			want: `unknown secrets setting "providers"`,
 		},
 		"bad timeout": {
-			body: "secrets:\n  bws:\n    timeout: soon\n",
+			body: testutil.YAML(`
+				secrets:
+				  bws:
+				    timeout: soon
+			`),
 			want: "positive duration",
 		},
 		"negative timeout": {
-			body: "secrets:\n  op:\n    timeout: -1s\n",
+			body: testutil.YAML(`
+				secrets:
+				  op:
+				    timeout: -1s
+			`),
 			want: "positive duration",
 		},
 		"zero listId": {
-			body: "secrets:\n  passwordstate:\n    listId: {dev: 0}\n",
+			body: testutil.YAML(`
+				secrets:
+				  passwordstate:
+				    listId: {dev: 0}
+			`),
 			want: `listId for environment "dev" must be a positive integer`,
 		},
 		"non-numeric listId": {
-			body: "secrets:\n  passwordstate:\n    listId: {dev: web}\n",
+			body: testutil.YAML(`
+				secrets:
+				  passwordstate:
+				    listId: {dev: web}
+			`),
 			want: `listId for environment "dev" must be a positive integer`,
 		},
 		"scalar listId": {
-			body: "secrets:\n  passwordstate:\n    listId: 1990\n",
+			body: testutil.YAML(`
+				secrets:
+				  passwordstate:
+				    listId: 1990
+			`),
 			want: `listId must map each environment to a value, ` +
 				`such as "listId: {development: 1988}"`,
 		},
 		"undeclared listId environment": {
-			body: "secrets:\n  passwordstate:\n    listId: {qa: 1}\n",
+			body: testutil.YAML(`
+				secrets:
+				  passwordstate:
+				    listId: {qa: 1}
+			`),
 			want: `secrets.passwordstate.listId: environment "qa" is not declared`,
 		},
 		"scalar project": {
-			body: "secrets:\n  bws:\n    project: web-app\n",
+			body: testutil.YAML(`
+				secrets:
+				  bws:
+				    project: web-app
+			`),
 			want: `project must map each environment to a value, ` +
 				`such as "project: {development: web-app-dev}"`,
 		},
 		"empty project": {
-			body: "secrets:\n  bws:\n    project: {dev: \"\"}\n",
+			body: testutil.YAML(`
+				secrets:
+				  bws:
+				    project: {dev: ""}
+			`),
 			want: `project for environment "dev" must be a non-empty project name or ID`,
 		},
 		"nested project": {
-			body: "secrets:\n  bws:\n    project: {dev: [a]}\n",
+			body: testutil.YAML(`
+				secrets:
+				  bws:
+				    project: {dev: [a]}
+			`),
 			want: `project for environment "dev" must be a non-empty project name or ID`,
 		},
 		"undeclared project environment": {
-			body: "secrets:\n  bws:\n    project: {qa: app}\n",
+			body: testutil.YAML(`
+				secrets:
+				  bws:
+				    project: {qa: app}
+			`),
 			want: `secrets.bws.project: environment "qa" is not declared`,
 		},
 		"empty field": {
-			body: "secrets:\n  passwordstate:\n    field: \"\"\n",
+			body: testutil.YAML(`
+				secrets:
+				  passwordstate:
+				    field: ""
+			`),
 			want: "field must be a non-empty string",
 		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			path := writeManifest(t, minimalManifest+"\n"+tt.body)
+			path := writeManifest(t, minimalManifest+tt.body)
 			_, err := newRepository(t, path).Load()
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("Load error = %v, want containing %q", err, tt.want)

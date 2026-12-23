@@ -1,19 +1,22 @@
 package cli
 
 import (
-	emitcli "github.com/go-envx/envx/v2/app/internal/core/emit/cli"
-	envcli "github.com/go-envx/envx/v2/app/internal/core/env/cli"
-	packcli "github.com/go-envx/envx/v2/app/internal/core/pack/cli"
-	scaffoldcli "github.com/go-envx/envx/v2/app/internal/core/scaffold/cli"
-	secretscli "github.com/go-envx/envx/v2/app/internal/core/secrets/cli"
-	validatecli "github.com/go-envx/envx/v2/app/internal/core/validate/cli"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
+	emitcli "github.com/go-envx/envx/v3/app/internal/core/emit/cli"
+	envcli "github.com/go-envx/envx/v3/app/internal/core/env/cli"
+	packcli "github.com/go-envx/envx/v3/app/internal/core/pack/cli"
+	scaffoldcli "github.com/go-envx/envx/v3/app/internal/core/scaffold/cli"
+	secretscli "github.com/go-envx/envx/v3/app/internal/core/secrets/cli"
+	validatecli "github.com/go-envx/envx/v3/app/internal/core/validate/cli"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
 	"github.com/spf13/cobra"
 )
 
+// Root command metadata.
 const (
+	// rootUsage is the usage line for the root command.
 	rootUsage = "envx [command] [flags]"
+	// rootShort is the short description for the root command.
 	rootShort = "envx is a CLI tool for managing environment variables"
 )
 
@@ -27,9 +30,8 @@ type appFactory interface {
 	validatecli.Factory
 }
 
-// NewRootCommand builds the command tree. It registers the persistent --config
-// flag, renders info for --version, and installs the normalized streams so
-// handlers can read them through Cobra's effective stream accessors.
+// NewRootCommand builds the command tree, binds the persistent --config flag,
+// formats info for --version, and installs the normalized streams.
 func NewRootCommand(
 	info BuildInfo,
 	factory appFactory,
@@ -44,7 +46,6 @@ func NewRootCommand(
 			// Parsing and validation have already succeeded by the time this
 			// runs, so silence Cobra's usage dump on any later (runtime) error;
 			// usage and validation errors happen earlier and still show help.
-			// Execute reads this same flag to map the process exit code.
 			cmd.SilenceUsage = true
 			return nil
 		},

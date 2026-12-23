@@ -1,7 +1,7 @@
 // https://aka.ms/devcontainer.json
 {
   "name": "${localWorkspaceFolderBasename}",
-  "dockerComposeFile": "docker-compose.yaml",
+  "dockerComposeFile": "compose.yaml",
   "service": "devcontainer",
   "workspaceFolder": "/ws",
   "shutdownAction": "stopCompose",

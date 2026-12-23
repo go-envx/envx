@@ -9,9 +9,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/go-envx/envx/v2/app/internal/core/scaffold"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/core/scaffold"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
 )
 
 // fakeFactory builds a scaffold service over an in-memory template.
@@ -134,8 +134,8 @@ func TestCreateCommandFactoryError(t *testing.T) {
 	}
 }
 
-// TestOutputCreate verifies the scaffold summary lists the written files and the
-// first command to try.
+// TestOutputCreate verifies the scaffold summary lists the written files and
+// the getting-started link.
 func TestOutputCreate(t *testing.T) {
 	t.Parallel()
 

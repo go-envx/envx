@@ -2,30 +2,34 @@ package env
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // explainFixture serves secrets, templates, and failures for diagnosis.
 func explainFixture(t *testing.T, host ...string) *Service {
 	t.Helper()
-	namespaces := newFakeNamespaces().
-		base(t, appInclude, `
-			password: secret://db/password
-			host: db.local
-			url: postgres://{{HOST}}:{{PASSWORD}}
-			dangling: secret://db/missing
-			loop: "{{LOOP}}"
-			undefined: "{{NOWHERE}}"
-			escaped: \{{HOST}}
-			hosts: [a, secret://db/password]
-		`).
-		overlay(t, appInclude, "development", "extra: overlay-only")
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		password: ${secret://db/password}
+		host: db.local
+		url: postgres://${HOST}:${PASSWORD}
+		dangling: ${secret://db/missing}
+		loop: "${LOOP}"
+		undefined: "${NOWHERE}"
+		escaped: \${HOST}
+		extra:
+		  development: dev-only
+		helper:
+		  $internal: true
+		  $default: hidden
+	`)
 	opener := &fakeOpener{plaintext: map[string]string{"secret://db/password": "s3cr3t"}}
 	return newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces:    namespaces,
@@ -75,32 +79,33 @@ func TestExplainEvaluations(t *testing.T) {
 	}{
 		{key: "HOST", want: value.Evaluation{Value: "db.local", Resolved: true}},
 		{key: "PASSWORD", want: value.Evaluation{
-			Kind: value.Secret, Value: "secret://db/password",
+			Kind: value.Secret, Value: "${secret://db/password}",
 		}},
 		{key: "PASSWORD", reveal: true, want: value.Evaluation{
 			Kind: value.Secret, Value: "s3cr3t", Resolved: true,
-		}},
-		{key: "HOSTS", reveal: true, want: value.Evaluation{
-			Kind: value.Secret, Value: "a,s3cr3t", Resolved: true,
 		}},
 		{key: "URL", want: value.Evaluation{Kind: value.Variable}},
 		{key: "URL", reveal: true, want: value.Evaluation{
 			Kind: value.Variable, Value: "postgres://db.local:s3cr3t", Resolved: true,
 		}},
 		{key: "ESCAPED", reveal: true, want: value.Evaluation{
-			Value: "{{HOST}}", Resolved: true,
+			Value: "${HOST}", Resolved: true,
 		}},
 		{key: "DANGLING", want: value.Evaluation{
-			Kind: value.Secret, Value: "secret://db/missing",
-			Diagnostic: diagnostic.Finding{Code: diagnostic.SecretReferenceNotFound},
+			Kind: value.Secret, Value: "${secret://db/missing}",
+			Diagnostic: diagnostic.Finding{
+				Code: diagnostic.SecretReferenceNotFound, Reference: "secret://db/missing",
+			},
 		}},
 		{key: "LOOP", want: value.Evaluation{
 			Kind:       value.Variable,
 			Diagnostic: diagnostic.Finding{Code: diagnostic.CircularVariableReference},
 		}},
 		{key: "UNDEFINED", reveal: true, want: value.Evaluation{
-			Kind:       value.Variable,
-			Diagnostic: diagnostic.Finding{Code: diagnostic.UnresolvedVariableReference},
+			Kind: value.Variable,
+			Diagnostic: diagnostic.Finding{
+				Code: diagnostic.UnresolvedVariableReference, Reference: "NOWHERE",
+			},
 		}},
 	}
 
@@ -113,6 +118,8 @@ func TestExplainEvaluations(t *testing.T) {
 			tt.want.Diagnostic.Project = "app"
 			tt.want.Diagnostic.Environment = "development"
 			tt.want.Diagnostic.Key = tt.key
+			tt.want.Diagnostic.YAMLKey = strings.ToLower(tt.key)
+			tt.want.Diagnostic.Source = got.Diagnostic.Source
 			tt.want.Diagnostic.Message = got.Diagnostic.Message
 		}
 		if got != tt.want {
@@ -139,26 +146,26 @@ func TestExplainSummary(t *testing.T) {
 	}
 }
 
-// TestExplainEntryMetadata verifies raw items, provenance, base declaration,
-// and secret derivation.
+// TestExplainEntryMetadata verifies declared text, provenance, and secret
+// derivation.
 func TestExplainEntryMetadata(t *testing.T) {
 	t.Parallel()
 
 	entries := explainEntries(t, explainFixture(t), ExplainParams{})
 
-	hosts := entries["HOSTS"]
-	if hosts.Raw != "a,secret://db/password" ||
-		!slices.Equal(hosts.Items, []string{"a", "secret://db/password"}) {
-		t.Errorf("HOSTS raw = %q items = %v", hosts.Raw, hosts.Items)
+	const reference = "${secret://db/password}"
+	if got := entries["PASSWORD"]; got.Raw != reference || got.Declared != reference {
+		t.Errorf("PASSWORD raw = %q declared = %q", got.Raw, got.Declared)
 	}
-	if !entries["HOST"].DeclaredInBase || entries["EXTRA"].DeclaredInBase {
-		t.Error("DeclaredInBase should be true for HOST and false for EXTRA")
+	if !entries["HELPER"].Internal || entries["HOST"].Internal {
+		t.Error("Internal should be true for HELPER and false for HOST")
 	}
-	if got := entries["EXTRA"].Origin.Winner.Path; got != appInclude+".development.yaml" {
-		t.Errorf("EXTRA winner = %q", got)
+	if got := entries["EXTRA"].Origin.Winner; got.Path != appInclude+".yaml" ||
+		got.Key != "extra.development" {
+		t.Errorf("EXTRA winner = %+v", got)
 	}
 	for key, want := range map[string]bool{
-		"PASSWORD": true, "URL": true, "HOSTS": true, "HOST": false, "LOOP": false,
+		"PASSWORD": true, "URL": true, "HOST": false, "LOOP": false,
 	} {
 		if entries[key].Secret != want {
 			t.Errorf("%s Secret = %v, want %v", key, entries[key].Secret, want)
@@ -178,8 +185,8 @@ func TestExplainHostValues(t *testing.T) {
 		password.Evaluation.Resolved || !password.Secret {
 		t.Errorf("masked host entry = %+v", password)
 	}
-	if !slices.Equal(password.Items, []string{"secret://db/password"}) {
-		t.Errorf("PASSWORD items = %v, want the replaced namespace items", password.Items)
+	if password.Declared != "${secret://db/password}" {
+		t.Errorf("PASSWORD declared = %q, want the replaced text", password.Declared)
 	}
 	if entries["HOST"].Secret || entries["HOST"].Raw != "" {
 		t.Errorf("host override of config = %+v", entries["HOST"])
@@ -212,9 +219,9 @@ func TestExplainSecretThroughCycle(t *testing.T) {
 	opener := &fakeOpener{plaintext: map[string]string{"secret://db/password": "s3cr3t"}}
 	s := newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
-			a: "{{B}}{{C}}"
-			b: "{{A}}"
-			c: secret://db/password
+			a: "${B}${C}"
+			b: "${A}"
+			c: ${secret://db/password}
 		`),
 		HostEnvLookup:    hostOf("A=from-host"),
 		NewValueResolver: opener.open,
@@ -226,64 +233,37 @@ func TestExplainSecretThroughCycle(t *testing.T) {
 	}
 }
 
-// TestExplainIdentityValidatesLists verifies a list item containing the
-// delimiter does not resolve without a resolver, as materialization fails.
-func TestExplainIdentityValidatesLists(t *testing.T) {
-	t.Parallel()
-
-	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `items: ["a,b", c]`),
-	})
-	entries := explainEntries(t, s, ExplainParams{Reveal: true})
-	if entries["ITEMS"].Evaluation.Resolved {
-		t.Errorf("ITEMS = %+v, want unresolved", entries["ITEMS"].Evaluation)
-	}
-}
-
-// TestExplainFindings verifies an entry lists every distinct item finding,
-// located, while its evaluation keeps the most severe.
+// TestExplainFindings verifies findings carry the exported key and the YAML that
+// declares it, masked and revealed.
 func TestExplainFindings(t *testing.T) {
 	t.Parallel()
 
-	namespaces := newFakeNamespaces().base(t, appInclude, `
-		mixed: [secret://db/plain, secret://db/missing, secret://db/missing]
-		loop: "{{LOOP}}"
-		host: db.local
-	`)
-	opener := &fakeOpener{codes: map[string]diagnostic.Code{
-		"secret://db/plain": diagnostic.SecretIsNotEncrypted,
-	}}
 	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    namespaces,
-		NewValueResolver: opener.open,
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			host: db.local
+			api-port:
+			  $type: port
+			  development: http
+		`),
 	})
-
-	entries := explainEntries(t, s, ExplainParams{})
-
-	mixed := entries["MIXED"]
-	var got []diagnostic.Code
-	for _, found := range mixed.Findings {
-		got = append(got, found.Code)
-		if found.Project != "app" || found.Environment != "development" ||
-			found.Key != "MIXED" {
-			t.Errorf("finding not located: %+v", found)
+	want := diagnostic.Finding{
+		Code: diagnostic.InvalidVariableValue, Level: severity.Error,
+		Project: "app", Environment: "development",
+		Key: "WEB_API_PORT", YAMLKey: "api-port", Source: "env/app.yaml:4",
+		Message: "must be a valid port (1-65535)",
+	}
+	for _, reveal := range []bool{false, true} {
+		entries := explainEntries(t, s, ExplainParams{
+			Reveal: reveal, Options: workspace.Settings{Prefix: ptr("web")},
+		})
+		port := entries["WEB_API_PORT"]
+		if !slices.Equal(port.Findings, []diagnostic.Finding{want}) ||
+			port.Evaluation.Diagnostic != want || port.Evaluation.Resolved {
+			t.Errorf("reveal=%v port = %+v, want only %+v", reveal, port, want)
 		}
-	}
-	want := []diagnostic.Code{
-		diagnostic.SecretIsNotEncrypted, diagnostic.SecretReferenceNotFound,
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("MIXED findings = %v, want %v", got, want)
-	}
-	if mixed.Evaluation.Diagnostic != mixed.Findings[0] {
-		t.Errorf("MIXED evaluation = %+v, want the first finding", mixed.Evaluation)
-	}
-	if loop := entries["LOOP"].Findings; len(loop) != 1 ||
-		loop[0].Code != diagnostic.CircularVariableReference {
-		t.Errorf("LOOP findings = %+v", loop)
-	}
-	if host := entries["HOST"].Findings; host != nil {
-		t.Errorf("HOST findings = %+v, want none", host)
+		if host := entries["WEB_HOST"].Findings; host != nil {
+			t.Errorf("reveal=%v host findings = %+v, want none", reveal, host)
+		}
 	}
 }
 
@@ -299,5 +279,183 @@ func TestExplainKey(t *testing.T) {
 	}
 	if _, err := s.Explain(ExplainParams{Key: "nope"}); !errors.Is(err, ErrKeyNotFound) {
 		t.Errorf("Explain(missing key) error = %v, want ErrKeyNotFound", err)
+	}
+}
+
+// TestExplainEscapedLiteralValidation verifies masked and revealed validation
+// both check the unescaped text of an escaped reference.
+func TestExplainEscapedLiteralValidation(t *testing.T) {
+	t.Parallel()
+
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			literal:
+			  $pattern: '^\$\{'
+			  $default: \${secret://example/path}
+		`),
+	})
+	for _, reveal := range []bool{false, true} {
+		got := explainEntries(t, s, ExplainParams{Reveal: reveal})["LITERAL"]
+		want := value.Evaluation{Value: "${secret://example/path}", Resolved: true}
+		if got.Evaluation != want || got.Secret || len(got.Findings) > 0 {
+			t.Errorf("reveal=%v LITERAL = %+v, want %+v", reveal, got, want)
+		}
+	}
+}
+
+// TestExplainIgnoreHostOverrides verifies IgnoreHostOverrides evaluates
+// declared namespace values even when ambient host overrides are present, while
+// still allowing pure host references to resolve.
+func TestExplainIgnoreHostOverrides(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		port:
+		  $type: port
+		  development: wrong
+		home_dir: '${HOME}'
+	`)
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: namespaces,
+		HostEnvLookup: hostOf("PORT=8080", "HOME=/home/dev"),
+	})
+
+	entries := explainEntries(t, s, ExplainParams{IgnoreHostOverrides: true})
+	port := entries["PORT"]
+	if len(port.Findings) != 1 ||
+		port.Findings[0].Code != diagnostic.InvalidVariableValue {
+		t.Errorf("PORT findings = %+v, want InvalidVariableValue", port.Findings)
+	}
+	if got := entries["HOME_DIR"].Findings; len(got) != 0 {
+		t.Errorf("HOME_DIR findings = %+v, want none", got)
+	}
+}
+
+// TestExplainBlankRequiredFindings verifies a blank required value reports only
+// the missing variable, whether literal or composed and in both masked and
+// revealed modes.
+func TestExplainBlankRequiredFindings(t *testing.T) {
+	t.Parallel()
+
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			blank: ""
+			literal:
+			  $required: true
+			  $type: integer
+			  $default: ""
+			whitespace:
+			  $required: true
+			  $type: integer
+			  $default: "  "
+			composed:
+			  $required: true
+			  $type: integer
+			  $default: "${BLANK}"
+			optional:
+			  $type: integer
+			  $default: ""
+		`),
+	})
+	want := map[string]diagnostic.Code{
+		"LITERAL":    diagnostic.MissingRequiredVariable,
+		"WHITESPACE": diagnostic.MissingRequiredVariable,
+		"COMPOSED":   diagnostic.MissingRequiredVariable,
+		"OPTIONAL":   diagnostic.InvalidVariableValue,
+	}
+	for _, reveal := range []bool{false, true} {
+		entries := explainEntries(t, s, ExplainParams{Reveal: reveal})
+		for key, code := range want {
+			entry := entries[key]
+			if len(entry.Findings) != 1 || entry.Findings[0].Code != code ||
+				entry.Evaluation.Diagnostic.Code != code {
+				t.Errorf(
+					"reveal=%v %s findings = %+v, want only %s",
+					reveal, key, entry.Findings, code,
+				)
+			}
+		}
+	}
+}
+
+// TestExplainSharedDependenciesEvaluateLinearly verifies evaluation of a layered
+// graph, where every variable references the next one twice, does not
+// revisit shared dependencies once per path, which would never finish.
+func TestExplainSharedDependenciesEvaluateLinearly(t *testing.T) {
+	t.Parallel()
+
+	const depth = 60
+	var doc strings.Builder
+	for i := range depth {
+		fmt.Fprintf(&doc, "v%d: \"${V%d}${V%d}\"\n", i, i+1, i+1)
+	}
+	fmt.Fprintf(&doc, "v%d: \"\"\n", depth)
+
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, doc.String()),
+	})
+	for _, reveal := range []bool{false, true} {
+		got := explainEntries(t, s, ExplainParams{Reveal: reveal})["V0"]
+		if got.Evaluation.Resolved != reveal || got.Err != nil {
+			t.Errorf("reveal=%v V0 = %+v, want it evaluated", reveal, got)
+		}
+	}
+}
+
+// TestExplainConflictWarningOnAbsent verifies an optional variable replaced by
+// an environment-scoped definition in a later namespace is marked Absent while
+// preserving its warning-level conflict diagnostic.
+func TestExplainConflictWarningOnAbsent(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().
+		base(t, appInclude, `
+			x: first
+			y: keep
+		`).
+		base(t, webInclude, `
+			x:
+			  development: second
+		`)
+
+	ws := testWorkspace()
+	ws.Projects["app"] = workspace.Project{
+		Includes:     []string{"env/app", "env/web"},
+		IncludePaths: []string{appInclude, webInclude},
+	}
+	ws.ValidateSeverities = map[string]string{"namespaceKeyConflict": "warn"}
+	s := newService(t, ws, Dependencies{EnvNamespaces: namespaces})
+
+	prod := "production"
+	explained, err := s.Explain(ExplainParams{
+		Reveal:  true,
+		Options: workspace.Settings{Env: &prod},
+	})
+	if err != nil {
+		t.Fatalf("Explain: %v", err)
+	}
+	if explained.Summary.Errors != 0 || explained.Summary.Warnings != 1 {
+		t.Fatalf("Summary = %+v, want 0 errors and 1 warning", explained.Summary)
+	}
+
+	byKey := make(map[string]ExplainEntry, len(explained.Entries))
+	for _, entry := range explained.Entries {
+		byKey[entry.Key] = entry
+	}
+	x, ok := byKey["X"]
+	if !ok {
+		t.Fatalf("missing X in %+v", explained.Entries)
+	}
+	if !x.Absent || x.Evaluation.Resolved ||
+		x.Evaluation.Diagnostic.Code != diagnostic.NamespaceKeyConflict ||
+		x.Evaluation.Diagnostic.Level != severity.Warn {
+		t.Errorf("X = %+v, want Absent with warn NAMESPACE_KEY_CONFLICT", x)
+	}
+	y, ok := byKey["Y"]
+	if !ok {
+		t.Fatalf("missing Y in %+v", explained.Entries)
+	}
+	if y.Absent || !y.Evaluation.Resolved || y.Evaluation.Value != "keep" {
+		t.Errorf("Y = %+v, want present resolved \"keep\"", y)
 	}
 }

@@ -1,3 +1,8 @@
 app_name: api-core
-port: 3000
-log_level: info
+port:
+  $default: 3000
+  development: 3001
+log_level:
+  $default: info
+  development: debug
+

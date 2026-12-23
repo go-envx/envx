@@ -10,7 +10,7 @@ tasks:
       PORT: 4321
     cmds:
       - pnpm exec astro dev stop
-      - pnpm exec smili port free {{.PORT}}
+      - pnpm exec smili port stop {{.PORT}}
       - pnpm exec astro dev --port {{.PORT}}
 
   build:
@@ -24,17 +24,26 @@ tasks:
     cmds:
       - pnpm exec astro preview
 
-  check:
-    desc: Lint, format-check, and type-check the docs
+  fix:
+    desc: Format and auto-fix the docs with Biome
     cmds:
       - pnpm exec biome check . --write
-      - pnpm exec astro check
 
-  ci:
-    desc: Run CI checks and build the docs
+  lint:
+    desc: Check formatting and lint the docs with Biome (read-only)
+    cmds:
+      - pnpm exec biome ci .
+
+  typecheck:
+    desc: Type-check the docs
     cmds:
       - pnpm exec astro check
-      - task: build
+
+  check:
+    desc: Run lint and typecheck (read-only)
+    cmds:
+      - task: lint
+      - task: typecheck
 
   clean:
     desc: Clean build artifacts and dependencies

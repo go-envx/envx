@@ -6,9 +6,8 @@ import (
 	"strings"
 )
 
-// scheme is the reference prefix reserved for the secrets store. Only values
-// beginning with it are references; other URL-like values pass through.
-const scheme = "secret://"
+// prefix begins every reference to the secrets store.
+const prefix = "secret://"
 
 // Reference identifies one stored secret by its group and key.
 type Reference struct {
@@ -18,12 +17,12 @@ type Reference struct {
 	Key string
 }
 
-// ParseReference parses a raw value as a secret reference. Plain values and
-// escaped literals ("\secret://x") return ErrNotReference; malformed
-// references return a descriptive error. The group is normalized to lowercase.
+// ParseReference parses a reference to the secrets store. Other text, including
+// a reference with another scheme, returns ErrNotReference; malformed references
+// return a descriptive error. The group is normalized to lowercase.
 // The environment is accepted for resolver parity and does not alter parsing.
 func ParseReference(raw, _ string) (Reference, error) {
-	body, found := strings.CutPrefix(raw, scheme)
+	body, found := strings.CutPrefix(raw, prefix)
 	if !found {
 		return Reference{}, ErrNotReference
 	}
@@ -54,7 +53,7 @@ func ParseReference(raw, _ string) (Reference, error) {
 
 // String returns the canonical reference form.
 func (r Reference) String() string {
-	return scheme + r.Group + "/" + r.Key
+	return prefix + r.Group + "/" + r.Key
 }
 
 // normalized validates r and returns it with a lowercase group.
@@ -70,8 +69,7 @@ func (r Reference) normalized() (Reference, error) {
 }
 
 // NormalizeGroup validates a group name and returns its canonical lowercase
-// form. Group names may contain ASCII letters, digits, and underscores so
-// ENVX_PRIVATE_KEY_<GROUP> is always a valid environment variable name.
+// form. Group names may contain only ASCII letters, digits, and underscores.
 func NormalizeGroup(group string) (string, error) {
 	if group == "" {
 		return "", errors.New("secret group is empty")

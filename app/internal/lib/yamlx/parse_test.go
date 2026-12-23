@@ -4,10 +4,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
+// TestParse verifies YAML AST parsing, duplicate-key rejection, and
+// trailing-document rejection.
 func TestParse(t *testing.T) {
 	t.Parallel()
 
@@ -37,8 +40,11 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name:     "valid single mapping document",
-			yamlData: "key: value\nnumber: 42\n",
+			name: "valid single mapping document",
+			yamlData: testutil.YAML(`
+				key: value
+				number: 42
+			`),
 			validate: func(t *testing.T, node *yaml.Node) {
 				if node == nil || node.Kind != yaml.DocumentNode {
 					t.Fatalf("expected DocumentNode, got %v", node)
@@ -49,36 +55,53 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name:      "trailing document rejected",
-			yamlData:  "doc1: true\n---\ndoc2: false\n",
+			name: "trailing document rejected",
+			yamlData: testutil.YAML(`
+				doc1: true
+				---
+				doc2: false
+			`),
 			wantErr:   true,
 			errTarget: yamlx.ErrTrailingDocument,
 		},
 		{
-			name:      "duplicate key at top level rejected",
-			yamlData:  "key: first\nkey: second\n",
+			name: "duplicate key at top level rejected",
+			yamlData: testutil.YAML(`
+				key: first
+				key: second
+			`),
 			wantErr:   true,
 			errTarget: yamlx.ErrDuplicateKey,
 		},
 		{
 			name: "duplicate key nested mapping rejected",
-			yamlData: `
-parent:
-  child1: val1
-  nested:
-    dup: 1
-    dup: 2
-`,
+			yamlData: testutil.YAML(`
+				parent:
+				  child1: val1
+				  nested:
+				    dup: 1
+				    dup: 2
+			`),
 			wantErr:   true,
 			errTarget: yamlx.ErrDuplicateKey,
 		},
 		{
 			name: "duplicate key in sequence mapping rejected",
-			yamlData: `
-items:
-  - id: 1
-    id: 2
-`,
+			yamlData: testutil.YAML(`
+				items:
+				  - id: 1
+				    id: 2
+			`),
+			wantErr:   true,
+			errTarget: yamlx.ErrDuplicateKey,
+		},
+		{
+			name: "duplicate key via alias rejected",
+			yamlData: testutil.YAML(`
+				alias_case:
+				  &target dev: first
+				  *target : second
+			`),
 			wantErr:   true,
 			errTarget: yamlx.ErrDuplicateKey,
 		},

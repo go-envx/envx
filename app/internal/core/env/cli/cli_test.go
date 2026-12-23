@@ -10,13 +10,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/v2/app/internal/lib/process"
-	"github.com/go-envx/envx/v2/app/internal/testutil"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/lib/process"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 	"github.com/spf13/cobra"
 )
 
@@ -27,7 +29,8 @@ const testConfig = "/ws/envx.yaml"
 const appInclude = "/ws/env/postgres"
 
 // fakeFactory builds a real environment service over in-memory namespaces,
-// recording overlay writes and child processes instead of touching the host.
+// recording resolver reveal policies and child processes instead of touching
+// the host.
 type fakeFactory struct {
 	// configPath records the manifest path the command requested.
 	configPath string
@@ -49,9 +52,8 @@ type fakeFactory struct {
 	runErr error
 }
 
-// fakeNamespaces maps an include path, or "<include>.<environment>" for an
-// overlay, to its parsed data.
-type fakeNamespaces map[string]map[string]any
+// fakeNamespaces maps an include path to its single-file YAML bytes.
+type fakeNamespaces map[string]string
 
 // commandCase is one environment command with arguments that succeed against
 // newFakeFactory.
@@ -71,13 +73,19 @@ func TestMain(m *testing.M) {
 }
 
 // newFakeFactory returns a factory whose project "app" declares host and port,
-// with environment overlays that change host and each add one key.
+// with per-environment values that change host and each add one key.
 func newFakeFactory() *fakeFactory {
 	return &fakeFactory{
 		namespaces: fakeNamespaces{
-			appInclude:                  {"host": "localhost", "port": "5432"},
-			appInclude + ".development": {"host": "dev-db.local", "debug": "true"},
-			appInclude + ".production":  {"host": "prod-db.internal", "pool": "20"},
+			appInclude: "host:\n" +
+				"  $default: localhost\n" +
+				"  development: dev-db.local\n" +
+				"  production: prod-db.internal\n" +
+				"port: 5432\n" +
+				"debug:\n" +
+				"  development: true\n" +
+				"pool:\n" +
+				"  production: 20\n",
 		},
 	}
 }
@@ -105,8 +113,8 @@ func (f *fakeFactory) NewEnvService(configPath string) (*env.Service, error) {
 			Environ: func() []string { return f.host },
 		}),
 		NewValueResolver: func(
-			params env.ResolverParams,
-		) (env.ValueResolver, error) {
+			params resolve.ResolverParams,
+		) (resolve.ValueResolver, error) {
 			f.reveals = append(f.reveals, params.Reveal)
 			// A nil resolver is identity resolution.
 			return nil, nil
@@ -118,27 +126,13 @@ func (f *fakeFactory) NewEnvService(configPath string) (*env.Service, error) {
 	})
 }
 
-// LoadBase implements env.NamespaceReader.
-func (n fakeNamespaces) LoadBase(include string) (env.NamespaceData, error) {
+// Load implements resolve.NamespaceReader.
+func (n fakeNamespaces) Load(include string) (namespace.File, error) {
 	data, ok := n[include]
 	if !ok {
-		return env.NamespaceData{}, fmt.Errorf("no namespace %q", include)
+		return namespace.File{}, fmt.Errorf("no namespace %q", include)
 	}
-	return env.NamespaceData{Data: data, SourcePath: include + ".yaml"}, nil
-}
-
-// LoadOverlay implements env.NamespaceReader.
-func (n fakeNamespaces) LoadOverlay(
-	include, environment string,
-) (env.NamespaceData, bool, error) {
-	data, ok := n[include+"."+environment]
-	if !ok {
-		return env.NamespaceData{}, false, nil
-	}
-	return env.NamespaceData{
-		Data:       data,
-		SourcePath: include + "." + environment + ".yaml",
-	}, true, nil
+	return namespace.File{Data: []byte(data), SourcePath: include + ".yaml"}, nil
 }
 
 // execute binds --config on cmd, runs it with args, and returns its captured

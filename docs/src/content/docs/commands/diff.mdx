@@ -13,7 +13,9 @@ envx diff <project> <env-a> <env-b>
 
 `diff` merges the same project under two environments and reports the differences: keys added, removed, or changed between `env-a` and `env-b`.
 
-`diff` compares declared values and never resolves secrets: references and `{{VAR}}` substitutions are compared as written.
+`diff` compares declared values and never resolves secrets: `${...}` references are compared as written.
+
+Only namespace files are compared. Host variables, including those in the [local env file](../../concepts/local-env/), are ignored, so the result is the same on every machine. To see which source wins for a key on yours, use [`explain`](../explain/).
 
 Use `--output json` for machine-readable output.
 
@@ -27,7 +29,7 @@ The table prefixes each row with a sign: `+` for a key only in `env-b`, `-` for 
 | `<env-a>` | The first environment to compare. |
 | `<env-b>` | The second environment to compare. |
 
-Because the environments are given as arguments, `diff` does not take an `--env` flag.
+Because the environments are given as arguments, `diff` does not take an `--env` flag. It has no `--overload` flag because it ignores host variables.
 
 ## Examples
 
@@ -50,23 +52,14 @@ The examples below use the same `api` workspace, comparing its two environments.
     <Fragment slot="files">
       ```yaml
       # db.yaml
-      db:
-        host: # set per environment
-        port: 5432
-        pool_size: 10
-      ```
-
-      ```yaml
-      # db.development.yaml
-      db:
-        host: localhost
-      ```
-
-      ```yaml
-      # db.production.yaml
-      db:
-        host: prod.internal
-        pool_size: 50
+      db_host:
+        $required: true
+        development: localhost
+        production: prod.internal
+      db_port: 5432
+      db_pool_size:
+        $default: 10
+        production: 50
       ```
     </Fragment>
     <Fragment slot="commands">
@@ -97,11 +90,7 @@ The examples below use the same `api` workspace, comparing its two environments.
 | Flag | Environment variable | Description |
 | --- | --- | --- |
 | `--output`, `-o` | | Output format: `table` (default) or `json`. |
-| `--require-overlays` | `ENVX_REQUIRE_OVERLAYS` | Require every overlay file to exist. |
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
-| `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
-| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `{{VAR}}` substitution. |
-| `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
 
 Plus the [global flags](../overview/#global-flags). The setting flags map to [settings](../../configuration/schema/#settings-2) and override the values in `envx.yaml`.

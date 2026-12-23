@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// dataValue extracts the scalar value of one data key from a rendered k8s
-// manifest, so a test can decode a Secret's single bundle body.
+// dataValue extracts the scalar value of key from a rendered Kubernetes
+// manifest.
 func dataValue(t *testing.T, manifest, key string) string {
 	t.Helper()
 	for _, line := range strings.Split(manifest, "\n") {
@@ -25,9 +25,9 @@ func dataValue(t *testing.T, manifest, key string) string {
 }
 
 // TestPackThenRun verifies pack produces a bundle that run executes through the
-// ordinary --config pipeline: it copies the basic workspace scoped to one
-// environment, then runs a command from the copied directory and confirms the
-// merged environment reaches the child.
+// ordinary --config pipeline: it packs the basic workspace scoped to one
+// environment, then runs a command from the bundle and confirms the merged
+// environment reaches the child.
 func TestPackThenRun(t *testing.T) {
 	t.Parallel()
 
@@ -35,24 +35,61 @@ func TestPackThenRun(t *testing.T) {
 	dist := filepath.Join(t.TempDir(), "dist")
 	mustEnvx(t, nil, "pack", "--config", cfg, "-e", "development", "--out", dist)
 
-	// The bundle nests each namespace under its project directory, keeps the
-	// selected environment's overlays, and drops the rest.
-	kept := filepath.Join(dist, "api-core", "postgres.development.yaml")
-	if _, err := os.Stat(kept); err != nil {
-		t.Errorf("selected development overlay missing from bundle: %v", err)
+	// The bundle merges each project's includes into one file holding only the
+	// selected environment's values.
+	//nolint:gosec // path is test-local.
+	packedBytes, err := os.ReadFile(filepath.Join(dist, "envx-api-core.yaml"))
+	if err != nil {
+		t.Fatalf("reading packed envx-api-core.yaml: %v", err)
 	}
-	dropped := filepath.Join(dist, "api-core", "postgres.production.yaml")
-	if _, err := os.Stat(dropped); !os.IsNotExist(err) {
-		t.Error("unselected production overlay copied into bundle")
+	packed := string(packedBytes)
+	if !strings.Contains(packed, "host: dev-db.local") {
+		t.Errorf("packed envx-api-core.yaml missing the development value:\n%s", packed)
+	}
+	if strings.Contains(packed, "prod") {
+		t.Errorf("packed envx-api-core.yaml retained a production value:\n%s", packed)
 	}
 
-	// The copied workspace runs through the ordinary pipeline under --config.
+	// The bundle runs through the ordinary pipeline under --config.
 	res := mustEnvx(t, nil, append([]string{
 		"run", "--config", filepath.Join(dist, "envx.yaml"),
 		"--env", "development", "--overload", "api-core", "--",
 	}, helper(t, "printenv", "APP_NAME")...)...)
 	if got := strings.TrimSpace(res.stdout); got != "api-core" {
 		t.Errorf("child APP_NAME from bundle = %q, want api-core", got)
+	}
+}
+
+// TestUndeclaredDefaultEnvironment verifies a misspelled default environment
+// fails every command, so a bundle never silently runs another one.
+func TestUndeclaredDefaultEnvironment(t *testing.T) {
+	t.Parallel()
+
+	work := t.TempDir()
+	cfg := filepath.Join(work, "envx.yaml")
+	writeYAML(t, cfg, `
+		environments: [dev, prod]
+		settings: {env: prdo}
+		projects:
+		  app:
+		    includes: [app]
+	`)
+	writeYAML(t, filepath.Join(work, "app.yaml"), `
+		foo: {dev: a, prod: b}
+	`)
+	dist := filepath.Join(work, "dist")
+	for _, args := range [][]string{
+		{"get", "app", "FOO", "--env", "dev"}, {"validate"}, {"pack", "--out", dist},
+	} {
+		res := envx(t, nil, append(args, "--config", cfg)...)
+		if res.code == 0 ||
+			!strings.Contains(res.stderr, `environment "prdo" is not declared`) {
+			t.Errorf("envx %v exited %d, want an undeclared environment error\n%s",
+				args, res.code, res.stderr)
+		}
+	}
+	if _, err := os.Stat(dist); !os.IsNotExist(err) {
+		t.Errorf("stat bundle = %v, want nothing published", err)
 	}
 }
 
@@ -181,14 +218,20 @@ func TestLocalFiles(t *testing.T) {
 			writeFile(t, filepath.Join(work, "envx.local.keys"), key+"\n")
 			return nil
 		}},
-		{"ENVX_LOCAL_ENV_PATH and ENVX_LOCAL_KEYS_PATH", func(t *testing.T, _, key string) []string {
-			dir := t.TempDir()
-			envPath := filepath.Join(dir, "machine.env")
-			keysPath := filepath.Join(dir, "machine.keys")
-			writeFile(t, envPath, "REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n")
-			writeFile(t, keysPath, key+"\n")
-			return []string{"ENVX_LOCAL_ENV_PATH=" + envPath, "ENVX_LOCAL_KEYS_PATH=" + keysPath}
-		}},
+		{
+			"ENVX_LOCAL_ENV_PATH and ENVX_LOCAL_KEYS_PATH",
+			func(t *testing.T, _, key string) []string {
+				dir := t.TempDir()
+				envPath := filepath.Join(dir, "machine.env")
+				keysPath := filepath.Join(dir, "machine.keys")
+				writeFile(t, envPath, "REGION=eu\nDECLARED=from-file\nFILE_ONLY=f\n")
+				writeFile(t, keysPath, key+"\n")
+				return []string{
+					"ENVX_LOCAL_ENV_PATH=" + envPath,
+					"ENVX_LOCAL_KEYS_PATH=" + keysPath,
+				}
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -196,8 +239,11 @@ func TestLocalFiles(t *testing.T) {
 
 			cfg, privateKey := secretWorkspace(t)
 			work := filepath.Dir(cfg)
-			writeFile(t, filepath.Join(work, "env", "app.yaml"),
-				"API_KEY: secret://app/api_key\nURL: \"api.{{REGION}}\"\nDECLARED: ns\n")
+			writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+				API_KEY: ${secret://app/api_key}
+				URL: "api.${REGION}"
+				DECLARED: ns
+			`)
 
 			key := strings.TrimPrefix(privateKey, "ENVX_PRIVATE_KEY=")
 			if err := os.Remove(filepath.Join(work, "envx.local.keys")); err != nil {

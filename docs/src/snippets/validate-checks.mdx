@@ -3,11 +3,13 @@
 | Key | Default | Reports |
 | --- | --- | --- |
 | `circularVariableReference` | `error` | A variable substitution cycle. |
-| `externalProviderNotEnabled` | `error` | A value using the scheme of an undeclared external provider. |
+| `externalProviderNotEnabled` | `error` | A reference to an undeclared external provider. |
 | `externalReferenceUnresolved` | `error` | An external reference the provider could not resolve. |
 | `invalidExternalReference` | `error` | A malformed reference for an enabled external provider. |
-| `invalidSecretReference` | `error` | A malformed secret reference. |
-| `propertyNotDeclaredInBase` | `off` | An overlay key its namespace base file never declares. |
+| `invalidSecretReference` | `error` | A malformed secret reference, or one that names an unknown provider. |
+| `invalidVariableValue` | `error` | A variable value that violates its declared schema (`$type`, `$enum`, `$pattern`, `$min`, or `$max`). |
+| `missingRequiredVariable` | `error` | A required variable (`$required: true`) that is unset or blank. |
+| `namespaceKeyConflict` | `error` | A variable key declared in multiple included namespaces. |
 | `secretReferenceIsUnresolved` | `error` | A reference that passed every store check yet failed to decrypt. |
 | `secretReferenceNotFound` | `error` | A reference to a value absent from the store. |
 | `unresolvedVariableReference` | `error` | A substitution of an undefined variable. |

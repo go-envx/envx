@@ -2,27 +2,31 @@ package env
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 )
 
 // diffFixture serves two environments whose secrets share a plaintext; opener
 // records any resolver opened.
 func diffFixture(t *testing.T, host ...string) (*Service, *fakeOpener) {
 	t.Helper()
-	namespaces := newFakeNamespaces().
-		base(t, appInclude, `
-			host: db.local
-			removed: gone
-			token: secret://dev/token
-		`).
-		overlay(t, appInclude, "production", `
-			host: prod.local
-			removed: ~
-			token: secret://prod/token
-			added: new
-		`)
+	namespaces := newFakeNamespaces().base(t, appInclude, `
+		host:
+		  $default: db.local
+		  production: prod.local
+		removed:
+		  $default: gone
+		  production: ~
+		token:
+		  $default: ${secret://dev/token}
+		  production: ${secret://prod/token}
+		added:
+		  production: new
+	`)
 	opener := &fakeOpener{plaintext: map[string]string{
 		"secret://dev/token":  "same",
 		"secret://prod/token": "same",
@@ -87,7 +91,7 @@ func TestDiffValues(t *testing.T) {
 		t.Errorf("HOST change = %+v", host)
 	}
 	token := byKey["TOKEN"]
-	if token.Before != "secret://dev/token" || token.After != "secret://prod/token" {
+	if token.Before != "${secret://dev/token}" || token.After != "${secret://prod/token}" {
 		t.Errorf("TOKEN change = %+v", token)
 	}
 	if len(result.Added) != 1 || result.Added[0].After != "new" {
@@ -95,20 +99,50 @@ func TestDiffValues(t *testing.T) {
 	}
 }
 
-// TestDiffHostPinned verifies a host value pinning a key on both sides hides
-// the file difference.
-func TestDiffHostPinned(t *testing.T) {
+// TestDiffIgnoresHost verifies host values hide neither a changed key nor one
+// that only one environment sets.
+func TestDiffIgnoresHost(t *testing.T) {
 	t.Parallel()
 
-	s, _ := diffFixture(t, "HOST=pinned")
+	params := DiffParams{EnvironmentB: "production"}
+	s, _ := diffFixture(t)
+	want, err := s.Diff(params)
+	if err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	pinned, _ := diffFixture(t, "HOST=pinned", "ADDED=pinned")
+	got, err := pinned.Diff(params)
+	if err != nil {
+		t.Fatalf("Diff with host values: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Diff with host values = %+v, want %+v", got, want)
+	}
+}
+
+// TestDiffMalformedHostFile verifies a local env file that cannot be parsed does
+// not fail a diff, which only compares namespaces.
+func TestDiffMalformedHostFile(t *testing.T) {
+	t.Parallel()
+
+	host, _ := fileHostOf(t, `BROKEN="unfinished`)
+	if _, err := host.All(); err == nil {
+		t.Fatal("the local env file parsed, want it malformed")
+	}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			port:
+			  development: 3000
+			  production: 8080
+		`),
+		HostEnvLookup: host,
+	})
 	result, err := s.Diff(DiffParams{EnvironmentB: "production"})
 	if err != nil {
 		t.Fatalf("Diff: %v", err)
 	}
-	for _, c := range result.Changed {
-		if c.Key == "HOST" {
-			t.Errorf("HOST reported as changed: %+v", c)
-		}
+	if got, want := changeKeys(result), "PORT:changed"; got != want {
+		t.Errorf("Diff = %s, want %s", got, want)
 	}
 }
 
@@ -119,15 +153,32 @@ func TestDiffFailures(t *testing.T) {
 
 	s, _ := diffFixture(t)
 	_, err := s.Diff(DiffParams{EnvironmentA: "staging", EnvironmentB: "production"})
-	if !errors.Is(err, ErrEnvironmentNotDeclared) {
+	if !errors.Is(err, resolve.ErrEnvironmentNotDeclared) {
 		t.Errorf("undeclared error = %v", err)
 	}
 
 	broken := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    newFakeNamespaces().base(t, appInclude, "token: secret://x/y"),
+		EnvNamespaces:    newFakeNamespaces().base(t, appInclude, "token: ${secret://x/y}"),
 		NewValueResolver: (&fakeOpener{}).open,
 	})
 	if _, err := broken.Diff(DiffParams{EnvironmentB: "production"}); err != nil {
 		t.Errorf("diff with dangling secret: %v", err)
+	}
+}
+
+// TestDiffReadsNamespacesOnce verifies a diff reads each namespace once for
+// both sides.
+func TestDiffReadsNamespacesOnce(t *testing.T) {
+	t.Parallel()
+
+	namespaces := newFakeNamespaces().base(t, appInclude, "host: a")
+	s := newService(t, testWorkspace(), Dependencies{EnvNamespaces: namespaces})
+	if _, err := s.Diff(DiffParams{
+		EnvironmentA: "development", EnvironmentB: "production",
+	}); err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	if namespaces.reads != 1 {
+		t.Errorf("reads = %d, want 1", namespaces.reads)
 	}
 }

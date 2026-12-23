@@ -28,6 +28,7 @@ type Options struct {
 
 // Var is one host variable and where it came from.
 type Var struct {
+	// Value is the variable's raw string value.
 	Value string
 	// File is the dotenv file that supplied the value; empty for the process
 	// environment.
@@ -37,7 +38,9 @@ type Var struct {
 // loaded is the cached result of reading the process environment and local env
 // file.
 type loaded struct {
+	// vars holds the merged host variables keyed by name.
 	vars map[string]Var
+	// file is the resolved dotenv file path, or empty when none is configured.
 	file string
 }
 
@@ -45,6 +48,7 @@ type loaded struct {
 // variables file. The process environment wins. It reads both once, on first use,
 // and is safe for concurrent use. A nil *Lookup is empty.
 type Lookup struct {
+	// load lazily reads and caches the environment and dotenv file once.
 	load func() (loaded, error)
 }
 
@@ -55,7 +59,7 @@ func NewLookup(opts Options) *Lookup {
 	})}
 }
 
-// From returns a Lookup over a fixed environment, for tests.
+// From returns a Lookup backed by the provided KEY=value entries.
 func From(environ []string) *Lookup {
 	return NewLookup(Options{Environ: func() []string { return environ }})
 }

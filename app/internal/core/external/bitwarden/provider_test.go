@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/core/external/bitwarden"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/v2/app/internal/lib/process"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/external/bitwarden"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/lib/process"
 )
 
 const (
@@ -39,6 +39,7 @@ type fakeRunner struct {
 	calls []process.OutputCommand
 }
 
+// run records command and returns the canned stdout or error.
 func (r *fakeRunner) run(
 	_ context.Context, command process.OutputCommand,
 ) ([]byte, error) {
@@ -68,6 +69,8 @@ func ref(path string) external.Reference {
 	return external.Reference{Scheme: external.SchemeBitwarden, Path: path}
 }
 
+// TestFetchBySecretID verifies direct secret retrieval by ID and minimal CLI
+// environment forwarding.
 func TestFetchBySecretID(t *testing.T) {
 	t.Parallel()
 
@@ -100,6 +103,8 @@ func TestFetchBySecretID(t *testing.T) {
 	}
 }
 
+// TestFetchByProjectNameListsOnce verifies project and secret listings are
+// cached across lookups.
 func TestFetchByProjectNameListsOnce(t *testing.T) {
 	t.Parallel()
 
@@ -136,6 +141,8 @@ func TestFetchByProjectNameListsOnce(t *testing.T) {
 	}
 }
 
+// TestFetchByProjectIDSkipsProjectList verifies UUID project references list
+// secrets directly without listing projects.
 func TestFetchByProjectIDSkipsProjectList(t *testing.T) {
 	t.Parallel()
 
@@ -154,6 +161,8 @@ func TestFetchByProjectIDSkipsProjectList(t *testing.T) {
 	}
 }
 
+// TestFetchLookupFailures verifies missing and ambiguous project or key
+// lookups return ErrReferenceUnresolved without leaking secret values.
 func TestFetchLookupFailures(t *testing.T) {
 	t.Parallel()
 
@@ -190,6 +199,8 @@ func TestFetchLookupFailures(t *testing.T) {
 	}
 }
 
+// TestFetchRejectsInvalidReference verifies Fetch rejects unqualified paths
+// and field fragments without invoking the CLI.
 func TestFetchRejectsInvalidReference(t *testing.T) {
 	t.Parallel()
 
@@ -210,6 +221,7 @@ func TestFetchRejectsInvalidReference(t *testing.T) {
 	}
 }
 
+// TestQualify verifies offline reference qualification and validation.
 func TestQualify(t *testing.T) {
 	t.Parallel()
 
@@ -254,6 +266,8 @@ func TestQualify(t *testing.T) {
 	}
 }
 
+// TestFetchShortReferences verifies qualified short references, percent
+// decoding, and duplicate-key errors.
 func TestFetchShortReferences(t *testing.T) {
 	t.Parallel()
 
@@ -295,6 +309,7 @@ func TestFetchShortReferences(t *testing.T) {
 	}
 }
 
+// TestCheckAvailable verifies offline checks for access token and CLI binary.
 func TestCheckAvailable(t *testing.T) {
 	t.Parallel()
 
@@ -336,6 +351,8 @@ func TestCheckAvailable(t *testing.T) {
 	}
 }
 
+// TestFetchRequiresToken verifies Fetch fails before invoking the CLI when
+// BWS_ACCESS_TOKEN is unset.
 func TestFetchRequiresToken(t *testing.T) {
 	t.Parallel()
 
@@ -352,6 +369,8 @@ func TestFetchRequiresToken(t *testing.T) {
 	}
 }
 
+// TestFetchCommandErrors verifies CLI execution, exit, and decode error
+// mapping and output redaction.
 func TestFetchCommandErrors(t *testing.T) {
 	t.Parallel()
 

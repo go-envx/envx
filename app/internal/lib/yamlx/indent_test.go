@@ -3,7 +3,8 @@ package yamlx_test
 import (
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/lib/yamlx"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
@@ -18,14 +19,22 @@ func TestIndentLevel(t *testing.T) {
 		found bool
 	}{
 		{
-			name:  "two spaces",
-			body:  "root:\n  child:\n    value: one\n",
+			name: "two spaces",
+			body: testutil.YAML(`
+				root:
+				  child:
+				    value: one
+			`),
 			want:  2,
 			found: true,
 		},
 		{
-			name:  "four spaces",
-			body:  "root:\n    child:\n        value: one\n",
+			name: "four spaces",
+			body: testutil.YAML(`
+				root:
+				    child:
+				        value: one
+			`),
 			want:  4,
 			found: true,
 		},

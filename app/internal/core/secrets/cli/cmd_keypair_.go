@@ -1,10 +1,11 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the "keypair" parent command.
 const (
 	keypairUsage = "keypair [command]"
 	keypairShort = "Manage asymmetric keypairs"

@@ -1,4 +1,2 @@
-/*
-Package arg provides helpers for reading arguments safely.
-*/
+// Package arg provides helpers for reading arguments safely.
 package arg

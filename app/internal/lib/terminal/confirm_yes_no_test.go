@@ -5,9 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/terminal"
+	"github.com/go-envx/envx/v3/app/internal/lib/terminal"
 )
 
+// TestConfirmYesNo verifies yes/no confirmation parsing, defaults, and I/O
+// error handling.
 func TestConfirmYesNo(t *testing.T) {
 	t.Parallel()
 

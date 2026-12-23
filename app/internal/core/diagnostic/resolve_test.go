@@ -4,29 +4,35 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
+// TestResolve verifies Resolve maps camelCase keys and severity strings to
+// canonical codes and levels.
 func TestResolve(t *testing.T) {
 	t.Parallel()
 
 	got, err := diagnostic.Resolve(map[string]string{
-		"secretIsNotReferenced":     "off",
-		"privateKeyIsUnavailable":   "error",
-		"propertyNotDeclaredInBase": "warn",
-		"algorithmUnsupported":      "warn",
-		"algorithmMismatch":         "error",
+		"secretIsNotReferenced":   "off",
+		"privateKeyIsUnavailable": "error",
+		"namespaceKeyConflict":    "warn",
+		"missingRequiredVariable": "error",
+		"invalidVariableValue":    "warn",
+		"algorithmUnsupported":    "warn",
+		"algorithmMismatch":       "error",
 	})
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
 	want := map[diagnostic.Code]severity.Level{
-		diagnostic.SecretIsNotReferenced:     severity.None,
-		diagnostic.PrivateKeyIsUnavailable:   severity.Error,
-		diagnostic.PropertyNotDeclaredInBase: severity.Warn,
-		diagnostic.AlgorithmUnsupported:      severity.Warn,
-		diagnostic.AlgorithmMismatch:         severity.Error,
+		diagnostic.SecretIsNotReferenced:   severity.None,
+		diagnostic.PrivateKeyIsUnavailable: severity.Error,
+		diagnostic.NamespaceKeyConflict:    severity.Warn,
+		diagnostic.MissingRequiredVariable: severity.Error,
+		diagnostic.InvalidVariableValue:    severity.Warn,
+		diagnostic.AlgorithmUnsupported:    severity.Warn,
+		diagnostic.AlgorithmMismatch:       severity.Error,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("Resolve() = %v, want %v", got, want)
@@ -38,6 +44,8 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+// TestResolve_Empty verifies Resolve returns nil for nil and empty override
+// maps.
 func TestResolve_Empty(t *testing.T) {
 	t.Parallel()
 
@@ -49,12 +57,14 @@ func TestResolve_Empty(t *testing.T) {
 	}
 }
 
+// TestResolve_Errors verifies Resolve rejects unknown codes, non-camelCase
+// keys, OK, and invalid severities.
 func TestResolve_Errors(t *testing.T) {
 	t.Parallel()
 
 	_, err := diagnostic.Resolve(map[string]string{"notACheck": "warn"})
-	var unknown *diagnostic.UnknownCodeError
-	if !errors.As(err, &unknown) || unknown.Key != "notACheck" {
+	unknown, ok := errors.AsType[*diagnostic.UnknownCodeError](err)
+	if !ok || unknown.Key != "notACheck" {
 		t.Errorf("unknown key error = %v, want UnknownCodeError", err)
 	}
 
@@ -63,21 +73,21 @@ func TestResolve_Errors(t *testing.T) {
 	}
 	for _, key := range bad {
 		_, err = diagnostic.Resolve(map[string]string{key: "warn"})
-		var invalid *diagnostic.InvalidKeyError
-		if !errors.As(err, &invalid) || invalid.Key != key {
+		invalid, ok := errors.AsType[*diagnostic.InvalidKeyError](err)
+		if !ok || invalid.Key != key {
 			t.Errorf("Resolve(%q) error = %v, want InvalidKeyError", key, err)
 		}
 	}
 
 	_, err = diagnostic.Resolve(map[string]string{"ok": "warn"})
-	if !errors.As(err, &unknown) {
+	if _, ok := errors.AsType[*diagnostic.UnknownCodeError](err); !ok {
 		t.Errorf("OK key error = %v, want UnknownCodeError", err)
 	}
 
 	for _, raw := range []string{"warning", "Error", "none", ""} {
 		_, err = diagnostic.Resolve(map[string]string{"secretIsNotEncrypted": raw})
-		var invalid *diagnostic.InvalidSeverityError
-		if !errors.As(err, &invalid) || invalid.Value != raw {
+		invalid, ok := errors.AsType[*diagnostic.InvalidSeverityError](err)
+		if !ok || invalid.Value != raw {
 			t.Errorf("Resolve(%q) error = %v, want InvalidSeverityError", raw, err)
 		}
 	}

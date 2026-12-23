@@ -32,7 +32,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string[]" required />
 
-  The ordered list of environments you can resolve against. The first entry is the default when [`env`](#env) is not specified.
+  The ordered list of unique environments you can resolve against. Each name must start with a lowercase letter and contain only lowercase letters, digits, underscores, and hyphens; matching `^[a-z][a-z0-9_-]*$`. The first entry is the default when [`env`](#env) is not specified.
 
   <ExampleAccordion>
   <ExampleBox>
@@ -61,7 +61,6 @@ Examples on this page are collapsed by default to keep it scannable.
       # envx.yaml
       settings:
         prefix: APP
-        delimiter: ","
       ```
     </Fragment>
   </ExampleBox>
@@ -121,12 +120,8 @@ Examples on this page are collapsed by default to keep it scannable.
 
       ```yaml
       # values.yaml
-      dev_email: # set per environment
-      ```
-
-      ```yaml
-      # values.development.yaml
-      dev_email: "{{LOCAL_DEV_EMAIL}}"
+      dev_email:
+        development: ${LOCAL_DEV_EMAIL}
       ```
     </Fragment>
     <Fragment slot="commands">
@@ -138,7 +133,7 @@ Examples on this page are collapsed by default to keep it scannable.
       # The other environment never reads it.
       envx run web --env production \
         -- printenv DEV_EMAIL
-      # (empty)
+      # (unset; printenv exits with status 1)
       ```
     </Fragment>
   </ExampleBox>
@@ -161,7 +156,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string[]" required />
 
-  The ordered list of namespaces to merge. Each entry `<dir>/<name>` resolves to a base `<dir>/<name>.yaml` and an overlay `<dir>/<name>.<environment>.yaml`. Namespaces merge in declaration order, so when two define the same key, the one listed last wins.
+  The ordered list of namespaces to merge. Each entry `<dir>/<name>` resolves to `<dir>/<name>.yaml`; see [Namespace files](../namespaces/) for the file format and schema rules. Declaring the same variable key in more than one included namespace is an error by default; if [`validate.namespaceKeyConflict`](#validate) is set to `warn` or `off`, namespaces merge in declaration order and the one listed last wins.
 
   <ExampleAccordion>
   <ExampleBox>
@@ -175,31 +170,28 @@ Examples on this page are collapsed by default to keep it scannable.
         web:
           includes:
             - database
-            - overrides
+            - logging
       ```
     </Fragment>
     <Fragment slot="files">
       ```yaml
       # database.yaml
-      host: db.local
-      port: 5432
+      db_host: db.local
+      db_port: 5432
       ```
 
       ```yaml
-      # overrides.yaml
-      host: override.local
+      # logging.yaml
+      log_level: info
       ```
     </Fragment>
     <Fragment slot="commands">
       ```sh
-      # overrides is listed last,
-      # so it wins over database.
+      envx get web DB_HOST
+      # db.local
 
-      envx get web HOST
-      # override.local
-
-      envx get web PORT
-      # 5432
+      envx get web LOG_LEVEL
+      # info
       ```
     </Fragment>
   </ExampleBox>
@@ -257,61 +249,11 @@ Examples on this page are collapsed by default to keep it scannable.
 
   Every setting can be declared globally (the top-level [`settings`](#settings) block) or per project (a project's [`settings`](#settings-1) block), and each can also be supplied as a CLI flag or an `ENVX_*` environment variable. When the same setting is set in more than one place, [Settings Resolution](../settings-resolution/) decides which one wins. Each example below pairs a minimal workspace with a command that resolves the setting.
 
-### `delimiter`
-
-  <SchemaMeta type="string" />
-
-  The string used to join a list-valued leaf into a single variable, so `[db-a.local, db-b.local]` becomes `db-a.local,db-b.local`.
-
-  - **CLI Flag:** `--delimiter`
-  - **Environment Variable:** `ENVX_DELIMITER`
-  - **Default Value:** `","`
-
-  <ExampleAccordion>
-  <ExampleBox>
-    <Fragment slot="manifest">
-      ```yaml
-      # envx.yaml
-      environments:
-        - development
-
-      settings:
-        delimiter: ";"
-
-      projects:
-        web:
-          includes:
-            - values
-      ```
-    </Fragment>
-    <Fragment slot="files">
-      ```yaml
-      # values.yaml
-      hosts:
-        - db-a.local
-        - db-b.local
-      ```
-    </Fragment>
-    <Fragment slot="commands">
-      ```sh
-      envx get web HOSTS
-      # db-a.local;db-b.local
-
-      ENVX_DELIMITER=" " envx get web HOSTS
-      # db-a.local db-b.local
-
-      envx get web HOSTS --delimiter "|"
-      # db-a.local|db-b.local
-      ```
-    </Fragment>
-  </ExampleBox>
-  </ExampleAccordion>
-
 ### `env`
 
   <SchemaMeta type="string" />
 
-  The environment to resolve. It selects which `<namespace>.<environment>.yaml` overlays are layered on top of each base file. It must be one of the environments declared in [`environments`](#environments).
+  The environment to resolve. It selects the matching per-environment entries inside each `<namespace>.yaml` file (falling back to `$default`). It must be one of the environments declared in [`environments`](#environments).
 
   - **CLI Flag:** `--env`, `-E`
   - **Environment Variable:** `ENVX_ENV`
@@ -338,17 +280,9 @@ Examples on this page are collapsed by default to keep it scannable.
     <Fragment slot="files">
       ```yaml
       # values.yaml
-      host: # set per environment
-      ```
-
-      ```yaml
-      # values.development.yaml
-      host: dev.local
-      ```
-
-      ```yaml
-      # values.production.yaml
-      host: prod.internal
+      host:
+        development: dev.local
+        production: prod.internal
       ```
     </Fragment>
     <Fragment slot="commands">
@@ -370,7 +304,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="bool" />
 
-  Let values from your files override existing OS environment variables. Applies to [`run`](../../commands/run/), where by default an existing OS variable wins. It also decides whether file values or host variables win in [`{{VAR}}` substitution](../../concepts/variable-substitution/) for every command that resolves values.
+  Let values from your files override existing OS environment variables. Applies to [`run`](../../commands/run/), where by default an existing OS variable wins. It also decides whether file values or host variables win in [`${VAR}` substitution](../../concepts/variable-substitution/) for every command that resolves values.
 
   - **CLI Flag:** `--overload`
   - **Environment Variable:** `ENVX_OVERLOAD`
@@ -418,7 +352,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="string" />
 
-  Prepended to every resolved key, uppercased and joined with an underscore, so `app` turns `HOST` into `APP_HOST`.
+  Prepended to every resolved key, uppercased and joined with an underscore, so `app` turns `HOST` into `APP_HOST`. Must start with a letter or underscore and contain only letters, digits, and underscores.
 
   - **CLI Flag:** `--prefix`
   - **Environment Variable:** `ENVX_PREFIX`
@@ -463,110 +397,11 @@ Examples on this page are collapsed by default to keep it scannable.
   </ExampleBox>
   </ExampleAccordion>
 
-### `referencePattern`
-
-  <SchemaMeta type="string" />
-
-  A regular expression that replaces the built-in `{{VAR}}` reference syntax. Capture group 1 is the variable name. The pattern must contain that group. See [Variable substitution](../../concepts/variable-substitution/).
-
-  - **CLI Flag:** `--reference-pattern`
-  - **Environment Variable:** `ENVX_REFERENCE_PATTERN`
-  - **Default Value:** `\{\{([^}]*)\}\}`
-
-  <ExampleAccordion>
-  <ExampleBox>
-    <Fragment slot="manifest">
-      ```yaml
-      # envx.yaml
-      environments:
-        - development
-
-      settings:
-        referencePattern: '\$\{([^}]*)\}'
-
-      projects:
-        web:
-          includes:
-            - values
-      ```
-    </Fragment>
-    <Fragment slot="files">
-      ```yaml
-      # values.yaml
-      host: localhost
-      url: http://${HOST}:8080
-      literal: http://{{HOST}}:8080
-      ```
-    </Fragment>
-    <Fragment slot="commands">
-      ```sh
-      envx get web URL
-      # http://localhost:8080
-
-      envx get web LITERAL
-      # http://{{HOST}}:8080
-
-      ENVX_REFERENCE_PATTERN='\{\{([^}]*)\}\}' envx get web LITERAL
-      # http://localhost:8080
-      ```
-    </Fragment>
-  </ExampleBox>
-  </ExampleAccordion>
-
-### `requireOverlays`
-
-  <SchemaMeta type="bool" />
-
-  Require every overlay file in a project's namespace chain to exist. A missing overlay becomes an error instead of being silently skipped.
-
-  - **CLI Flag:** `--require-overlays`
-  - **Environment Variable:** `ENVX_REQUIRE_OVERLAYS`
-  - **Default Value:** `false`
-
-  <ExampleAccordion>
-  <ExampleBox>
-    <Fragment slot="manifest">
-      ```yaml
-      # envx.yaml
-      environments:
-        - development
-        - staging
-
-      settings:
-        requireOverlays: true
-
-      projects:
-        web:
-          includes:
-            - values
-      ```
-    </Fragment>
-    <Fragment slot="files">
-      ```yaml
-      # values.yaml
-      host: localhost
-      ```
-    </Fragment>
-    <Fragment slot="commands">
-      ```sh
-      envx get web HOST --env staging
-      # ERROR: loading environment file <path>: required overlay file not found
-
-      ENVX_REQUIRE_OVERLAYS=false envx get web HOST --env staging
-      # localhost
-
-      envx get web HOST --env staging --require-overlays=false
-      # localhost
-      ```
-    </Fragment>
-  </ExampleBox>
-  </ExampleAccordion>
-
 ### `suffix`
 
   <SchemaMeta type="string" />
 
-  Appended to every resolved key, uppercased and joined with an underscore, so `v2` turns `DATABASE_HOST` into `DATABASE_HOST_V2`.
+  Appended to every resolved key, uppercased and joined with an underscore, so `v2` turns `DATABASE_HOST` into `DATABASE_HOST_V2`. Must contain only letters, digits, and underscores.
 
   - **CLI Flag:** `--suffix`
   - **Environment Variable:** `ENVX_SUFFIX`
@@ -612,7 +447,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
 ## Secrets
 
-  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. An undeclared provider is disabled, and a value using its scheme passes through unchanged. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
+  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. An undeclared provider is disabled: a `${}` reference to it is an error, and one without `${}` is plain text. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
 
   ```yaml
   # envx.yaml
@@ -747,7 +582,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
       validate:
         privateKeyIsUnavailable: error
-        propertyNotDeclaredInBase: warn
+        namespaceKeyConflict: warn
         secretIsNotReferenced: off
 
       projects:
@@ -759,24 +594,19 @@ Examples on this page are collapsed by default to keep it scannable.
     <Fragment slot="files">
       ```yaml
       # db.yaml
-      db:
-        host: # set per environment
-        password: # set per environment
-      ```
+      db_host:
+        $required: true
+        development: localhost
+        production: prod.internal
 
-      ```yaml
-      # db.development.yaml
-      db:
-        host: localhost
-        password: secret://development/db_password
-      ```
+      db_password:
+        $required: true
+        development: secret://development/db_password
+        production: secret://production/db_password
 
-      ```yaml
-      # db.production.yaml
-      db:
-        host: prod.internal
-        password: secret://production/db_password
-        pool_size: 50 # not declared in db.yaml
+      db_pool_size:
+        $type: integer
+        production: 50
       ```
 
       ```yaml
@@ -800,15 +630,13 @@ Examples on this page are collapsed by default to keep it scannable.
     <Fragment slot="commands">
       ```sh
       # privateKeyIsUnavailable is promoted to error,
-      # propertyNotDeclaredInBase is enabled as warn,
+      # namespaceKeyConflict is relaxed to warn,
       # and secretIsNotReferenced (old_token) is suppressed.
       envx validate
       # ✗ 1 error(s) found
-      # ⚠ 1 warning(s) found
       #
-      # SEVERITY  SCOPE           KEY           STATUS                         MESSAGE
-      # error     secrets         production    PRIVATE_KEY_IS_UNAVAILABLE     no private key for this group in this context
-      # warning   api/production  DB_POOL_SIZE  PROPERTY_NOT_DECLARED_IN_BASE  declared only in an environment overlay, not the base file
+      # SEVERITY  SCOPE    KEY         SOURCE  STATUS                      MESSAGE
+      # error     secrets  production          PRIVATE_KEY_IS_UNAVAILABLE  no private key for this group in this context
       ```
     </Fragment>
   </ExampleBox>

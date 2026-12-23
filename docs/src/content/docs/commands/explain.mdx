@@ -11,11 +11,11 @@ import ExampleBox from '#components/ExampleBox.astro';
 envx explain <project> [key]
 ```
 
-`explain` resolves a project's environment and reports, for each key, its type, its literal value, the file it was resolved from, and a resolution status. With no key it explains every key; with a key it explains just that one.
+`explain` resolves a project's environment and reports, for each key, its type, its literal value, the file and line it was resolved from, and a resolution status. With no key it explains every key; with a key it explains just that one.
 
-Secret references (from the [Secrets store](../../concepts/secrets-store/) or [Secrets providers](../../concepts/secrets-providers/)) are classified without resolving them; pass `--reveal` to add a `RESOLVED` column with their plaintext. Source paths are relative to `envx.yaml` unless you pass `--absolute`. A value read from the [local env file](../../concepts/local-env/) shows that file as its source, and a process variable shows `(process)`.
+Secret references (from the [Secrets store](../../concepts/secrets-store/) or [Secrets providers](../../concepts/secrets-providers/)) are classified without resolving them; pass `--reveal` to add a `RESOLVED` column with their plaintext. Source paths are relative to `envx.yaml` unless you pass `--absolute`. A value read from the [local env file](../../concepts/local-env/) shows that file without a line number, and a process variable shows `(process)`.
 
-Use `--output json` for machine-readable output. Each entry's `sourceKind` is `namespace`, `localEnv` or `process`, and `source` is empty for a process variable.
+Use `--output json` for machine-readable output. A source's `kind` is `namespace`, `localEnv` or `process`. When a value overrides others, `shadowed` lists the overridden sources, oldest first.
 
 ## Arguments
 
@@ -45,38 +45,29 @@ The examples below use the same `api` workspace:
     <Fragment slot="files">
       ```yaml
       # db.yaml
-      db:
-        host: # set per environment
-        port: 5432
-        pool_size: 10
-      ```
-
-      ```yaml
-      # db.development.yaml
-      db:
-        host: localhost
-      ```
-
-      ```yaml
-      # db.production.yaml
-      db:
-        host: prod.internal
-        pool_size: 50
+      db_host:
+        $required: true
+        development: localhost
+        production: prod.internal
+      db_port: 5432
+      db_pool_size:
+        $default: 10
+        production: 50
       ```
     </Fragment>
     <Fragment slot="commands">
       ```sh
       # Explain every key.
       envx explain api
-      # KEY           TYPE    VALUE      SOURCE               STATUS
-      # DB_HOST       config   localhost  db.development.yaml  OK
-      # DB_POOL_SIZE  config   10         db.yaml              OK
-      # DB_PORT       config   5432       db.yaml              OK
+      # KEY           TYPE    VALUE      SOURCE     STATUS
+      # DB_HOST       config  localhost  db.yaml:4  OK
+      # DB_POOL_SIZE  config  10         db.yaml:8  OK
+      # DB_PORT       config  5432       db.yaml:6  OK
 
       # Explain one key.
       envx explain api DB_HOST
-      # KEY      TYPE    VALUE      SOURCE               STATUS
-      # DB_HOST  config   localhost  db.development.yaml  OK
+      # KEY      TYPE    VALUE      SOURCE     STATUS
+      # DB_HOST  config  localhost  db.yaml:4  OK
 
       # Machine-readable output.
       envx explain api --output json
@@ -91,12 +82,12 @@ The examples below use the same `api` workspace:
       #       "key": "DB_HOST",
       #       "type": "config",
       #       "value": "localhost",
-      #       "source": "db.development.yaml",
-      #       "sourceKind": "namespace",
-      #       "sourceKey": "db.host",
-      #       "shadowed": [
-      #         "db.yaml"
-      #       ],
+      #       "source": {
+      #         "kind": "namespace",
+      #         "path": "db.yaml",
+      #         "key": "db_host.development",
+      #         "line": 4
+      #       },
       #       "status": {
       #         "severity": "ok",
       #         "code": "OK"
@@ -117,11 +108,8 @@ The examples below use the same `api` workspace:
 | `--reveal` | | Decrypt secret references and show them in a `RESOLVED` column (and a `resolved` JSON field). |
 | `--absolute` | | Show absolute source paths instead of paths relative to `envx.yaml`. |
 | `--env`, `-E` | `ENVX_ENV` | Target environment to resolve. |
-| `--require-overlays` | `ENVX_REQUIRE_OVERLAYS` | Require every overlay file to exist. |
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
-| `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
-| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `{{VAR}}` substitution. |
-| `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
+| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `${VAR}` substitution. |
 
 Plus the [global flags](../overview/#global-flags). The setting flags map to [settings](../../configuration/schema/#settings-2) and override the values in `envx.yaml`.

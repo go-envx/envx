@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
 )
 
-// Resolver dereferences "secret://group/key" values for one operation. Other
-// values pass through unchanged. A masking resolver never decrypts; group
-// snapshots and private keys are cached only for the resolver's lifetime.
+// Resolver dereferences "secret://group/key" references for one operation. A
+// masking resolver never decrypts; group snapshots and private keys are cached
+// only for the resolver's lifetime.
 type Resolver struct {
 	// reader reads group snapshots on first use.
 	reader Reader
@@ -58,17 +58,10 @@ func NewResolver(
 	}, nil
 }
 
-// Resolve returns a value with any secret reference masked to its canonical
-// form or, when revealing, decrypted. A leading backslash escapes a literal
-// reference. Malformed and dangling revealed references are errors.
+// Resolve returns a reference in its canonical form or, when revealing, its
+// decrypted value. Malformed and dangling revealed references are errors.
 func (r *Resolver) Resolve(raw, environment string) (string, error) {
-	if literal, ok := strings.CutPrefix(raw, `\`+scheme); ok {
-		return scheme + literal, nil
-	}
-	ref, err := ParseReference(raw, environment)
-	if errors.Is(err, ErrNotReference) {
-		return raw, nil
-	}
+	ref, err := parse(raw, environment)
 	if err != nil {
 		return "", err
 	}
@@ -95,17 +88,11 @@ func (r *Resolver) Resolve(raw, environment string) (string, error) {
 	return opened.decrypt(key)
 }
 
-// Evaluate classifies a value and diagnoses secret references without
-// returning an error. Masking evaluation inspects records but never decrypts,
-// and findings never contain private keys or plaintext.
+// Evaluate diagnoses a reference without returning an error. Masking evaluation
+// inspects records but never decrypts, and findings never contain private keys
+// or plaintext.
 func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
-	if literal, ok := strings.CutPrefix(raw, `\`+scheme); ok {
-		return value.Evaluation{Kind: value.Config, Value: scheme + literal, Resolved: true}
-	}
-	ref, err := ParseReference(raw, environment)
-	if errors.Is(err, ErrNotReference) {
-		return value.Evaluation{Kind: value.Config, Value: raw, Resolved: true}
-	}
+	ref, err := parse(raw, environment)
 	if err != nil {
 		return value.Evaluation{
 			Kind:       value.Secret,
@@ -139,6 +126,16 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	eval.Value = plaintext
 	eval.Resolved = true
 	return eval
+}
+
+// parse parses a reference, naming the provider of one that no resolver supports.
+func parse(raw, environment string) (Reference, error) {
+	ref, err := ParseReference(raw, environment)
+	if errors.Is(err, ErrNotReference) {
+		provider, _, _ := strings.Cut(raw, "://")
+		return Reference{}, fmt.Errorf("unknown secret provider %q", provider)
+	}
+	return ref, err
 }
 
 // inspect locates a reference's envelope and resolves its decrypter, reporting

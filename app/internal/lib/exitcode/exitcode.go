@@ -4,7 +4,9 @@ import "fmt"
 
 // Error wraps a numeric exit code and an optional underlying cause.
 type Error struct {
-	Code  int
+	// Code is the numeric process exit status.
+	Code int
+	// Cause is the optional underlying error.
 	Cause error
 }
 

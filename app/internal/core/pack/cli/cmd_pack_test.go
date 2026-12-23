@@ -9,11 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/pack"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	workspaceStore "github.com/go-envx/envx/v2/app/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	namespaceStore "github.com/go-envx/envx/v3/app/internal/core/namespace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/core/pack"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	workspaceStore "github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // fakeFactory builds a pack service from the workspace at the requested path
@@ -42,7 +44,11 @@ func (f *fakeFactory) NewPackService(configPath string) (*pack.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pack.New(*ws, pack.Dependencies{Secrets: emptySecrets{}})
+	return pack.New(*ws, pack.Dependencies{
+		Namespaces:     namespaceStore.Repository{},
+		EncodeManifest: workspaceStore.Encode,
+		Secrets:        emptySecrets{},
+	})
 }
 
 // Read implements pack.SecretStore.
@@ -81,14 +87,21 @@ func writePackWorkspace(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{
-		"envx.yaml": "environments: [development, production]\n" +
-			"projects:\n" +
-			"  app:\n    includes: [env/app]\n" +
-			"  web:\n    includes: [env/web]\n",
-		"env/app.yaml":             "A: base\n",
-		"env/app.development.yaml": "A: dev\n",
-		"env/app.production.yaml":  "A: prod\n",
-		"env/web.yaml":             "W: base\n",
+		"envx.yaml": testutil.YAML(`
+			environments: [development, production]
+			projects:
+			  app:
+			    includes: [env/app]
+			  web:
+			    includes: [env/web]
+		`),
+		"env/app.yaml": testutil.YAML(`
+			a:
+			  $default: base
+			  development: dev
+			  production: prod
+		`),
+		"env/web.yaml": "w: base\n",
 	}
 	for path, body := range files {
 		full := filepath.Join(root, path)
@@ -102,8 +115,7 @@ func writePackWorkspace(t *testing.T) string {
 	return filepath.Join(root, "envx.yaml")
 }
 
-// seedPackDir creates dir and writes one stale file into it, returning the stale
-// file's path so a test can assert whether it survived.
+// seedPackDir creates dir, writes a stale file into it, and returns its path.
 func seedPackDir(t *testing.T, dir string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -117,7 +129,7 @@ func seedPackDir(t *testing.T, dir string) string {
 }
 
 // TestPackCommandWritesBundle verifies the command passes --config to the
-// factory, copies only the selected environment's files, and reports them.
+// factory, writes only the selected environment's values, and reports the files.
 func TestPackCommandWritesBundle(t *testing.T) {
 	t.Parallel()
 
@@ -132,16 +144,16 @@ func TestPackCommandWritesBundle(t *testing.T) {
 	if factory.configPath != cfg {
 		t.Errorf("factory configPath = %q, want %q", factory.configPath, cfg)
 	}
-	if !strings.Contains(stdout, "app.production.yaml") {
+	if !strings.Contains(stdout, "  envx-app.yaml\n") {
 		t.Errorf("summary missing packed file, got %q", stdout)
 	}
-	kept := filepath.Join(out, "app", "app.production.yaml")
-	if _, err := os.Stat(kept); err != nil {
-		t.Errorf("selected production overlay was not copied: %v", err)
+	//nolint:gosec // test temp dir
+	packed, err := os.ReadFile(filepath.Join(out, "envx-app.yaml"))
+	if err != nil {
+		t.Fatalf("reading packed envx-app.yaml: %v", err)
 	}
-	dropped := filepath.Join(out, "app", "app.development.yaml")
-	if _, err := os.Stat(dropped); !os.IsNotExist(err) {
-		t.Error("unselected development overlay was copied")
+	if got := string(packed); got != "a: prod\n" {
+		t.Errorf("packed envx-app.yaml = %q, want only the production value", got)
 	}
 }
 
@@ -157,7 +169,8 @@ func TestPackCommandProjectFlag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
-	if !strings.Contains(stdout, "web.yaml") || strings.Contains(stdout, "app.yaml") {
+	if !strings.Contains(stdout, "envx-web.yaml") ||
+		strings.Contains(stdout, "envx-app.yaml") {
 		t.Errorf("summary = %q, want only the web project's files", stdout)
 	}
 }
@@ -238,7 +251,7 @@ func TestOutputPackReportsFilesAndRunHint(t *testing.T) {
 	err := outputPack(printer.NewPlain(&out, &errOut), pack.PackResult{
 		OutDir:       "/dist",
 		ManifestFile: "envx.yaml",
-		Files:        []string{"app/app.yaml", "envx.yaml"},
+		Files:        []string{"envx-app.yaml", "envx.yaml"},
 		Environments: []string{"production"},
 		Projects:     []string{"app"},
 	})
@@ -249,7 +262,7 @@ func TestOutputPackReportsFilesAndRunHint(t *testing.T) {
 	got := out.String()
 	wants := []string{
 		"Packed 2 files into /dist for environments [production]:",
-		"  app/app.yaml",
+		"  envx-app.yaml",
 		"envx run app --env production --config " +
 			filepath.FromSlash("/dist/envx.yaml") + " -- <command>",
 	}

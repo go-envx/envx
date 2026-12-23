@@ -2,6 +2,7 @@ package format
 
 import "errors"
 
+// Sentinel errors returned by Renderer.
 var (
 	// ErrUnknownTarget indicates an unsupported emit target.
 	ErrUnknownTarget = errors.New("unknown emit target")

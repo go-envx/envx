@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
 )
 
 // FuzzEnvelopeRoundTrip verifies every encodable algorithm and payload decodes
@@ -132,8 +132,7 @@ func TestOpenEnvelope(t *testing.T) {
 	}
 }
 
-// TestValidateEnvelope verifies values without the envelope prefix pass, since
-// plaintext is reported by validate and fixed by `secrets encrypt`, while
+// TestValidateEnvelope verifies values without the envelope prefix pass while
 // malformed envelopes are rejected.
 func TestValidateEnvelope(t *testing.T) {
 	t.Parallel()

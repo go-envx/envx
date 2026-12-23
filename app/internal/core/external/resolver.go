@@ -5,11 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
 )
 
 // DefaultTimeout bounds each provider call when a registration sets none.
@@ -17,7 +16,7 @@ const DefaultTimeout = 30 * time.Second
 
 // ResolverParams configures one operation-scoped resolver.
 type ResolverParams struct {
-	// Next resolves every value that is not a reference to an enabled provider.
+	// Next resolves every reference that is not to an external provider.
 	Next ValueResolver
 	// Reveal fetches values instead of masking them.
 	Reveal bool
@@ -34,10 +33,10 @@ type Registration struct {
 }
 
 // Resolver dereferences external references for one operation and delegates
-// every other value to the next resolver. A masking resolver never contacts a
+// every other reference to the next resolver. A masking resolver never contacts a
 // provider.
 type Resolver struct {
-	// next resolves values that are not references to enabled providers.
+	// next resolves every reference that is not to an external provider.
 	next ValueResolver
 	// reveal fetches values instead of masking them.
 	reveal bool
@@ -97,17 +96,17 @@ func NewResolver(params ResolverParams) (*Resolver, error) {
 }
 
 // Resolve masks an enabled provider's reference to its canonical form or, when
-// revealing, fetches it for environment. A leading backslash escapes a literal
-// reference.
+// revealing, fetches it for environment. A reference to a provider that is not
+// enabled is an error, whether or not revealing.
 func (r *Resolver) Resolve(raw, environment string) (string, error) {
-	literal, escaped, enabled := r.match(raw)
-	if !enabled {
+	scheme, ok := SchemeOf(raw)
+	if !ok {
 		return r.next.Resolve(raw, environment)
 	}
-	if escaped {
-		return literal, nil
+	if err := r.checkEnabled(scheme); err != nil {
+		return "", err
 	}
-	written, qualified, err := r.parse(literal, environment)
+	written, qualified, err := r.parse(raw, environment)
 	if err != nil {
 		return "", err
 	}
@@ -117,24 +116,20 @@ func (r *Resolver) Resolve(raw, environment string) (string, error) {
 	return r.fetch(qualified)
 }
 
-// Evaluate classifies and diagnoses a value without returning an error. A
-// reference to an undeclared provider passes through with a warning.
+// Evaluate diagnoses a reference without returning an error.
 func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
-	literal, escaped, enabled := r.match(raw)
-	if !enabled {
-		eval := r.next.Evaluate(raw, environment)
-		if _, ok := SchemeOf(raw); ok && eval.Diagnostic.IsZero() {
-			eval.Diagnostic = finding(
-				diagnostic.ExternalProviderNotEnabled,
-				"the provider for this reference is not declared under secrets",
-			)
+	scheme, ok := SchemeOf(raw)
+	if !ok {
+		return r.next.Evaluate(raw, environment)
+	}
+	if err := r.checkEnabled(scheme); err != nil {
+		return value.Evaluation{
+			Kind:       value.Secret,
+			Value:      raw,
+			Diagnostic: finding(diagnostic.ExternalProviderNotEnabled, err.Error()),
 		}
-		return eval
 	}
-	if escaped {
-		return value.Evaluation{Kind: value.Config, Value: literal, Resolved: true}
-	}
-	written, qualified, err := r.parse(literal, environment)
+	written, qualified, err := r.parse(raw, environment)
 	if err != nil {
 		return value.Evaluation{
 			Kind:       value.Secret,
@@ -156,24 +151,24 @@ func (r *Resolver) Evaluate(raw, environment string) value.Evaluation {
 	return eval
 }
 
-// match reports whether raw, after an optional escaping backslash, uses an
-// enabled provider's scheme.
-func (r *Resolver) match(raw string) (literal string, escaped, enabled bool) {
-	literal, escaped = strings.CutPrefix(raw, `\`)
-	scheme, ok := SchemeOf(literal)
-	if !ok {
-		return raw, false, false
+// checkEnabled returns an error explaining how to proceed when scheme's provider
+// is not declared.
+func (r *Resolver) checkEnabled(scheme string) error {
+	if _, ok := r.providers[scheme]; ok {
+		return nil
 	}
-	_, enabled = r.providers[scheme]
-	return literal, escaped, enabled
+	return fmt.Errorf(
+		"the %q provider is not declared; add it under secrets in envx.yaml, or "+
+			"put a backslash before the reference to use it as text", scheme,
+	)
 }
 
 // parse parses an enabled provider's reference as written and, when the
 // provider supports it, qualifies it offline for environment.
 func (r *Resolver) parse(
-	literal, environment string,
+	raw, environment string,
 ) (written, qualified Reference, err error) {
-	written, err = ParseReference(literal)
+	written, err = ParseReference(raw)
 	if err != nil {
 		return Reference{}, Reference{}, err
 	}

@@ -4,9 +4,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
 )
 
+// TestInspectorCheckAvailable verifies availability reporting for enabled and
+// undeclared providers.
 func TestInspectorCheckAvailable(t *testing.T) {
 	t.Parallel()
 

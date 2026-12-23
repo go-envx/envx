@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// TestOutputNoCommand verifies Output returns ErrNoCommand when Args is empty.
 func TestOutputNoCommand(t *testing.T) {
 	t.Parallel()
 
@@ -17,6 +18,8 @@ func TestOutputNoCommand(t *testing.T) {
 	}
 }
 
+// TestOutputCapturesStdoutWithExplicitEnv verifies Output captures stdout and
+// isolates the child from ambient environment variables.
 func TestOutputCapturesStdoutWithExplicitEnv(t *testing.T) {
 	t.Setenv("TEST_ENVX_AMBIENT_VAR", "ambient")
 
@@ -34,6 +37,8 @@ func TestOutputCapturesStdoutWithExplicitEnv(t *testing.T) {
 	}
 }
 
+// TestOutputExitErrorBoundsStderr verifies non-zero exit returns an ExitError
+// whose captured stderr is truncated to maxStderr bytes.
 func TestOutputExitErrorBoundsStderr(t *testing.T) {
 	t.Parallel()
 
@@ -55,6 +60,8 @@ func TestOutputExitErrorBoundsStderr(t *testing.T) {
 	}
 }
 
+// TestOutputCommandNotFound verifies a missing executable returns an error
+// wrapping exec.ErrNotFound.
 func TestOutputCommandNotFound(t *testing.T) {
 	t.Parallel()
 
@@ -66,6 +73,8 @@ func TestOutputCommandNotFound(t *testing.T) {
 	}
 }
 
+// TestOutputContextDeadline verifies Output terminates the child promptly and
+// returns context.DeadlineExceeded when the context expires.
 func TestOutputContextDeadline(t *testing.T) {
 	t.Parallel()
 

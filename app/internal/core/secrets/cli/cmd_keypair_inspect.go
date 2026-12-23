@@ -3,13 +3,14 @@ package cli
 import (
 	"fmt"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for "keypair inspect".
 const (
 	inspectUsage = "inspect <group>"
 	inspectShort = "Inspect a secret-group keypair"
@@ -32,31 +33,24 @@ func newKeypairInspectCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(inspectExample, 2),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line argument for group.
 			group := args[0]
-
-			// Extract the configuration path from the command flags.
 			configPath := workspacecli.ConfigPath(cmd)
 
-			// Obtain the secrets service using the configuration path.
 			secretsService, err := f.NewSecretsService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Inspect the keypair using the secrets service.
 			result, err := secretsService.InspectKeypair(group)
 			if err != nil {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the keypair inspection results.
 			return outputKeypairInspect(console, result)
 		},
 	}

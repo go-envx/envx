@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/cliflags"
+	"github.com/go-envx/envx/v3/app/internal/lib/cliflags"
 	"github.com/spf13/cobra"
 )
 
@@ -26,6 +26,8 @@ func parseCommand(
 	return cmd, stderr
 }
 
+// TestFlagSpecValue verifies Value returns defaults, parsed flag values, and
+// defaults for unregistered flags across supported types.
 func TestFlagSpecValue(t *testing.T) {
 	t.Parallel()
 
@@ -91,6 +93,8 @@ func TestFlagSpecValue(t *testing.T) {
 	})
 }
 
+// TestFlagSpecBindPersistent verifies persistent flags bound on a root command
+// are readable from subcommands.
 func TestFlagSpecBindPersistent(t *testing.T) {
 	t.Parallel()
 
@@ -116,6 +120,8 @@ func TestFlagSpecBindPersistent(t *testing.T) {
 	}
 }
 
+// TestFlagSpecLookupEnvironment verifies environment variable fallbacks, help
+// text hints, flag precedence, and invalid value warnings.
 func TestFlagSpecLookupEnvironment(t *testing.T) {
 	fileSpec := cliflags.Spec[string]{
 		Name:  "file",

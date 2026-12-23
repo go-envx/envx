@@ -3,16 +3,20 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
+	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the run command.
 const (
 	runUsage = "run [project] -- <command> [args...]"
 	runShort = "Run a command with the merged environment for a project"
@@ -28,6 +32,11 @@ const (
 		on each unresolved value, omit it from the child environment, and start the
 		process anyway.
 
+		The run prints nothing of its own by default; use --verbose to list each
+		injected variable and the source it came from on stderr before the process
+		starts. Values are never shown, and variables that only the OS environment
+		defines are not listed.
+
 		The target environment is determined by the --env flag, the ENVX_ENV env
 		var, a manifest env setting, or defaults to the first environment declared
 		in envx.yaml. The project may be omitted when the manifest declares exactly
@@ -39,6 +48,7 @@ const (
 		envx run api-service --env=production -- node server.js
 		envx run api-service --overload -- ./run.sh
 		envx run api-service --ignore-errors -- ./run.sh
+		envx run api-service --verbose -- npm start
 	`
 )
 
@@ -62,41 +72,31 @@ func NewRunCommand(f Factory) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments. Args validation guarantees at most one
-			// project before "--". With none, the project stays empty and the service
-			// selects the only declared one.
+			// Args validation guarantees at most one project before "--"; when
+			// omitted, project stays empty so the service selects the sole declared
+			// project.
 			var project string
 			execArgs := args
 			if cmd.ArgsLenAtDash() == 1 {
 				project, execArgs = args[0], args[1:]
 			}
 
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			ignoreErrors := ignoreErrorsFlag.Value(cmd)
+			verbose := verboseFlag.Value(cmd)
 			settings := workspacecli.Settings(cmd)
 
-			// Obtain the environment service using the configuration path.
 			envService, err := f.NewEnvService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Materialize the environment and run the child with exactly it. By
-			// default a single unresolved value aborts before the child starts, so it
-			// can never receive an unresolved reference as plaintext. Under
-			// --ignore-errors each resolution failure is printed as a warning and its
-			// key is omitted, so the child still starts and inherits the omitted key
-			// from the ambient environment. Structural failures stay fatal in both
-			// modes. A non-zero or signal-terminated child exit surfaces as an
-			// *exitcode.Error so main.go can propagate it.
-			return envService.Run(env.RunParams{
+			params := env.RunParams{
 				Project: project,
 				Args:    execArgs,
 				Streams: stdio.Streams{
@@ -109,12 +109,21 @@ func NewRunCommand(f Factory) *cobra.Command {
 				},
 				IgnoreErrors: ignoreErrors,
 				Options:      settings,
-			})
+			}
+			if verbose {
+				params.OnInject = func(injection env.Injection) error {
+					return outputInjection(cmd.ErrOrStderr(), injection)
+				}
+			}
+
+			// Run returns a non-zero or signal-terminated child exit as an
+			// *exitcode.Error to preserve the child exit status.
+			return envService.Run(params)
 		},
 	}
 
-	// Bind the command-line flags.
 	ignoreErrorsFlag.Bind(cmd)
+	verboseFlag.Bind(cmd)
 	workspacecli.BindSettings(cmd)
 
 	return cmd
@@ -123,4 +132,41 @@ func NewRunCommand(f Factory) *cobra.Command {
 // outputRunWarning prints one downgraded resolution failure as a warning.
 func outputRunWarning(console *printer.Printer, warning diagnostic.Finding) error {
 	return console.LogWarning(warning.Message)
+}
+
+// outputInjection lists each injected variable and its source on w, which is
+// standard error so the child's standard output stays clean.
+func outputInjection(w io.Writer, injection env.Injection) error {
+	console := printer.New(printer.Options{Out: w, Err: w})
+	if err := console.LogMessage(fmt.Sprintf(
+		"envx: %s (%s), %s",
+		injection.Project,
+		injection.Environment,
+		str.Pluralize(len(injection.Variables), "variable", "variables"),
+	)); err != nil {
+		return err
+	}
+	rows := make([][]printer.Cell, 0, len(injection.Variables))
+	for _, variable := range injection.Variables {
+		rows = append(rows, []printer.Cell{
+			{Text: "  " + variable.Key},
+			{Text: originLabel(variable.Origin, injection.WorkspaceDir)},
+		})
+	}
+	return console.WriteTable(printer.Table{Rows: rows})
+}
+
+// originLabel names the winning source and every source whose value it replaced.
+func originLabel(origin resolve.Origin, workspaceDir string) string {
+	label := sourceLabel(origin.Winner, workspaceDir, false)
+	var replaced []string
+	for _, source := range origin.Shadowed {
+		if !source.Unset {
+			replaced = append(replaced, sourceLabel(source, workspaceDir, false))
+		}
+	}
+	if len(replaced) > 0 {
+		label += " overrides " + strings.Join(replaced, ", ")
+	}
+	return label
 }

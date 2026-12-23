@@ -6,12 +6,12 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/external"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // ValidateParams selects checks and the verdict policy for one run.
@@ -126,8 +126,9 @@ func (s *Service) diagnose(r *run) error {
 			options := r.params.Options
 			options.Env = &environment
 			result, err := explainer.Explain(env.ExplainParams{
-				Project: project,
-				Options: options,
+				Project:             project,
+				IgnoreHostOverrides: true,
+				Options:             options,
 			})
 			if err != nil {
 				return fmt.Errorf(
@@ -136,28 +137,20 @@ func (s *Service) diagnose(r *run) error {
 			}
 			for i := range result.Entries {
 				entry := &result.Entries[i]
-				for _, item := range entry.Items {
-					if ref, err := secrets.ParseReference(item, environment); err == nil {
+				for _, reference := range entry.SecretReferences {
+					ref, err := secrets.ParseReference(reference, environment)
+					if err == nil {
 						r.referenced[ref] = true
 					}
-					// A host winner's items were replaced, so it calls no provider.
-					scheme, ok := external.SchemeOf(item)
+					// A host winner replaces the declared value, so it calls no provider.
+					scheme, ok := external.SchemeOf(reference)
 					if ok && !entry.Origin.Winner.IsHost() {
 						r.schemes[scheme] = true
 					}
 				}
-				if !entry.DeclaredInBase {
-					s.record(r, diagnostic.Finding{
-						Code:        diagnostic.PropertyNotDeclaredInBase,
-						Project:     project,
-						Environment: environment,
-						Key:         entry.Key,
-						Message:     "declared only in an environment overlay, not the base file",
-					})
-				}
-				for _, found := range entry.Findings {
-					if owner(found.Code) == GroupResolution {
-						s.record(r, found)
+				for i := range entry.Findings {
+					if owner(entry.Findings[i].Code) == GroupResolution {
+						s.record(r, entry.Findings[i])
 					}
 				}
 			}

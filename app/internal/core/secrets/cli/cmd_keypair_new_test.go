@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	agepkg "filippo.io/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
-	"github.com/go-envx/envx/v2/app/internal/lib/hostenv"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/hostenv"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
 )
 
 // TestKeypairNewCommandErrors verifies flag, argument, cipher, and factory error
@@ -145,6 +145,8 @@ func TestKeypairNewCommandNaClBox(t *testing.T) {
 	}
 }
 
+// assertNoWorkspaceSideEffects verifies that no config was read and nothing was
+// written to the store or keyring.
 func assertNoWorkspaceSideEffects(t *testing.T, factory *fakeFactory) {
 	t.Helper()
 	if factory.configPath != "" {
@@ -158,6 +160,8 @@ func assertNoWorkspaceSideEffects(t *testing.T, factory *fakeFactory) {
 	}
 }
 
+// parseKeypairNewOutput validates the text layout of "keypair new" stdout and
+// returns its public and private key lines.
 func parseKeypairNewOutput(
 	t *testing.T, stdout, algorithm string,
 ) (pub, priv string) {

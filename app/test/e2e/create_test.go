@@ -46,7 +46,7 @@ func TestCreateQuickStart(t *testing.T) {
 	if res := envx(t, nil, "get", "--config", cfg, "web", "DATABASE_URL"); res.code == 0 {
 		t.Errorf("web sees DATABASE_URL: %q", res.stdout)
 	}
-	// The prod overlays reference secrets that do not exist yet.
+	// The prod entries reference secrets that do not exist yet.
 	if res := envx(t, nil, "validate", "--config", cfg); res.code == 0 {
 		t.Error("validate passed before the prod secrets were stored")
 	}
@@ -54,7 +54,10 @@ func TestCreateQuickStart(t *testing.T) {
 	for _, args := range [][]string{
 		{"keypair", "generate", "prod_api"},
 		{"keypair", "generate", "prod_shared"},
-		{"secrets", "set", "prod_api", "database_url", "postgres://app:pw@db.internal:5432/app"},
+		{
+			"secrets", "set", "prod_api", "database_url",
+			"postgres://app:pw@db.internal:5432/app",
+		},
 		{"secrets", "set", "prod_shared", "auth_secret", "auth-secret"},
 	} {
 		mustEnvx(t, nil, append(args, "--config", cfg)...)
@@ -63,7 +66,9 @@ func TestCreateQuickStart(t *testing.T) {
 		"api", "DATABASE_URL", "--env", "prod", "--reveal")
 	mustEnvx(t, nil, "validate", "--config", cfg)
 
-	check := exec.CommandContext(t.Context(), "git", "check-ignore", "-q", "envx.local.keys")
+	check := exec.CommandContext(
+		t.Context(), "git", "check-ignore", "-q", "envx.local.keys",
+	)
 	check.Dir = dir
 	if err := check.Run(); err != nil {
 		t.Errorf("envx.local.keys is not git-ignored: %v", err)

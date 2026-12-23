@@ -1,2 +1,5 @@
 app_name: web
-port: 4000
+port:
+  $default: 4000
+  development: 4001
+

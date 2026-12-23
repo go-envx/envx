@@ -9,10 +9,11 @@ import (
 
 	boxpkg "golang.org/x/crypto/nacl/box"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
 )
 
+// TestNaClBoxAlgorithm verifies Algorithm returns the NaCl Box identifier.
 func TestNaClBoxAlgorithm(t *testing.T) {
 	t.Parallel()
 
@@ -22,6 +23,8 @@ func TestNaClBoxAlgorithm(t *testing.T) {
 	}
 }
 
+// TestNaClBoxEncryptDecryptRoundTrip verifies key generation, validation,
+// encryption, and decryption round-trip cleanly.
 func TestNaClBoxEncryptDecryptRoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -63,6 +66,8 @@ func TestNaClBoxEncryptDecryptRoundTrip(t *testing.T) {
 	}
 }
 
+// TestNaClBoxPublicKey verifies PublicKey derives the public key from a private
+// key and rejects invalid keys.
 func TestNaClBoxPublicKey(t *testing.T) {
 	t.Parallel()
 
@@ -107,6 +112,8 @@ func TestNaClBoxDecryptFromPrivateKeyOnly(t *testing.T) {
 	}
 }
 
+// TestNaClBoxRejectsWrongKey verifies Decrypt returns ErrDecrypt when given a
+// non-matching private key.
 func TestNaClBoxRejectsWrongKey(t *testing.T) {
 	t.Parallel()
 
@@ -133,6 +140,8 @@ func TestNaClBoxRejectsWrongKey(t *testing.T) {
 	}
 }
 
+// TestNaClBoxValidateKeypairErrors verifies ValidateKeypair rejects malformed,
+// short, prefixed, and mismatched keys.
 func TestNaClBoxValidateKeypairErrors(t *testing.T) {
 	t.Parallel()
 
@@ -174,6 +183,8 @@ func TestNaClBoxValidateKeypairErrors(t *testing.T) {
 	}
 }
 
+// TestNaClBoxEncryptDecryptInvalidKey verifies Encrypt and Decrypt return
+// ErrInvalidKey for malformed keys.
 func TestNaClBoxEncryptDecryptInvalidKey(t *testing.T) {
 	t.Parallel()
 

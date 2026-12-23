@@ -2,8 +2,8 @@
 package cli
 
 import (
-	"github.com/go-envx/envx/v2/app/internal/core/scaffold"
-	"github.com/go-envx/envx/v2/app/internal/lib/cliflags"
+	"github.com/go-envx/envx/v3/app/internal/core/scaffold"
+	"github.com/go-envx/envx/v3/app/internal/lib/cliflags"
 )
 
 // Flags local to scaffold commands.
@@ -23,11 +23,15 @@ var (
 
 // templateSpec describes the metadata for a single template subcommand.
 type templateSpec struct {
-	Name  string
+	// Name is the template identifier and subcommand name.
+	Name string
+	// Short is the one-line subcommand description.
 	Short string
-	Long  string
+	// Long is the detailed subcommand help text.
+	Long string
 }
 
+// targetDirFlag returns a copy of targetDirFlag defaulted to the template name.
 func (t templateSpec) targetDirFlag() cliflags.Spec[string] {
 	spec := targetDirFlag
 	spec.Default = t.Name
@@ -36,5 +40,6 @@ func (t templateSpec) targetDirFlag() cliflags.Spec[string] {
 
 // Factory defines the capabilities required for the scaffold commands.
 type Factory interface {
+	// NewScaffoldService constructs a scaffold service.
 	NewScaffoldService() (*scaffold.Service, error)
 }

@@ -5,9 +5,9 @@ package main
 import (
 	"os"
 
-	"github.com/go-envx/envx/v2/app/internal/app"
-	"github.com/go-envx/envx/v2/app/internal/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
+	"github.com/go-envx/envx/v3/app/internal/app"
+	"github.com/go-envx/envx/v3/app/internal/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
 )
 
 // Build metadata is injected at link time via -ldflags (see .goreleaser.yaml);

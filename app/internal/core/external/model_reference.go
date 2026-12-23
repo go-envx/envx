@@ -36,9 +36,8 @@ type Reference struct {
 	Field string
 }
 
-// ParseReference parses a whole value as an external reference. Values without
-// a supported scheme return ErrNotReference; malformed paths wrap
-// ErrInvalidReference.
+// ParseReference parses an external reference. Text without a supported scheme
+// returns ErrNotReference; malformed paths wrap ErrInvalidReference.
 func ParseReference(raw string) (Reference, error) {
 	scheme, ok := SchemeOf(raw)
 	if !ok {
@@ -76,7 +75,6 @@ func (r Reference) String() string {
 }
 
 // SchemeOf returns raw's supported scheme, if any, without checking its path.
-// An escaped value has no scheme.
 func SchemeOf(raw string) (string, bool) {
 	scheme, _, ok := strings.Cut(raw, schemeSeparator)
 	if !ok || !slices.Contains(schemes, scheme) {

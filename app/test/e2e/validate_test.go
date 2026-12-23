@@ -11,23 +11,41 @@ import (
 	"testing"
 )
 
+// validateFinding represents one finding decoded from validate JSON output.
 type validateFinding struct {
-	Severity    string `json:"severity"`
-	Project     string `json:"project"`
+	// Severity is the finding severity level.
+	Severity string `json:"severity"`
+	// Project is the project name associated with the finding.
+	Project string `json:"project"`
+	// Environment is the environment name associated with the finding.
 	Environment string `json:"environment"`
-	Key         string `json:"key"`
-	Code        string `json:"code"`
-	Message     string `json:"message"`
+	// Key is the variable, secret, or group key associated with the finding.
+	Key string `json:"key"`
+	// YAMLKey is the variable's key as written in its namespace file.
+	YAMLKey string `json:"yamlKey"`
+	// Source is the "file:line" that declares the variable.
+	Source string `json:"source"`
+	// Code is the machine-readable validation check code.
+	Code string `json:"code"`
+	// Message is the human-readable finding description.
+	Message string `json:"message"`
 }
 
+// validateSummary represents the aggregate counts in validate JSON output.
 type validateSummary struct {
-	Failed   bool `json:"failed"`
-	Errors   int  `json:"errors"`
-	Warnings int  `json:"warnings"`
+	// Failed reports whether validation failed under the active policy.
+	Failed bool `json:"failed"`
+	// Errors is the total number of error-level findings.
+	Errors int `json:"errors"`
+	// Warnings is the total number of warning-level findings.
+	Warnings int `json:"warnings"`
 }
 
+// validateReport represents the top-level JSON report emitted by validate.
 type validateReport struct {
-	Summary  validateSummary   `json:"summary"`
+	// Summary holds the aggregate validation outcome and finding counts.
+	Summary validateSummary `json:"summary"`
+	// Findings lists every validation finding produced by the run.
 	Findings []validateFinding `json:"findings"`
 }
 
@@ -35,11 +53,10 @@ type validateReport struct {
 // decodes the JSON report alongside the process exit code.
 func runValidateJSON(
 	t *testing.T, env []string, cfg string, extra ...string,
-) (validateReport, int) {
+) (report validateReport, exitCode int) {
 	t.Helper()
 	args := append([]string{"validate", "--config", cfg, "--output=json"}, extra...)
 	res := envx(t, env, args...)
-	var report validateReport
 	if err := json.Unmarshal([]byte(res.stdout), &report); err != nil {
 		t.Fatalf(
 			"validate output is not valid JSON (exit %d): %v\nstdout:\n%s\nstderr:\n%s",
@@ -78,22 +95,19 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [development]\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
-		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"CYCLE_A: \"{{CYCLE_B}}\"\n"+
-				"CYCLE_B: \"{{CYCLE_A}}\"\n"+
-				"MISSING_VAR: \"{{DOES_NOT_EXIST}}\"\n"+
-				"DANGLING_SECRET: secret://app/missing\n"+
-				"BAD_SECRET: secret://\n",
-		)
-		writeFile(t, filepath.Join(work, "env", "app.development.yaml"),
-			"OVERLAY_ONLY: extra\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [development]
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
+		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+			CYCLE_A: "${CYCLE_B}"
+			CYCLE_B: "${CYCLE_A}"
+			MISSING_VAR: "${DOES_NOT_EXIST}"
+			DANGLING_SECRET: ${secret://app/missing}
+			BAD_SECRET: ${secret://}
+		`)
 
 		report, code := runValidateJSON(t, nil, cfg)
 		if code == 0 || !report.Summary.Failed {
@@ -115,38 +129,95 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 				t.Errorf("missing finding %s for %s; got %+v", w.code, w.key, report.Findings)
 			}
 		}
-		// PROPERTY_NOT_DECLARED_IN_BASE defaults to off.
-		if hasFinding(report, "PROPERTY_NOT_DECLARED_IN_BASE", "") {
-			t.Errorf("PROPERTY_NOT_DECLARED_IN_BASE should default to off; got %+v", report.Findings)
-		}
 	})
 
-	t.Run("propertyNotDeclaredInBase opt-in", func(t *testing.T) {
+	t.Run("one bad reference never hides another", func(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [development]\n"+
-				"validate:\n"+
-				"  propertyNotDeclaredInBase: error\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
-		writeFile(t, filepath.Join(work, "env", "app.yaml"), "DECLARED: base\n")
-		writeFile(t, filepath.Join(work, "env", "app.development.yaml"),
-			"DECLARED: override\nUNDECLARED: surprise\n",
+		writeYAML(t, cfg, `
+			environments: [development]
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
+		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+			LOOP: "${LOOP}-${typo://c/z}-${NOWHERE}"
+			JOINED: "${nope://a/x}-${nope://b/y}"
+		`)
+
+		for flag, want := range map[string]int{
+			"--circular-variable-reference":   1,
+			"--invalid-secret-reference":      3,
+			"--unresolved-variable-reference": 1,
+		} {
+			report, code := runValidateJSON(t, nil, cfg, flag)
+			if code == 0 || report.Summary.Errors != want {
+				t.Errorf("%s: exit %d, findings %+v, want %d errors",
+					flag, code, report.Findings, want)
+			}
+		}
+	})
+
+	t.Run("v3 schema and namespace conflict checks", func(t *testing.T) {
+		t.Parallel()
+		work := t.TempDir()
+		cfg := filepath.Join(work, "envx.yaml")
+		writeYAML(t, cfg, `
+			environments: [development, production]
+			projects:
+			  app:
+			    includes: [env/a, env/b]
+		`)
+		writeYAML(t, filepath.Join(work, "env", "a.yaml"), `
+			port:
+			  $type: port
+			  development: 99999
+			  production: 8080
+			required_var:
+			  $required: true
+			  development: ok
+			shared: from-a
+		`)
+		writeFile(t, filepath.Join(work, "env", "b.yaml"),
+			"shared: from-b\n",
 		)
 
 		report, code := runValidateJSON(t, nil, cfg)
 		if code == 0 || !report.Summary.Failed {
 			t.Fatalf("expected failure, got exit %d, report %+v", code, report)
 		}
-		if !hasFinding(report, "PROPERTY_NOT_DECLARED_IN_BASE", "UNDECLARED") {
-			t.Errorf("missing PROPERTY_NOT_DECLARED_IN_BASE for UNDECLARED; got %+v", report.Findings)
+		if !hasFinding(report, "INVALID_VARIABLE_VALUE", "PORT") {
+			t.Errorf("missing INVALID_VARIABLE_VALUE for PORT; got %+v", report.Findings)
 		}
-		if hasFinding(report, "PROPERTY_NOT_DECLARED_IN_BASE", "DECLARED") {
-			t.Errorf("DECLARED should not trigger PROPERTY_NOT_DECLARED_IN_BASE; got %+v", report.Findings)
+		if !hasFinding(report, "MISSING_REQUIRED_VARIABLE", "REQUIRED_VAR") {
+			t.Errorf(
+				"missing MISSING_REQUIRED_VARIABLE for REQUIRED_VAR; got %+v",
+				report.Findings,
+			)
+		}
+		if !hasFinding(report, "NAMESPACE_KEY_CONFLICT", "SHARED") {
+			t.Errorf("missing NAMESPACE_KEY_CONFLICT for SHARED; got %+v", report.Findings)
+		}
+
+		// Ambient host overrides must not mask invalid or missing namespace values.
+		reportWithHost, codeWithHost := runValidateJSON(
+			t, []string{"PORT=8080", "REQUIRED_VAR=from-host"}, cfg,
+		)
+		if codeWithHost == 0 || !reportWithHost.Summary.Failed {
+			t.Fatalf("expected failure with host overrides, got exit %d", codeWithHost)
+		}
+		if !hasFinding(reportWithHost, "INVALID_VARIABLE_VALUE", "PORT") {
+			t.Errorf(
+				"host override hid INVALID_VARIABLE_VALUE for PORT; got %+v",
+				reportWithHost.Findings,
+			)
+		}
+		if !hasFinding(reportWithHost, "MISSING_REQUIRED_VARIABLE", "REQUIRED_VAR") {
+			t.Errorf(
+				"host override hid MISSING_REQUIRED_VARIABLE for REQUIRED_VAR; got %+v",
+				reportWithHost.Findings,
+			)
 		}
 	})
 
@@ -154,14 +225,14 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"API_KEY: secret://app/api_key\n",
+			"API_KEY: ${secret://app/api_key}\n",
 		)
 		writeFile(t, filepath.Join(work, "envx.secrets.yaml"), ":\n  - [not valid yaml\n")
 
@@ -172,7 +243,10 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 			t.Fatalf("expected failure, got exit %d, report %+v", code, report)
 		}
 		if !hasFinding(report, "SECRET_REFERENCE_IS_UNRESOLVED", "API_KEY") {
-			t.Errorf("missing SECRET_REFERENCE_IS_UNRESOLVED for API_KEY; got %+v", report.Findings)
+			t.Errorf(
+				"missing SECRET_REFERENCE_IS_UNRESOLVED for API_KEY; got %+v",
+				report.Findings,
+			)
 		}
 	})
 }
@@ -193,14 +267,14 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		// Reference the encrypted key, the plaintext key, the unsupported and
 		// group-mismatched keys, and the missing-public-key group's key; leave
 		// "orphan" unreferenced.
-		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"API_KEY: secret://app/api_key\n"+
-				"PLAIN: secret://app/plain\n"+
-				"WRONG_ALG: secret://app/wrong_alg\n"+
-				"WRONG_GROUP_ALG: secret://app/wrong_group_alg\n"+
-				"STALE_KEY: secret://app/stale_key\n"+
-				"NO_PUB: secret://nopub/token\n",
-		)
+		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+			API_KEY: ${secret://app/api_key}
+			PLAIN: ${secret://app/plain}
+			WRONG_ALG: ${secret://app/wrong_alg}
+			WRONG_GROUP_ALG: ${secret://app/wrong_group_alg}
+			STALE_KEY: ${secret://app/stale_key}
+			NO_PUB: ${secret://nopub/token}
+		`)
 
 		// Append test records directly to envx.secrets.yaml while keeping the real
 		// encrypted app/api_key and public keys intact.
@@ -253,7 +327,10 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		}
 		// PRIVATE_KEY_IS_UNAVAILABLE and ALGORITHM_MISMATCH default to off.
 		if hasFinding(report, "PRIVATE_KEY_IS_UNAVAILABLE", "") {
-			t.Errorf("PRIVATE_KEY_IS_UNAVAILABLE should default to off; got %+v", report.Findings)
+			t.Errorf(
+				"PRIVATE_KEY_IS_UNAVAILABLE should default to off; got %+v",
+				report.Findings,
+			)
 		}
 		if hasFinding(report, "ALGORITHM_MISMATCH", "") {
 			t.Errorf("ALGORITHM_MISMATCH should default to off; got %+v", report.Findings)
@@ -264,30 +341,30 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  cipher: nacl-box\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  cipher: nacl-box
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"TOKEN: secret://legacy/token\n",
+			"TOKEN: ${secret://legacy/token}\n",
 		)
 		mustEnvx(t, nil, "keypair", "generate", "legacy", "--config", cfg)
 		mustEnvx(t, nil, "secrets", "set", "legacy", "token", "s3cr3t", "--config", cfg)
 
 		// Switching the workspace cipher to age-pq1 keeps existing nacl-box
 		// groups valid under default validate --strict.
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  cipher: age-pq1\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  cipher: age-pq1
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		cleanReport, cleanCode := runValidateJSON(t, nil, cfg, "--strict")
 		if cleanCode != 0 || cleanReport.Summary.Failed || len(cleanReport.Findings) != 0 {
 			t.Fatalf(
@@ -297,16 +374,16 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		}
 
 		// Opting into algorithmMismatch flags both the public key and stored secret.
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  cipher: age-pq1\n"+
-				"validate:\n"+
-				"  algorithmMismatch: warn\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  cipher: age-pq1
+			validate:
+			  algorithmMismatch: warn
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		warnReport, warnCode := runValidateJSON(t, nil, cfg)
 		if warnCode != 0 || warnReport.Summary.Failed || warnReport.Summary.Warnings != 2 {
 			t.Fatalf(
@@ -359,22 +436,25 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		cfg, _ := secretWorkspace(t)
 		work := filepath.Dir(cfg)
 
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  cipher: age-pq1\n"+
-				"validate:\n"+
-				"  privateKeyIsUnavailable: warn\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  cipher: age-pq1
+			validate:
+			  privateKeyIsUnavailable: warn
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
 		// Clear the local keys file so app's private key is unavailable.
 		writeFile(t, filepath.Join(work, "envx.local.keys"), "")
 
 		report, code := runValidateJSON(t, nil, cfg)
 		if code != 0 || report.Summary.Failed {
-			t.Fatalf("warn-only report should pass without --strict: exit %d, report %+v", code, report)
+			t.Fatalf(
+				"warn-only report should pass without --strict: exit %d, report %+v",
+				code, report,
+			)
 		}
 		if !hasFinding(report, "PRIVATE_KEY_IS_UNAVAILABLE", "app") {
 			t.Errorf("missing PRIVATE_KEY_IS_UNAVAILABLE for app; got %+v", report.Findings)
@@ -391,22 +471,57 @@ func TestValidateExternalProviderChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
+		writeYAML(t, cfg, `
+			environments: [production]
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
+		writeFile(t, filepath.Join(work, "env", "app.yaml"),
+			"TOKEN: ${op://vault/item/field}\n",
 		)
+
+		report, code := runValidateJSON(t, nil, cfg)
+		if code == 0 || report.Summary.Errors != 1 {
+			t.Fatalf("expected one error, got exit %d, report %+v", code, report)
+		}
+		if !hasFinding(report, "EXTERNAL_PROVIDER_NOT_ENABLED", "TOKEN") {
+			t.Errorf("missing EXTERNAL_PROVIDER_NOT_ENABLED for TOKEN; got %+v", report.Findings)
+		}
+	})
+
+	t.Run("externalProviderNotEnabled for a bare reference", func(t *testing.T) {
+		t.Parallel()
+		work := t.TempDir()
+		cfg := filepath.Join(work, "envx.yaml")
+		manifest := `
+			environments: [production]
+			projects:
+			  app:
+			    includes: [env/app]
+		`
+		writeYAML(t, cfg, manifest)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
 			"TOKEN: op://vault/item/field\n",
 		)
 
 		report, code := runValidateJSON(t, nil, cfg)
-		if code == 0 || !report.Summary.Failed {
-			t.Fatalf("expected failure, got exit %d, report %+v", code, report)
+		if code == 0 || report.Summary.Errors != 1 ||
+			!hasFinding(report, "EXTERNAL_PROVIDER_NOT_ENABLED", "TOKEN") {
+			t.Errorf("exit %d, report %+v; want one error", code, report)
 		}
-		if !hasFinding(report, "EXTERNAL_PROVIDER_NOT_ENABLED", "TOKEN") {
-			t.Errorf("missing EXTERNAL_PROVIDER_NOT_ENABLED for TOKEN; got %+v", report.Findings)
+		writeYAML(t, cfg, manifest+`
+			validate: {externalProviderNotEnabled: off}
+		`)
+		if report, code := runValidateJSON(t, nil, cfg, "--strict"); code != 0 {
+			t.Errorf("exit %d with the check off, report %+v", code, report)
+		}
+		writeYAML(t, cfg, manifest+`
+			validate: {externalProviderNotEnabled: warn}
+		`)
+		if report, code := runValidateJSON(t, nil, cfg); code != 0 ||
+			report.Summary.Warnings != 1 {
+			t.Errorf("exit %d, report %+v; want one passing warning", code, report)
 		}
 	})
 
@@ -414,18 +529,18 @@ func TestValidateExternalProviderChecks(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()
 		cfg := filepath.Join(work, "envx.yaml")
-		writeFile(t, cfg,
-			"environments: [production]\n"+
-				"secrets:\n"+
-				"  op: {}\n"+
-				"projects:\n"+
-				"  app:\n"+
-				"    includes: [env/app]\n",
-		)
-		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"GOOD_REF: op://vault/item/field\n"+
-				"BAD_REF: op://incomplete\n",
-		)
+		writeYAML(t, cfg, `
+			environments: [production]
+			secrets:
+			  op: {}
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
+		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+			GOOD_REF: ${op://vault/item/field}
+			BAD_REF: ${op://incomplete}
+		`)
 
 		// Empty PATH ensures the op binary cannot be found.
 		env := []string{"PATH=" + t.TempDir()}
@@ -449,24 +564,28 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 
 	work := t.TempDir()
 	cfg := filepath.Join(work, "envx.yaml")
-	writeFile(t, cfg,
-		"environments: [development]\n"+
-			"validate:\n"+
-			"  unresolvedVariableReference: warn\n"+
-			"  secretReferenceNotFound: off\n"+
-			"projects:\n"+
-			"  app:\n"+
-			"    includes: [env/app]\n",
-	)
-	writeFile(t, filepath.Join(work, "env", "app.yaml"),
-		"MISSING_VAR: \"{{NOPE}}\"\n"+
-			"DANGLING: secret://app/missing\n",
-	)
+	writeYAML(t, cfg, `
+		environments: [development]
+		validate:
+		  unresolvedVariableReference: warn
+		  secretReferenceNotFound: off
+		projects:
+		  app:
+		    includes: [env/app]
+	`)
+	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+		MISSING_VAR: "${NOPE}"
+		DANGLING: ${secret://app/missing}
+	`)
 
 	// Without --strict, a warning-only report exits 0 and off checks are dropped.
 	report, code := runValidateJSON(t, nil, cfg)
-	if code != 0 || report.Summary.Failed || report.Summary.Warnings != 1 || report.Summary.Errors != 0 {
-		t.Fatalf("non-strict report = %+v (exit %d), want 0 errors, 1 warning, pass", report, code)
+	if code != 0 || report.Summary.Failed ||
+		report.Summary.Warnings != 1 || report.Summary.Errors != 0 {
+		t.Fatalf(
+			"non-strict report = %+v (exit %d), want 0 errors, 1 warning, pass",
+			report, code,
+		)
 	}
 	if !hasFinding(report, "UNRESOLVED_VARIABLE_REFERENCE", "MISSING_VAR") {
 		t.Errorf("missing UNRESOLVED_VARIABLE_REFERENCE; got %+v", report.Findings)
@@ -482,12 +601,56 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 	}
 
 	// Selecting an unrelated check skips UNRESOLVED_VARIABLE_REFERENCE.
-	selected, selCode := runValidateJSON(t, nil, cfg, "--strict", "--public-key-is-missing")
+	selected, selCode := runValidateJSON(
+		t, nil, cfg, "--strict", "--public-key-is-missing",
+	)
 	if selCode != 0 || selected.Summary.Failed || len(selected.Findings) != 0 {
 		t.Fatalf("selected report = %+v (exit %d), want 0 findings", selected, selCode)
 	}
 }
 
+// TestValidateLocatesFindings verifies validate reports every failure with the
+// YAML key and line that declares it, and keeps only the selected checks.
+func TestValidateLocatesFindings(t *testing.T) {
+	t.Parallel()
+
+	work := t.TempDir()
+	cfg := filepath.Join(work, "envx.yaml")
+	writeYAML(t, cfg, `
+		environments: [development]
+		projects:
+		  app:
+		    includes: [env/app]
+	`)
+	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+		base-port: 70000
+		api-port:
+		  $type: port
+		  $default: "${BASE_PORT}"
+		review: "${REVIEW_PORT}"
+	`)
+
+	all, allCode := runValidateJSON(t, nil, cfg)
+	if allCode == 0 || !all.Summary.Failed ||
+		all.Summary.Errors != 2 || len(all.Findings) != 2 {
+		t.Fatalf("unfiltered report = %+v (exit %d), want 2 errors", all, allCode)
+	}
+
+	selected, selCode := runValidateJSON(t, nil, cfg, "--invalid-variable-value")
+	if selCode == 0 || !selected.Summary.Failed || len(selected.Findings) != 1 {
+		t.Fatalf("selected report = %+v (exit %d), want 1 error", selected, selCode)
+	}
+	found := selected.Findings[0]
+	if found.Code != "INVALID_VARIABLE_VALUE" || found.Key != "API_PORT" ||
+		found.YAMLKey != "api-port" || found.Source != "env/app.yaml:4" {
+		t.Errorf("finding = %+v, want api-port at env/app.yaml:4", found)
+	}
+	if strings.Contains(found.Message, "70000") {
+		t.Errorf("finding leaked the value: %+v", found)
+	}
+}
+
+// readFileString reads the file at path as a string and fails t on error.
 func readFileString(t *testing.T, path string) string {
 	t.Helper()
 	//nolint:gosec // test-local path.
@@ -498,6 +661,8 @@ func readFileString(t *testing.T, path string) string {
 	return string(data)
 }
 
+// replaceYAMLKey replaces the first line in doc whose trimmed text starts with
+// prefix with replacement, failing t if no line matches.
 func replaceYAMLKey(t *testing.T, doc, prefix, replacement string) string {
 	t.Helper()
 	lines := strings.Split(doc, "\n")

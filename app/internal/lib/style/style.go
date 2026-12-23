@@ -1,6 +1,6 @@
 package style
 
-import "github.com/go-envx/envx/v2/app/internal/lib/severity"
+import "github.com/go-envx/envx/v3/app/internal/lib/severity"
 
 // ANSI control sequences used to open and close styling.
 const (
@@ -8,7 +8,7 @@ const (
 	reset  = "\033[0m"
 )
 
-// ANSI SGR parameter codes for the styles envx renders.
+// ANSI SGR parameter codes for supported text styles.
 const (
 	codeBold   = "1"
 	codeRed    = "31"
@@ -18,9 +18,8 @@ const (
 	codeGray   = "90"
 )
 
-// Color names an explicit foreground color for content whose meaning is not a
-// resolution severity, such as diff signs. The zero value, ColorNone, leaves
-// text unstyled.
+// Color names a foreground color applied by a Styler. The zero value,
+// ColorNone, leaves text unstyled.
 type Color int
 
 const (
@@ -89,7 +88,7 @@ func (s Styler) Yellow(text string) string {
 	return s.wrap(codeYellow, text)
 }
 
-// Muted renders text in a dim gray for secondary information.
+// Muted renders text in dim gray.
 func (s Styler) Muted(text string) string {
 	return s.wrap(codeGray, text)
 }

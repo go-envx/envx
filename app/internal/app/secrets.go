@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets/keyring"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets/keyring"
 )
 
 // NewSecretsService assembles the secrets service for the workspace at configPath.

@@ -3,9 +3,10 @@ package cli
 import (
 	"fmt"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/validate"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/validate"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
 )
 
 // table writes an aligned table of findings led by a severity banner. A clean
@@ -19,13 +20,15 @@ func (r validateRenderer) table(report validate.Report) error {
 		return err
 	}
 
-	headers := []string{"SEVERITY", "SCOPE", "KEY", "STATUS", "MESSAGE"}
+	headers := []string{"SEVERITY", "SCOPE", "KEY", "SOURCE", "STATUS", "MESSAGE"}
 	rows := make([][]printer.Cell, 0, len(report.Findings))
-	for _, f := range report.Findings {
+	for i := range report.Findings {
+		f := &report.Findings[i]
 		rows = append(rows, []printer.Cell{
 			{Text: f.Level.DisplayString(), Severity: f.Level},
-			{Text: r.scope(f)},
-			{Text: f.Key},
+			{Text: r.scope(*f)},
+			{Text: r.key(*f)},
+			{Text: f.Source},
 			{Text: string(f.Code), Severity: f.Level},
 			{Text: f.Message},
 		})
@@ -45,15 +48,25 @@ func (r validateRenderer) table(report validate.Report) error {
 	return nil
 }
 
-// scope renders a finding's scope: the "project/environment" it was observed in
-// for a reference finding, or "secrets" for a store-level finding. "store" is an
-// internal term; users know the secrets store as envx.secrets.yaml, so the scope reads
-// "secrets" rather than exposing the implementation concept.
+// scope renders a finding's scope as "project/environment" for resolution
+// findings, or "secrets" for store-level findings.
 func (r validateRenderer) scope(f diagnostic.Finding) string {
 	if f.Project == "" && f.Environment == "" {
 		return "secrets"
 	}
 	return f.Project + "/" + f.Environment
+}
+
+// key renders the key a reader can search for: a variable's YAML key, followed
+// by its exported name when a prefix or suffix makes them differ.
+func (r validateRenderer) key(f diagnostic.Finding) string {
+	if f.YAMLKey == "" {
+		return f.Key
+	}
+	if namespace.Name(f.YAMLKey) == f.Key {
+		return f.YAMLKey
+	}
+	return fmt.Sprintf("%s (%s)", f.YAMLKey, f.Key)
 }
 
 // banner writes leading severity lines to standard error summarizing the counts,

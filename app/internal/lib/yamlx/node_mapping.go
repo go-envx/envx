@@ -164,6 +164,8 @@ func DeleteMappingEntry(
 	return true
 }
 
+// deleteMappingEntryAtIndex removes the key-value pair starting at index in
+// mapping.Content and panics if mapping or index is invalid.
 func deleteMappingEntryAtIndex(mapping *yaml.Node, index int) {
 	invalid := mapping == nil ||
 		mapping.Kind != yaml.MappingNode ||

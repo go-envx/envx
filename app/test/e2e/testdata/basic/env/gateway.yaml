@@ -1,2 +1,7 @@
-url: http://gateway.local
-timeout: 30
+url:
+  $default: http://gateway.local
+  development: http://localhost:8080
+timeout:
+  $default: 30
+  development: 5
+

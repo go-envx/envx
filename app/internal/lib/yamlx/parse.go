@@ -13,7 +13,7 @@ var (
 	// ErrDuplicateKey indicates a mapping node contains duplicate keys.
 	ErrDuplicateKey = errors.New("yamlx: duplicate mapping key")
 
-	// ErrTrailingDocument indicates additional YAML documents were found after the first.
+	// ErrTrailingDocument indicates extra YAML documents follow the first.
 	ErrTrailingDocument = errors.New("yamlx: trailing document")
 )
 
@@ -60,23 +60,24 @@ func checkDuplicateKeys(node *yaml.Node) error {
 		for i := 0; i+1 < len(node.Content); i += 2 {
 			keyNode := node.Content[i]
 			valNode := node.Content[i+1]
-			if keyNode.Kind == yaml.ScalarNode {
-				if line, ok := seen[keyNode.Value]; ok {
+			resolvedKey := UnwrapAlias(keyNode)
+			if resolvedKey.Kind == yaml.ScalarNode {
+				if line, ok := seen[resolvedKey.Value]; ok {
 					if keyNode.Line > 0 && line > 0 {
 						return fmt.Errorf(
 							"%w %q on line %d (first defined on line %d)",
-							ErrDuplicateKey, keyNode.Value, keyNode.Line, line,
+							ErrDuplicateKey, resolvedKey.Value, keyNode.Line, line,
 						)
 					}
 					if keyNode.Line > 0 {
 						return fmt.Errorf(
 							"%w %q on line %d",
-							ErrDuplicateKey, keyNode.Value, keyNode.Line,
+							ErrDuplicateKey, resolvedKey.Value, keyNode.Line,
 						)
 					}
-					return fmt.Errorf("%w %q", ErrDuplicateKey, keyNode.Value)
+					return fmt.Errorf("%w %q", ErrDuplicateKey, resolvedKey.Value)
 				}
-				seen[keyNode.Value] = keyNode.Line
+				seen[resolvedKey.Value] = keyNode.Line
 			} else if err := checkDuplicateKeys(keyNode); err != nil {
 				return err
 			}

@@ -5,9 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // resolved returns an entry whose evaluation resolved to text.
@@ -93,5 +95,71 @@ func TestEmitFailsClosed(t *testing.T) {
 	}
 	if f.renderer.rendered {
 		t.Error("renderer called despite unresolved values")
+	}
+}
+
+// TestEmitFiltersInternal verifies $internal entries are validated but excluded
+// from rendered output and secret detection.
+func TestEmitFiltersInternal(t *testing.T) {
+	t.Parallel()
+
+	internalSecret := resolved("DB_PASS", "s3cr3t", true)
+	internalSecret.Internal = true
+	f := newFixture(t,
+		internalSecret,
+		resolved("PLAIN", "p", false),
+	)
+	result, err := f.service.Emit(EmitParams{})
+	if err != nil {
+		t.Fatalf("Emit: %v", err)
+	}
+	if len(f.renderer.entries) != 1 || f.renderer.entries[0].Key != "PLAIN" {
+		t.Errorf("rendered entries = %+v, want only PLAIN", f.renderer.entries)
+	}
+	if result.ContainsSecrets {
+		t.Error("ContainsSecrets = true when only an internal variable was secret")
+	}
+}
+
+// TestEmitAbsentEntries verifies absent warning-only entries are omitted
+// without failing emission, while absent error entries still fail closed.
+func TestEmitAbsentEntries(t *testing.T) {
+	t.Parallel()
+
+	warnConflict := env.ExplainEntry{
+		Key:    "X",
+		Absent: true,
+		Evaluation: value.Evaluation{
+			Kind: value.Config,
+			Diagnostic: diagnostic.Finding{
+				Code:  diagnostic.NamespaceKeyConflict,
+				Level: severity.Warn,
+			},
+		},
+	}
+	f := newFixture(t,
+		warnConflict,
+		resolved("Y", "keep", false),
+	)
+	if _, err := f.service.Emit(EmitParams{}); err != nil {
+		t.Fatalf("Emit with absent warning: %v", err)
+	}
+	if len(f.renderer.entries) != 1 || f.renderer.entries[0].Key != "Y" {
+		t.Errorf("rendered entries = %+v, want only Y", f.renderer.entries)
+	}
+
+	errConflict := warnConflict
+	errConflict.Evaluation.Diagnostic.Level = severity.Error
+	errConflict.Err = errors.New("x is declared twice")
+	f = newFixture(t,
+		errConflict,
+		resolved("Y", "keep", false),
+	)
+	_, err := f.service.Emit(EmitParams{})
+	if !errors.Is(err, env.ErrUnresolved) || !errors.Is(err, errConflict.Err) {
+		t.Errorf("Emit with absent error = %v, want ErrUnresolved and its cause", err)
+	}
+	if f.renderer.rendered {
+		t.Error("renderer called despite absent error entry")
 	}
 }

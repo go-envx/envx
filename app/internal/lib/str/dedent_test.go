@@ -34,6 +34,11 @@ func TestDedent(t *testing.T) {
 			input: "\n    a\n      b\n",
 			want:  "a\n  b",
 		},
+		{
+			name:  "clears whitespace-only interior lines",
+			input: "\n\t\ta: 1\n\t\n\t\tb: 2\n",
+			want:  "a: 1\n\nb: 2",
+		},
 	}
 
 	for _, tt := range tests {

@@ -4,9 +4,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/external"
+	"github.com/go-envx/envx/v3/app/internal/core/external"
 )
 
+// TestParseReference verifies parsing and canonical formatting of valid and
+// invalid external references.
 func TestParseReference(t *testing.T) {
 	t.Parallel()
 

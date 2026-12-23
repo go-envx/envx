@@ -7,9 +7,8 @@ import (
 	"path/filepath"
 )
 
-// ErrNotFound reports that filename was not located in the start directory or
-// any of its ancestors within the search boundary. Callers can branch on it
-// with errors.Is to supply their own context-specific message.
+// ErrNotFound reports that a file was not located in the start directory or any
+// of its ancestors within the search boundary.
 var ErrNotFound = errors.New("file not found in directory tree")
 
 // FindUp walks up from startDir looking for filename in each directory,

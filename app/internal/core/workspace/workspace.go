@@ -4,15 +4,19 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 )
 
-// SchemaDocsURL is the manifest schema reference pointed to when a key is
-// rejected, so a user gets the authoritative key list without the error naming
-// internal Go types.
+// environmentNamePattern restricts declared environments to lowercase
+// identifiers starting with a letter, preventing collisions with "$" metadata
+// keys and ensuring predictable cross-platform naming.
+var environmentNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+
+// SchemaDocsURL is the URL of the workspace manifest schema reference.
 const SchemaDocsURL = "https://go-envx.github.io/envx/configuration/schema/"
 
 // LocalFilePattern matches every machine-local envx file that must never be committed.
@@ -20,14 +24,21 @@ const LocalFilePattern = "envx.local.*"
 
 // Workspace represents the validated workspace domain entity.
 type Workspace struct {
+	// Path is the absolute path to the workspace manifest file.
 	Path string
+	// Root is the workspace root directory containing the manifest.
 	Root string
 	// Indent is the block indentation for rewritten YAML, within 2 to 9.
-	Indent             int
-	Environments       []string
-	Projects           map[string]Project
-	Settings           Settings
-	Secrets            SecretsConfig
+	Indent int
+	// Environments lists the declared environment names in declaration order.
+	Environments []string
+	// Projects maps declared project names to their definitions.
+	Projects map[string]Project
+	// Settings holds workspace-level resolution defaults.
+	Settings Settings
+	// Secrets configures the workspace secrets store and external providers.
+	Secrets SecretsConfig
+	// ValidateSeverities maps diagnostic check names to configured severities.
 	ValidateSeverities map[string]string
 	// LocalEnvPath is the absolute machine-local variables file; it may not exist.
 	LocalEnvPath string
@@ -42,27 +53,43 @@ type Project struct {
 	Includes []string
 	// IncludePaths are Includes joined onto the workspace root, in the same order.
 	IncludePaths []string
-	Settings     Settings
+	// Settings holds project-level resolution overrides.
+	Settings Settings
 }
 
 // Settings holds global and project-level workspace resolution options.
 type Settings struct {
-	Delimiter        *string
-	Env              *string
-	Overload         *bool
-	Prefix           *string
-	ReferencePattern *string
-	RequireOverlays  *bool
-	Suffix           *string
+	// Env selects the target environment.
+	Env *string
+	// Overload lets file values override existing host environment variables.
+	Overload *bool
+	// Prefix is prepended to every resolved variable key.
+	Prefix *string
+	// Suffix is appended to every resolved variable key.
+	Suffix *string
 }
 
 // SecretsConfig configures the workspace-level secrets store. A loaded workspace
 // carries an absolute SecretsPath and a non-empty Cipher.
 type SecretsConfig struct {
+	// SecretsPath is the absolute path to the secrets store file.
 	SecretsPath string
-	Cipher      string
+	// Cipher is the configured encryption algorithm name.
+	Cipher string
 	// Providers declares the enabled external providers.
 	Providers ProvidersConfig
+}
+
+// Schemes maps every supported secret-reference scheme to whether the workspace
+// enables it. The built-in store is always enabled; an external provider is
+// enabled once declared.
+func (c SecretsConfig) Schemes() map[string]bool {
+	return map[string]bool{
+		"secret":        true,
+		"op":            c.Providers.OnePassword != nil,
+		"bws":           c.Providers.Bitwarden != nil,
+		"passwordstate": c.Providers.Passwordstate != nil,
+	}
 }
 
 // ProvidersConfig declares the enabled external secret providers; nil disables
@@ -143,11 +170,25 @@ func (w *Workspace) LookupProject(name string) (Project, bool) {
 
 // Validate enforces the workspace's structural constraints: at least one
 // environment and one project must be declared, every project must have at least
-// one include, and no include entry may be empty. It reads only the declared
-// schema and performs no I/O.
+// one include, no include entry may be empty, and every setting that names an
+// environment must name a declared one. It reads only the declared schema and
+// performs no I/O.
 func (w *Workspace) Validate() error {
 	if len(w.Environments) == 0 {
 		return errors.New("manifest: environments list must not be empty")
+	}
+	seenEnvs := make(map[string]struct{}, len(w.Environments))
+	for _, env := range w.Environments {
+		if !environmentNamePattern.MatchString(env) {
+			return fmt.Errorf(
+				"manifest: environment %q is invalid (must match %s)",
+				env, environmentNamePattern.String(),
+			)
+		}
+		if _, dup := seenEnvs[env]; dup {
+			return fmt.Errorf("manifest: duplicate environment %q", env)
+		}
+		seenEnvs[env] = struct{}{}
 	}
 	if len(w.Projects) == 0 {
 		return errors.New("manifest: at least one project must be defined")
@@ -160,6 +201,10 @@ func (w *Workspace) Validate() error {
 		if slices.Contains(project.Includes, "") {
 			return fmt.Errorf("manifest: project %q contains an empty include", name)
 		}
+	}
+
+	if err := checkDefaultEnvironments(w); err != nil {
+		return err
 	}
 
 	// Reject an unknown check or an invalid severity in the validate block so a
@@ -184,6 +229,26 @@ func (w *Workspace) Validate() error {
 		}
 	}
 
+	return nil
+}
+
+// checkDefaultEnvironments rejects a workspace or project default environment that
+// is not declared. An empty default counts as unset.
+func checkDefaultEnvironments(w *Workspace) error {
+	undeclared := func(env *string) bool {
+		return env != nil && *env != "" && !w.HasEnvironment(*env)
+	}
+	if env := w.Settings.Env; undeclared(env) {
+		return fmt.Errorf("manifest: settings.env: environment %q is not declared", *env)
+	}
+	for _, name := range slices.Sorted(maps.Keys(w.Projects)) {
+		if env := w.Projects[name].Settings.Env; undeclared(env) {
+			return fmt.Errorf(
+				"manifest: project %q: settings.env: environment %q is not declared",
+				name, *env,
+			)
+		}
+	}
 	return nil
 }
 

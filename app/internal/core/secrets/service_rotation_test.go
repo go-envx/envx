@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets/keyring"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/age"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt/naclbox"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets/keyring"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/age"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt/naclbox"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
 // TestRotateReencryptsAndRetainsOldKey verifies rotation replaces the public
@@ -319,6 +319,7 @@ func TestRotateRejectsUnsupportedOrMismatchedCipher(t *testing.T) {
 	}
 }
 
+// mapsEqual reports whether a and b have identical key-value pairs.
 func mapsEqual(a, b map[string]string) bool {
 	if len(a) != len(b) {
 		return false
@@ -334,20 +335,29 @@ func mapsEqual(a, b map[string]string) bool {
 // recordingKeys wraps a secrets.Keys to record retained pairs and inject
 // Retain failures in rotation tests.
 type recordingKeys struct {
-	inner          secrets.Keys
-	retained       []crypt.Keypair
-	retainedAt     []time.Time
+	// inner is the underlying keyring implementation.
+	inner secrets.Keys
+	// retained records every keypair passed to Retain.
+	retained []crypt.Keypair
+	// retainedAt records the timestamp passed to each Retain call.
+	retainedAt []time.Time
+	// afterRetainErr, when set, is returned after inner.Retain succeeds.
 	afterRetainErr error
 }
 
+// Location delegates to the inner keyring.
 func (k *recordingKeys) Location() string { return k.inner.Location() }
 
+// Override delegates to the inner keyring.
 func (k *recordingKeys) Override() (string, error) { return k.inner.Override() }
 
+// Resolve delegates to the inner keyring.
 func (k *recordingKeys) Resolve(group, id string) (secrets.PrivateKey, error) {
 	return k.inner.Resolve(group, id)
 }
 
+// Retain delegates to the inner keyring, records pair and at, and returns any
+// injected post-retain error.
 func (k *recordingKeys) Retain(group string, pair crypt.Keypair, at time.Time) error {
 	if err := k.inner.Retain(group, pair, at); err != nil {
 		return err
@@ -1222,8 +1232,7 @@ func TestRotateAllKeypairsEmptyAndErrors(t *testing.T) {
 }
 
 // TestRotateKeypairsStampsEveryGroupWithOneTime verifies every entry written by
-// one RotateKeypairs call carries the same timestamp, so a multi-group rotation
-// is identifiable as a single run in the local env file.
+// one RotateKeypairs call carries the same timestamp.
 func TestRotateKeypairsStampsEveryGroupWithOneTime(t *testing.T) {
 	t.Parallel()
 	keys := &recordingKeys{inner: newMemKeys()}

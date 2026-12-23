@@ -3,11 +3,12 @@ package validate
 import (
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/core/value"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve/syntax"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/value"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // fixture bundles a workspace with the validate fakes.
@@ -79,14 +80,17 @@ func (f *fixture) validate(t *testing.T, params ValidateParams) Report {
 	return report
 }
 
-// entry returns a base-declared entry with raw items and no finding.
-func entry(key string, items ...string) env.ExplainEntry {
-	return env.ExplainEntry{Key: key, Items: items, DeclaredInBase: true}
+// entry returns an entry with declared text, its references, and no finding.
+func entry(key, declared string) env.ExplainEntry {
+	return env.ExplainEntry{
+		Key: key, Declared: declared,
+		SecretReferences: syntax.Grammar{}.Secrets(declared),
+	}
 }
 
 // failing returns a base-declared entry whose evaluation reports code.
-func failing(key string, code diagnostic.Code, items ...string) env.ExplainEntry {
-	e := entry(key, items...)
+func failing(key string, code diagnostic.Code, declared string) env.ExplainEntry {
+	e := entry(key, declared)
 	def, _ := diagnostic.Lookup(code)
 	found := diagnostic.Finding{Code: code, Level: def.Level, Message: "m"}
 	e.Evaluation = value.Evaluation{Kind: value.Secret, Diagnostic: found}
@@ -109,8 +113,8 @@ func stored(
 // codes returns the findings' codes in order.
 func codes(findings []diagnostic.Finding) []diagnostic.Code {
 	out := make([]diagnostic.Code, len(findings))
-	for i, found := range findings {
-		out[i] = found.Code
+	for i := range findings {
+		out[i] = findings[i].Code
 	}
 	return out
 }
@@ -118,8 +122,8 @@ func codes(findings []diagnostic.Finding) []diagnostic.Code {
 // count returns how many findings carry code.
 func count(findings []diagnostic.Finding, code diagnostic.Code) int {
 	n := 0
-	for _, found := range findings {
-		if found.Code == code {
+	for i := range findings {
+		if findings[i].Code == code {
 			n++
 		}
 	}

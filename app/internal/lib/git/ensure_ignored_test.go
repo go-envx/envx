@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/testutil"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
+// TestEnsureIgnoredRuleRejectsEmptyPath verifies empty and whitespace paths
+// return an error.
 func TestEnsureIgnoredRuleRejectsEmptyPath(t *testing.T) {
 	t.Parallel()
 
@@ -21,6 +23,8 @@ func TestEnsureIgnoredRuleRejectsEmptyPath(t *testing.T) {
 	}
 }
 
+// TestEnsureIgnoredRuleCreatesLocalRule verifies a sibling .gitignore entry is
+// created and repeated calls are idempotent.
 func TestEnsureIgnoredRuleCreatesLocalRule(t *testing.T) {
 	t.Parallel()
 
@@ -53,6 +57,9 @@ func TestEnsureIgnoredRuleCreatesLocalRule(t *testing.T) {
 	}
 }
 
+// TestEnsureIgnoredRuleAppendsToExistingWithoutTrailingNewline verifies a
+// missing trailing newline is inserted before appending and permissions stay
+// intact.
 func TestEnsureIgnoredRuleAppendsToExistingWithoutTrailingNewline(t *testing.T) {
 	t.Parallel()
 
@@ -79,6 +86,8 @@ func TestEnsureIgnoredRuleAppendsToExistingWithoutTrailingNewline(t *testing.T) 
 	testutil.AssertPerm(t, ignoreFile, 0o600)
 }
 
+// TestEnsureIgnoredRuleSkipsWhenAlreadyIgnoredWithSlash verifies an existing
+// root-anchored rule prevents duplicate entries.
 func TestEnsureIgnoredRuleSkipsWhenAlreadyIgnoredWithSlash(t *testing.T) {
 	t.Parallel()
 
@@ -103,6 +112,8 @@ func TestEnsureIgnoredRuleSkipsWhenAlreadyIgnoredWithSlash(t *testing.T) {
 	}
 }
 
+// TestEnsureIgnoredRuleSkipsWhenGitUnavailable verifies no .gitignore file is
+// created when Git is not in PATH.
 func TestEnsureIgnoredRuleSkipsWhenGitUnavailable(t *testing.T) {
 	gitlessPath := t.TempDir()
 	t.Setenv("PATH", gitlessPath)
@@ -119,6 +130,7 @@ func TestEnsureIgnoredRuleSkipsWhenGitUnavailable(t *testing.T) {
 	}
 }
 
+// TestHasIgnoreRule verifies exact and root-anchored matching of ignore rules.
 func TestHasIgnoreRule(t *testing.T) {
 	t.Parallel()
 

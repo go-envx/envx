@@ -25,6 +25,8 @@ func parseCommand(
 	return cmd, stderr
 }
 
+// TestBindConfig verifies --config defaults, flag precedence, ENVX_CONFIG
+// fallback, and unregistered flag behavior.
 func TestBindConfig(t *testing.T) {
 	t.Run("default is empty", func(t *testing.T) {
 		cmd, _ := parseCommand(t, BindConfig)
@@ -65,6 +67,7 @@ func TestBindConfig(t *testing.T) {
 	})
 }
 
+// TestBindSettingsOmission verifies omitted setting flags are not registered.
 func TestBindSettingsOmission(t *testing.T) {
 	t.Parallel()
 
@@ -81,11 +84,10 @@ func TestBindSettingsOmission(t *testing.T) {
 	if fs.Lookup("suffix") == nil {
 		t.Error("--suffix was not registered")
 	}
-	if fs.Lookup("delimiter") == nil {
-		t.Error("--delimiter was not registered")
-	}
 }
 
+// TestSettingsPrecedenceAndFallback verifies flag-over-env precedence,
+// environment variable fallback, and omitted flag handling.
 func TestSettingsPrecedenceAndFallback(t *testing.T) {
 	t.Run("explicit flag overrides env", func(t *testing.T) {
 		t.Setenv("ENVX_PREFIX", "ENV_")
@@ -109,7 +111,7 @@ func TestSettingsPrecedenceAndFallback(t *testing.T) {
 	t.Run("env fallback when flag unset", func(t *testing.T) {
 		t.Setenv("ENVX_ENV", "staging")
 		t.Setenv("ENVX_SUFFIX", "_SUF")
-		t.Setenv("ENVX_REQUIRE_OVERLAYS", "false")
+		t.Setenv("ENVX_OVERLOAD", "false")
 
 		cmd, _ := parseCommand(t, func(cmd *cobra.Command) { BindSettings(cmd) })
 		got := Settings(cmd)
@@ -120,8 +122,8 @@ func TestSettingsPrecedenceAndFallback(t *testing.T) {
 		if got.Suffix == nil || *got.Suffix != "_SUF" {
 			t.Errorf("Suffix = %v, want _SUF", got.Suffix)
 		}
-		if got.RequireOverlays == nil || *got.RequireOverlays {
-			t.Errorf("RequireOverlays = %v, want explicit false", got.RequireOverlays)
+		if got.Overload == nil || *got.Overload {
+			t.Errorf("Overload = %v, want explicit false", got.Overload)
 		}
 		if got.Prefix != nil {
 			t.Errorf("Prefix = %v, want nil for unset setting", got.Prefix)
@@ -132,7 +134,6 @@ func TestSettingsPrecedenceAndFallback(t *testing.T) {
 		t.Setenv("ENVX_ENV", "staging")
 		t.Setenv("ENVX_PREFIX", "PRE_")
 
-		// BindSettings with "env" and "prefix" omitted.
 		cmd, _ := parseCommand(t, func(cmd *cobra.Command) {
 			BindSettings(cmd, "env", "prefix")
 		})
@@ -147,6 +148,8 @@ func TestSettingsPrecedenceAndFallback(t *testing.T) {
 	})
 }
 
+// TestSettingsAllFlags verifies every workspace setting flag decodes into
+// workspace.Settings.
 func TestSettingsAllFlags(t *testing.T) {
 	t.Parallel()
 
@@ -155,10 +158,7 @@ func TestSettingsAllFlags(t *testing.T) {
 		"--env", "prod",
 		"--prefix", "PRE_",
 		"--suffix", "_SUF",
-		"--delimiter", ";",
-		"--reference-pattern", `\$\{(\w+)\}`,
 		"--overload",
-		"--require-overlays=false",
 	)
 	got := Settings(cmd)
 
@@ -166,11 +166,9 @@ func TestSettingsAllFlags(t *testing.T) {
 		got  *string
 		want string
 	}{
-		"Env":              {got.Env, "prod"},
-		"Prefix":           {got.Prefix, "PRE_"},
-		"Suffix":           {got.Suffix, "_SUF"},
-		"Delimiter":        {got.Delimiter, ";"},
-		"ReferencePattern": {got.ReferencePattern, `\$\{(\w+)\}`},
+		"Env":    {got.Env, "prod"},
+		"Prefix": {got.Prefix, "PRE_"},
+		"Suffix": {got.Suffix, "_SUF"},
 	}
 	for field, tc := range texts {
 		if tc.got == nil || *tc.got != tc.want {
@@ -179,8 +177,5 @@ func TestSettingsAllFlags(t *testing.T) {
 	}
 	if got.Overload == nil || !*got.Overload {
 		t.Errorf("Overload = %v, want true", got.Overload)
-	}
-	if got.RequireOverlays == nil || *got.RequireOverlays {
-		t.Errorf("RequireOverlays = %v, want explicit false", got.RequireOverlays)
 	}
 }

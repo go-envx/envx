@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/exitcode"
-	"github.com/go-envx/envx/v2/app/internal/lib/stdio"
+	"github.com/go-envx/envx/v3/app/internal/lib/exitcode"
+	"github.com/go-envx/envx/v3/app/internal/lib/stdio"
 	"github.com/spf13/cobra"
 )
 

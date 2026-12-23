@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/terminal"
+	"github.com/go-envx/envx/v3/app/internal/lib/terminal"
 )
 
+// TestIsTerminal verifies IsTerminal returns false for nil, regular files, and
+// pipes.
 func TestIsTerminal(t *testing.T) {
 	t.Parallel()
 

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/testutil"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // TestUnsetEnvPrefix verifies only variables with the prefix are removed.

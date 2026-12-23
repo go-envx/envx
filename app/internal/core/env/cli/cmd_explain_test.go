@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -47,7 +49,7 @@ func TestExplainCommandFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute(): %v", err)
 	}
-	for _, want := range []string{"RESOLVED", appInclude + ".development.yaml"} {
+	for _, want := range []string{"RESOLVED", appInclude + ".yaml"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout missing %q:\n%s", want, stdout)
 		}
@@ -85,8 +87,8 @@ func TestExplainCommandLocalEnvSource(t *testing.T) {
 				strings.Contains(stdout, root) {
 				t.Errorf("stdout = %s, want relative envx.local.env source", stdout)
 			}
-			if output == "json" && !strings.Contains(stdout, `"sourceKind": "localEnv"`) {
-				t.Errorf("stdout = %s, want sourceKind localEnv", stdout)
+			if output == "json" && !strings.Contains(stdout, `"kind": "localEnv"`) {
+				t.Errorf("stdout = %s, want source kind localEnv", stdout)
 			}
 		})
 	}
@@ -99,7 +101,7 @@ func TestExplainCommandProcessSource(t *testing.T) {
 
 	tests := []struct{ output, want string }{
 		{"table", "(process)"},
-		{"json", `"sourceKind": "process"`},
+		{"json", `"kind": "process"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.output, func(t *testing.T) {
@@ -116,6 +118,66 @@ func TestExplainCommandProcessSource(t *testing.T) {
 			}
 			if !strings.Contains(stdout, tt.want) {
 				t.Errorf("stdout missing %q:\n%s", tt.want, stdout)
+			}
+		})
+	}
+}
+
+// TestExplainCommandJSONShadowed verifies the winner and the sources it shadows
+// share one shape, which omits the path and line of a process variable.
+func TestExplainCommandJSONShadowed(t *testing.T) {
+	t.Parallel()
+
+	namespace := map[string]any{
+		"kind": "namespace",
+		"path": "env/postgres.yaml",
+		"key":  "host.development",
+		"line": float64(3),
+	}
+	process := map[string]any{"kind": "process", "key": "HOST"}
+
+	tests := []struct {
+		name             string
+		args             []string
+		source, shadowed map[string]any
+	}{
+		{"process wins", nil, process, namespace},
+		{"namespace wins", []string{"--overload"}, namespace, process},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			factory := newFakeFactory()
+			factory.host = []string{"HOST=from-host"}
+			args := append([]string{
+				"app", "host", "--env", "development", "--output", "json",
+			}, tt.args...)
+			stdout, _, err := execute(t, NewExplainCommand(factory), args...)
+			if err != nil {
+				t.Fatalf("Execute(): %v", err)
+			}
+
+			var got struct {
+				Entries []struct {
+					Source   map[string]any   `json:"source"`
+					Shadowed []map[string]any `json:"shadowed"`
+				} `json:"entries"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+				t.Fatalf("Unmarshal(): %v\n%s", err, stdout)
+			}
+			if len(got.Entries) != 1 {
+				t.Fatalf("entries = %d, want 1:\n%s", len(got.Entries), stdout)
+			}
+			entry := got.Entries[0]
+			if !reflect.DeepEqual(entry.Source, tt.source) {
+				t.Errorf("source = %v, want %v", entry.Source, tt.source)
+			}
+			if want := []map[string]any{tt.shadowed}; !reflect.DeepEqual(
+				entry.Shadowed, want,
+			) {
+				t.Errorf("shadowed = %v, want %v", entry.Shadowed, want)
 			}
 		})
 	}

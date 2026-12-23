@@ -1,6 +1,6 @@
 ---
 title: pack
-description: Copy an environment-scoped slice of the workspace into a deployable bundle.
+description: Generate a minimal, environment-scoped bundle of the workspace for deployment.
 sidebar:
   order: 9
 ---
@@ -11,13 +11,24 @@ import ExampleBox from '#components/ExampleBox.astro';
 envx pack --out <dir>
 ```
 
-`pack` copies an environment-scoped subset of the workspace into an output directory that runs through the ordinary `envx run --config` pipeline. The bundle contains:
+`pack` generates a minimal bundle of the workspace for the environments and projects you select. It runs through the ordinary `envx run --config` pipeline and contains:
 
-- `envx.yaml`: a manifest listing only the selected environments and projects, with each project's `includes` rewritten to `<project>/<name>`.
-- `<project>/`: one directory per project, holding its base namespace files and only the selected environments' overlays.
-- `envx.secrets.yaml`: the secrets store, filtered to the values those environments reference.
+- `envx.yaml`: a manifest listing only the selected environments and projects.
+- `envx-<project>.yaml`: one namespace file per project, with all of its `includes` merged. Characters in the project name that are unsafe in a filename are replaced, so `a/b` becomes `envx-a_b.yaml`.
+- `envx.secrets.yaml`: the secrets store, filtered to only the values those files reference.
 
-Nothing is decrypted. The bundle leaves out the private keys, the [local env file](../../concepts/local-env/) and [local keys file](../../concepts/secrets-store/#private-key-lookup), unselected environments' overlays, and public keys.
+A bundle is a build artifact, so its files are generated rather than copied:
+
+- **Dropped:** comments, formatting, unselected environments, and anything that can no longer apply, such as a `$default` that every selected environment overrides.
+- **Kept:** schema rules, `$internal` variables, `${...}` references to variables and secrets, and the `prefix` and `suffix` settings, because they apply at runtime.
+
+Nothing is decrypted. The bundle leaves out private keys, public keys, the [local env file](../../concepts/local-env/), and the [local keys file](../../concepts/secrets-store/#private-key-lookup). Because public keys are left out, the manifest of a bundle with secrets sets `publicKeyIsMissing: off`, so [`envx validate`](../validate/) also works on the bundle.
+
+Includes merge as they do at runtime: a later include replaces an earlier one's variable. By default, a variable declared by two includes of one project fails the pack. See [`namespaceKeyConflict`](../../configuration/schema/#validate) to allow it.
+
+The pack also fails if a selected project's `prefix` or `suffix` is invalid, because the bundle could not run. The settings of projects you don't select are not checked. A default [`env`](../../configuration/schema/#env) that you don't select is left out, so the bundle defaults to an environment it holds.
+
+A workspace without a secrets store packs normally. If the store's path exists but is not a readable file, the pack fails instead of leaving the secrets out.
 
 An existing, non-empty `--out` directory is refused so a bundle never merges into stale files. Pass `--force` to clear it and pack fresh.
 
@@ -36,23 +47,31 @@ The examples below pack this workspace:
     projects:
       api:
         includes:
+          - shared
           - db
       worker:
         includes:
-          - queue
+          - shared
     ```
   </Fragment>
   <Fragment slot="files">
-    ```text title="File tree"
-    envx.secrets.yaml
+    ```yaml
+    # shared.yaml
+    # Raise to debug when investigating.
+    log_level:
+      $enum: [debug, info, warn]
+      $default: info
+      staging: debug
+    ```
 
-    db.yaml
-    db.staging.yaml
-    db.production.yaml
-
-    queue.yaml
-    queue.staging.yaml
-    queue.production.yaml
+    ```yaml
+    # db.yaml
+    db_host:
+      staging: db.staging.internal
+      production: db.internal
+    db_password:
+      staging: secret://staging/db_password
+      production: secret://production/db_password
     ```
   </Fragment>
   <Fragment slot="commands">
@@ -60,50 +79,33 @@ The examples below pack this workspace:
     # All projects, all environments (default)
     envx pack --out ./dist
       # dist/
-      # ├── envx.yaml
+      # ├── envx-api.yaml
+      # ├── envx-worker.yaml
       # ├── envx.secrets.yaml
-      # ├── api/
-      # │   ├── db.yaml
-      # │   ├── db.staging.yaml
-      # │   └── db.production.yaml
-      # └── worker/
-      #     ├── queue.yaml
-      #     ├── queue.staging.yaml
-      #     └── queue.production.yaml
-
-    # All projects, 1 environment
-    envx pack -e production --out ./dist
-      # dist/
-      # ├── envx.yaml
-      # ├── envx.secrets.yaml
-      # ├── api/
-      # │   ├── db.yaml
-      # │   └── db.production.yaml
-      # └── worker/
-      #     ├── queue.yaml
-      #     └── queue.production.yaml
-
-    # 1 project, all environments
-    envx pack -p api --out ./dist
-      # dist/
-      # ├── envx.yaml
-      # ├── envx.secrets.yaml
-      # └── api/
-      #     ├── db.yaml
-      #     ├── db.staging.yaml
-      #     └── db.production.yaml
+      # └── envx.yaml
 
     # 1 project, 1 environment
     envx pack -e production -p api --out ./dist
       # dist/
-      # ├── envx.yaml
+      # ├── envx-api.yaml
       # ├── envx.secrets.yaml
-      # └── api/
-      #     ├── db.yaml
-      #     └── db.production.yaml
+      # └── envx.yaml
     ```
   </Fragment>
 </ExampleBox>
+
+The second command writes this `envx-api.yaml`, and an `envx.secrets.yaml` holding only `production/db_password`:
+
+```yaml
+db_host: db.internal
+db_password: secret://production/db_password
+log_level:
+  $enum:
+    - debug
+    - info
+    - warn
+  $default: info
+```
 
 Run the bundle by pointing `--config` at its manifest and supplying the private key:
 
@@ -117,7 +119,7 @@ ENVX_PRIVATE_KEY="$KEY" envx run api --env production \
 `pack` replaces hand-picking config files in every Dockerfile. Run it in a build stage and copy one bundle into the runtime image. The image carries only the environment it needs, and secrets stay encrypted.
 
 ```dockerfile
-FROM ghcr.io/go-envx/envx:2.0.0 AS envx
+FROM ghcr.io/go-envx/envx:3.0.0 AS envx
 
 FROM node:22-slim AS build
 COPY --from=envx /envx /usr/local/bin/envx
@@ -137,7 +139,7 @@ COPY --from=build /workspace/dist ./dist
 CMD ["envx", "run", "--", "node", "dist/server.js"]
 ```
 
-`pack` trims the bundle's manifest to the environments and projects it carries, so `envx run` needs neither `--env` nor a `project` name.
+The manifest lists only the packed environments and projects, so `envx run` needs neither `--env` nor a `project` name.
 
 :::danger[Keep the private key out of the image]
 Never copy or bake the private key into the image. Inject `ENVX_PRIVATE_KEY` at runtime instead, from your orchestrator or secret manager. See [Secrets store](../../concepts/secrets-store/#private-key-lookup).

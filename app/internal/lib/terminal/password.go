@@ -11,6 +11,8 @@ import (
 	"golang.org/x/term"
 )
 
+// readPassword reads a password line from a terminal file descriptor without
+// echo.
 var readPassword = term.ReadPassword
 
 // Password prompts for and reads a secret value without echoing input

@@ -2,11 +2,13 @@ package emit
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // Target identifies an emit output format.
@@ -68,7 +70,7 @@ type EmitResult struct {
 
 // Emit validates the options, reveals every winner, and renders the complete
 // output to memory. Any value that does not resolve fails the operation before
-// rendering, so no partial output is produced. Host-only keys are excluded.
+// rendering, so no partial output is produced. Internal entries are excluded.
 func (s *Service) Emit(params EmitParams) (EmitResult, error) {
 	if err := s.deps.Renderer.Validate(params.Options); err != nil {
 		return EmitResult{}, err
@@ -84,23 +86,36 @@ func (s *Service) Emit(params EmitParams) (EmitResult, error) {
 
 	entries := explained.Entries
 	var unresolved []string
+	var causes []error
+	emitted := make([]env.ExplainEntry, 0, len(entries))
 	containsSecrets := false
 	for i := range entries {
-		if !entries[i].Evaluation.Resolved {
-			unresolved = append(unresolved, entries[i].Key)
+		if entries[i].Err != nil {
+			causes = append(causes, entries[i].Err)
+		} else if entries[i].Absent {
+			continue
 		}
+		if entries[i].Err != nil || !entries[i].Evaluation.Resolved {
+			unresolved = append(unresolved, entries[i].Key)
+			continue
+		}
+		if entries[i].Internal {
+			continue
+		}
+		emitted = append(emitted, entries[i])
 		containsSecrets = containsSecrets || entries[i].Secret
 	}
 	if len(unresolved) > 0 {
-		return EmitResult{}, fmt.Errorf(
+		err := fmt.Errorf(
 			"cannot emit: %w: %d value(s) did not resolve: %s",
 			env.ErrUnresolved, len(unresolved), strings.Join(unresolved, ", "),
 		)
+		return EmitResult{}, errors.Join(err, resolve.JoinErrors(causes))
 	}
 
 	var buffer bytes.Buffer
 	if err := s.deps.Renderer.Render(
-		&buffer, explained.Project, entries, params.Options,
+		&buffer, explained.Project, emitted, params.Options,
 	); err != nil {
 		return EmitResult{}, err
 	}

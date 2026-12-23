@@ -1,5 +1,13 @@
-host: localhost
+host:
+  $default: localhost
+  development: dev-db.local
+  production: prod-db.internal
 port: 5432
-credentials:
-  username: postgres
-  password: secret
+credentials_username:
+  $default: postgres
+  production: prod_user
+credentials_password:
+  $default: secret
+  development: dev-secret
+  production: prod-secret-rotated
+

@@ -4,18 +4,17 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/go-envx/envx/v2/app/internal/core/validate"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/validate"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
-// errValidationFailed is returned when the graded report fails, so the process
-// boundary maps it to a non-zero exit code. The findings themselves are already
-// rendered, so this carries only the terse verdict.
+// errValidationFailed indicates that the validation report failed.
 var errValidationFailed = errors.New("validation failed")
 
+// Command metadata and help text for the validate command.
 const (
 	validateUsage = "validate"
 	validateShort = "Check every project and environment for resolution and store problems"
@@ -32,8 +31,8 @@ const (
 		  env_resolution   merges each project and environment (dangling or undecryptable
 		                   reference, invalid reference, variable-substitution cycle,
 		                   undefined variable, malformed or unresolved external reference,
-		                   and a key an environment overlay declares but its namespace
-		                   base file does not)
+		                   missing required variable, invalid variable value, and a key
+		                   declared in multiple included namespaces)
 
 		By default every check runs. Passing any per-check flag runs only the named
 		checks and skips the cost of the rest, so a pre-commit hook can select just
@@ -68,20 +67,16 @@ func NewValidateCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(validateExample, 2),
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			strict := strictFlag.Value(cmd)
 			output := outputFlag.Value(cmd)
 			settings := workspacecli.Settings(cmd)
 
-			// Obtain the validate service using the configuration path.
 			validateService, err := f.NewValidateService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Perform the workspace validation, selecting only the checks whose
-			// flags were set.
 			report, err := validateService.Validate(validate.ValidateParams{
 				Strict:   strict,
 				Selected: selectedChecks(cmd),
@@ -91,19 +86,15 @@ func NewValidateCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the workspace validation.
 			if err := outputValidate(console, report, output); err != nil {
 				return err
 			}
 
-			// Signal a non-zero exit when the graded report fails; the findings are
-			// already rendered, so only the verdict propagates.
 			if report.Failed {
 				return errValidationFailed
 			}
@@ -111,11 +102,11 @@ func NewValidateCommand(f Factory) *cobra.Command {
 		},
 	}
 
-	// Bind the command-line flags. The environment is not among the settings:
-	// validate diagnoses every declared environment rather than selecting one.
 	outputFlag.Bind(cmd)
 	strictFlag.Bind(cmd)
-	workspacecli.BindSettings(cmd, "env")
+	// Exclude --env (validate checks every declared environment) and --overload
+	// (validate ignores host overrides so workspace checks are host-independent).
+	workspacecli.BindSettings(cmd, "env", "overload")
 	bindSelectionFlags(cmd)
 
 	return cmd
@@ -123,11 +114,12 @@ func NewValidateCommand(f Factory) *cobra.Command {
 
 // validateRenderer renders a validate.Report to the console.
 type validateRenderer struct {
+	// console writes rendered output and banners.
 	console *printer.Printer
 }
 
-// outputValidate renders the findings in table or JSON format. An unrecognized
-// format is rejected so a typo like --output=jsonn fails loudly.
+// outputValidate renders report in table or JSON format, returning an error
+// for unrecognized formats.
 func outputValidate(
 	console *printer.Printer,
 	report validate.Report,

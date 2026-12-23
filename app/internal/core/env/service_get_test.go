@@ -5,18 +5,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
 // getFixture serves a namespace with a secret, a template, and a broken key.
 func getFixture(t *testing.T, host ...string) (*Service, *fakeOpener) {
 	t.Helper()
 	namespaces := newFakeNamespaces().base(t, appInclude, `
-		password: secret://db/password
+		password: ${secret://db/password}
 		host: db.local
-		url: postgres://{{HOST}}:{{PASSWORD}}
-		broken: secret://db/missing
-		hosts: [a, b]
+		url: postgres://${HOST}:${PASSWORD}
+		broken: ${secret://db/missing}
 	`)
 	opener := &fakeOpener{plaintext: map[string]string{"secret://db/password": "s3cr3t"}}
 	s := newService(t, testWorkspace(), Dependencies{
@@ -27,7 +27,7 @@ func getFixture(t *testing.T, host ...string) (*Service, *fakeOpener) {
 	return s, opener
 }
 
-// TestGet verifies masked and revealed reads of plain, secret, list, and
+// TestGet verifies masked and revealed reads of plain, secret, and
 // templated values.
 func TestGet(t *testing.T) {
 	t.Parallel()
@@ -41,11 +41,10 @@ func TestGet(t *testing.T) {
 		want string
 	}{
 		{key: "host", want: "db.local"},
-		{key: "password", want: "secret://db/password"},
+		{key: "password", want: "${secret://db/password}"},
 		{key: "password", reveal: true, want: "s3cr3t"},
-		{key: "url", want: "postgres://{{HOST}}:{{PASSWORD}}"},
+		{key: "url", want: "postgres://${HOST}:${PASSWORD}"},
 		{key: "url", reveal: true, want: "postgres://db.local:s3cr3t"},
-		{key: "hosts", want: "a,b"},
 	}
 	for _, tt := range tests {
 		s, opener := getFixture(t)
@@ -77,9 +76,9 @@ func TestGetFailures(t *testing.T) {
 	}
 
 	namespaces := newFakeNamespaces().base(t, appInclude, `
-		password: secret://db/password
-		url: "{{PASSWORD}}"
-		loop: "{{LOOP}}"
+		password: ${secret://db/password}
+		url: "${PASSWORD}"
+		loop: "${LOOP}"
 	`)
 	opener := &fakeOpener{}
 	failing := newService(t, testWorkspace(), Dependencies{
@@ -90,7 +89,7 @@ func TestGetFailures(t *testing.T) {
 		t.Errorf("dependency error = %v", err)
 	}
 	_, err = failing.Get(GetParams{Key: "loop", Reveal: true})
-	if !errors.Is(err, ErrCircularReference) {
+	if !errors.Is(err, resolve.ErrCircularReference) {
 		t.Errorf("cycle error = %v, want ErrCircularReference", err)
 	}
 }
@@ -118,15 +117,75 @@ func TestGetHostSelection(t *testing.T) {
 	}
 }
 
-// TestGetWithoutResolver verifies a nil opener is identity resolution.
+// TestGetWithoutResolver verifies a nil opener leaves secret references masked and
+// fails to reveal them.
 func TestGetWithoutResolver(t *testing.T) {
 	t.Parallel()
 
 	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces: newFakeNamespaces().base(t, appInclude, "password: secret://db/x"),
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, "password: ${secret://db/x}"),
 	})
-	got, err := s.Get(GetParams{Key: "password", Reveal: true})
-	if err != nil || got.Value != "secret://db/x" {
-		t.Errorf("Get = %q, %v; want identity", got.Value, err)
+	const want = "${secret://db/x}"
+	if got, err := s.Get(GetParams{Key: "password"}); err != nil || got.Value != want {
+		t.Errorf("masked Get = %q, %v; want %q", got.Value, err, want)
+	}
+	if got, err := s.Get(GetParams{Key: "password", Reveal: true}); err == nil {
+		t.Errorf("revealed Get = %q, want an error", got.Value)
+	}
+}
+
+// TestGetDependencyValidation verifies revealed Get validates transitive
+// dependencies without blocking unrelated keys.
+func TestGetDependencyValidation(t *testing.T) {
+	t.Parallel()
+
+	const yaml = `
+		badport:
+		  $internal: true
+		  $type: port
+		  $default: 70000
+		endpoint: "localhost:${BADPORT}"
+		unrelated: ok
+	`
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
+	})
+
+	_, err := s.Get(GetParams{Key: "endpoint", Reveal: true})
+	if !errors.Is(err, resolve.ErrValidationFailed) {
+		t.Fatalf("Get(endpoint, reveal) error = %v, want ErrValidationFailed", err)
+	}
+	if !strings.Contains(err.Error(), "badport (env/app.yaml:4)") ||
+		strings.Contains(err.Error(), "70000") {
+		t.Errorf("Get(endpoint, reveal) error = %q, want badport located without value", err)
+	}
+
+	got, err := s.Get(GetParams{Key: "unrelated", Reveal: true})
+	if err != nil || got.Value != "ok" {
+		t.Errorf("Get(unrelated, reveal) = %+v, %v; want ok", got, err)
+	}
+
+	// An invalid opaque host override on a dependency also fails validation.
+	badHost := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
+		HostEnvLookup: hostOf("BADPORT=99999"),
+	})
+	_, err = badHost.Get(GetParams{Key: "endpoint", Reveal: true})
+	if !errors.Is(err, resolve.ErrValidationFailed) ||
+		strings.Contains(err.Error(), "99999") {
+		t.Errorf(
+			"Get(endpoint, bad host dep) error = %v, want ErrValidationFailed without value",
+			err,
+		)
+	}
+
+	// A valid host override on the dependency lets the dependent resolve.
+	goodHost := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
+		HostEnvLookup: hostOf("BADPORT=8080"),
+	})
+	got, err = goodHost.Get(GetParams{Key: "endpoint", Reveal: true})
+	if err != nil || got.Value != "localhost:8080" {
+		t.Errorf("Get(endpoint, good host dep) = %+v, %v; want localhost:8080", got, err)
 	}
 }

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
 // TestCommitEditsInPlace verifies commits keep comments, blank lines, and key
@@ -27,7 +27,7 @@ func TestCommitEditsInPlace(t *testing.T) {
 		t.Fatalf("Commit: %v", err)
 	}
 
-	want := str.Dedent(`
+	want := testutil.YAML(`
 		# managed by envx
 		public-keys:
 		  API: pub-new
@@ -39,7 +39,7 @@ func TestCommitEditsInPlace(t *testing.T) {
 		    NEW: plain
 		  web:
 		    KEY: encrypted-age-pq1:00000000:AwQF
-	`) + "\n"
+	`)
 	if got := read(t, path); got != want {
 		t.Errorf("document =\n%s\nwant\n%s", got, want)
 	}
@@ -82,14 +82,14 @@ func TestCommitCreatesDocument(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Commit: %v", err)
 	}
-	want := str.Dedent(`
+	want := testutil.YAML(`
 		public-keys:
 		  api: pub
 		secrets:
 		  api:
 		    A: "1"
 		    B: "2"
-	`) + "\n"
+	`)
 	if got := read(t, path); got != want {
 		t.Errorf("document =\n%s\nwant\n%s", got, want)
 	}
@@ -122,11 +122,29 @@ func TestParseRejectsInvalidDocuments(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]string{
-		"unknown field":   "secret:\n  api: {}\n",
-		"duplicate group": "secrets:\n  api: {A: x}\n  API: {B: y}\n",
-		"bad envelope":    "secrets:\n  api:\n    A: encrypted-age-pq1:\n",
-		"empty public":    "public-keys:\n  api: \"\"\n",
-		"nested value":    "secrets:\n  api:\n    A: {x: y}\n",
+		"unknown field": testutil.YAML(`
+			secret:
+			  api: {}
+		`),
+		"duplicate group": testutil.YAML(`
+			secrets:
+			  api: {A: x}
+			  API: {B: y}
+		`),
+		"bad envelope": testutil.YAML(`
+			secrets:
+			  api:
+			    A: encrypted-age-pq1:
+		`),
+		"empty public": testutil.YAML(`
+			public-keys:
+			  api: ""
+		`),
+		"nested value": testutil.YAML(`
+			secrets:
+			  api:
+			    A: {x: y}
+		`),
 	}
 	for name, content := range tests {
 		repo, _ := newRepository(t, content)

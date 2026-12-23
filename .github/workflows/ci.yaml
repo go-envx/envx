@@ -33,11 +33,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run CI checks
+      # Keep the tasks run across these jobs in sync with `task ci`.
+      - name: Run checks
         run: |
-          task ci
-          task envx:ci
-          task docs:ci
+          task check
+          task docs:build
 
       - name: Run tests
         run: |

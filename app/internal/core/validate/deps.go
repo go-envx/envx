@@ -1,8 +1,8 @@
 package validate
 
 import (
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 )
 
 // Explainer diagnoses one project environment without aborting per value.

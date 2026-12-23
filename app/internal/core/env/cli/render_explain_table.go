@@ -1,12 +1,9 @@
 package cli
 
 import (
-	"path/filepath"
-
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 )
 
 // table writes an aligned table led by a banner when resolution is incomplete.
@@ -33,11 +30,15 @@ func (r explainRenderer) toTableRow(
 	e *env.ExplainEntry,
 	workspaceDir string,
 ) []printer.Cell {
-	source := r.sourceLabel(e.Origin.Winner, workspaceDir)
+	source := sourceLabel(e.Origin.Winner, workspaceDir, r.absolute)
 	status := r.status(e)
+	typeLabel := e.Evaluation.Kind.String()
+	if e.Internal {
+		typeLabel += " (internal)"
+	}
 	row := []printer.Cell{
 		{Text: e.Key},
-		{Text: e.Evaluation.Kind.String()},
+		{Text: typeLabel},
 		{Text: e.Raw},
 		{Text: source},
 		{
@@ -52,34 +53,22 @@ func (r explainRenderer) toTableRow(
 	return row
 }
 
-// sourceLabel names where a value came from: its file, or "(process)" for a
-// process variable.
-func (r explainRenderer) sourceLabel(s env.Source, workspaceDir string) string {
-	if s.Kind == env.SourceProcess {
-		return "(process)"
-	}
-	if r.absolute {
-		return s.Path
-	}
-	return filepath.ToSlash(filex.RelativeTo(workspaceDir, s.Path))
-}
-
-// toTableBanner writes leading severity lines to standard error when resolution is
-// incomplete.
+// toTableBanner writes leading severity lines to standard error when any value has
+// a finding.
 func (r explainRenderer) toTableBanner(s env.ExplanationSummary) error {
 	if s.Errors == 0 && s.Warnings == 0 {
 		return nil
 	}
 	if s.Errors > 0 {
 		if err := r.console.LogError(
-			str.Pluralize(s.Errors, "value", "values") + " failed to resolve",
+			str.Pluralize(s.Errors, "value has", "values have") + " errors",
 		); err != nil {
 			return err
 		}
 	}
 	if s.Warnings > 0 {
 		if err := r.console.LogWarning(
-			str.Pluralize(s.Warnings, "value", "values") + " resolved with warnings",
+			str.Pluralize(s.Warnings, "value has", "values have") + " warnings",
 		); err != nil {
 			return err
 		}

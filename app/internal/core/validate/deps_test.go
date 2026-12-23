@@ -3,8 +3,8 @@ package validate
 import (
 	"slices"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 )
 
 // fakeExplainer is an in-memory Explainer returning the same entries for a

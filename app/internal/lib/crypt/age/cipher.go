@@ -1,5 +1,3 @@
-// Package age implements age encryption with hybrid post-quantum
-// (ML-KEM-768 + X25519) identities.
 package age
 
 import (
@@ -9,7 +7,7 @@ import (
 
 	agepkg "filippo.io/age"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
 )
 
 // Algorithm identifies the age-pq1 encryption algorithm.
@@ -20,7 +18,7 @@ const Algorithm = "age-pq1"
 // zero value is usable.
 type Cipher struct{}
 
-// Algorithm identifies the envelope algorithm produced by the age cipher.
+// Algorithm returns the algorithm identifier for the age cipher.
 func (Cipher) Algorithm() string {
 	return Algorithm
 }

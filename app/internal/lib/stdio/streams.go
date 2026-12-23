@@ -6,11 +6,14 @@ import (
 )
 
 // Streams bundles standard input, standard output, and standard error output.
-// Any field may be omitted or nil; consumers need not use every field.
-// The zero bundle represents silent, non-interactive I/O once normalized.
+// Any field may be nil; the zero value represents silent, non-interactive I/O
+// once normalized.
 type Streams struct {
-	In     io.Reader
-	Out    io.Writer
+	// In is the standard input reader.
+	In io.Reader
+	// Out is the standard output writer.
+	Out io.Writer
+	// ErrOut is the standard error writer.
 	ErrOut io.Writer
 }
 

@@ -279,18 +279,18 @@ func TestKeypairRotateMultipleGroups(t *testing.T) {
 
 	work := t.TempDir()
 	cfg := filepath.Join(work, "envx.yaml")
-	writeFile(t, cfg,
-		"environments: [production]\n"+
-			"secrets:\n"+
-			"  cipher: age-pq1\n"+
-			"projects:\n"+
-			"  app:\n"+
-			"    includes: [env/app]\n",
-	)
-	writeFile(t, filepath.Join(work, "env", "app.yaml"),
-		"ALPHA: secret://alpha/val\n"+
-			"BETA: secret://beta/val\n",
-	)
+	writeYAML(t, cfg, `
+		environments: [production]
+		secrets:
+		  cipher: age-pq1
+		projects:
+		  app:
+		    includes: [env/app]
+	`)
+	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+		ALPHA: ${secret://alpha/val}
+		BETA: ${secret://beta/val}
+	`)
 	for _, g := range []string{"alpha", "beta"} {
 		mustEnvx(t, nil, "keypair", "generate", g, "--config", cfg)
 		mustEnvx(t, nil, "secrets", "set", g, "val", "v-"+g, "--config", cfg)
@@ -345,25 +345,27 @@ func TestKeypairRotateAll(t *testing.T) {
 
 	work := t.TempDir()
 	cfg := filepath.Join(work, "envx.yaml")
-	writeFile(t, cfg,
-		"environments: [production]\n"+
-			"secrets:\n"+
-			"  cipher: age-pq1\n"+
-			"projects:\n"+
-			"  app:\n"+
-			"    includes: [env/app]\n",
-	)
-	writeFile(t, filepath.Join(work, "env", "app.yaml"),
-		"ALPHA: secret://alpha/val\n"+
-			"ZETA: secret://zeta/val\n",
-	)
-	mustEnvx(t, nil, "keypair", "generate", "zeta", "--cipher", "nacl-box", "--config", cfg)
+	writeYAML(t, cfg, `
+		environments: [production]
+		secrets:
+		  cipher: age-pq1
+		projects:
+		  app:
+		    includes: [env/app]
+	`)
+	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+		ALPHA: ${secret://alpha/val}
+		ZETA: ${secret://zeta/val}
+	`)
+	mustEnvx(t, nil,
+		"keypair", "generate", "zeta", "--cipher", "nacl-box", "--config", cfg)
 	mustEnvx(t, nil, "secrets", "set", "zeta", "val", "v-zeta", "--config", cfg)
 	mustEnvx(t, nil, "keypair", "generate", "alpha", "--config", cfg)
 	mustEnvx(t, nil, "secrets", "set", "alpha", "val", "v-alpha", "--config", cfg)
 
 	bad := envx(t, nil, "keypair", "rotate", "--all", "alpha", "--config", cfg)
-	if bad.code == 0 || !strings.Contains(bad.stderr, "cannot combine --all with group arguments") {
+	if bad.code == 0 ||
+		!strings.Contains(bad.stderr, "cannot combine --all with group arguments") {
 		t.Fatalf("rotate --all alpha: exit %d, stderr %q", bad.code, bad.stderr)
 	}
 

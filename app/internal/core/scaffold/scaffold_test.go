@@ -8,11 +8,13 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/go-envx/envx/v2/app/internal/core/scaffold"
-	"github.com/go-envx/envx/v2/app/internal/core/workspace/filestore"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/core/scaffold"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace/filestore"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
+// TestCreateWritesTemplateFiles verifies Create extracts only the requested
+// template's files in sorted order.
 func TestCreateWritesTemplateFiles(t *testing.T) {
 	t.Parallel()
 
@@ -52,6 +54,8 @@ func TestCreateWritesTemplateFiles(t *testing.T) {
 	}
 }
 
+// TestCreateConflictPolicy verifies Create refuses to overwrite existing files
+// unless Force is true.
 func TestCreateConflictPolicy(t *testing.T) {
 	t.Parallel()
 
@@ -86,6 +90,8 @@ func TestCreateConflictPolicy(t *testing.T) {
 	}
 }
 
+// TestCreateUnknownTemplate verifies invalid, missing, and empty template
+// names return ErrTemplateNotFound.
 func TestCreateUnknownTemplate(t *testing.T) {
 	t.Parallel()
 
@@ -148,6 +154,8 @@ func TestTemplatesLoad(t *testing.T) {
 	}
 }
 
+// TestCreateIgnoresLocalFiles verifies Create appends the local-file ignore
+// rule to .gitignore.
 func TestCreateIgnoresLocalFiles(t *testing.T) {
 	t.Parallel()
 

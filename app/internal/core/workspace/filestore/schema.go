@@ -8,8 +8,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/go-envx/envx/v2/app/internal/core/workspace"
-	"github.com/go-envx/envx/v2/app/internal/lib/filex"
+	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/filex"
 )
 
 const (
@@ -29,16 +29,26 @@ const (
 	maxIndent = 9
 )
 
+// manifestYAML is the YAML schema representation of a workspace manifest.
 type manifestYAML struct {
-	Settings           settingsYAML           `yaml:"settings"`
-	Environments       []string               `yaml:"environments"`
-	Projects           map[string]projectYAML `yaml:"projects"`
-	Secrets            secretsConfigYAML      `yaml:"secrets"`
-	ValidateSeverities map[string]string      `yaml:"validate"`
-	LocalEnvPath       string                 `yaml:"localEnvPath"`
-	LocalKeysPath      string                 `yaml:"localKeysPath"`
+	// Environments lists the declared environment names.
+	Environments []string `yaml:"environments,omitempty"`
+	// Settings holds workspace-level resolution defaults.
+	Settings settingsYAML `yaml:"settings,omitempty"`
+	// Projects maps declared project names to their YAML definitions.
+	Projects map[string]projectYAML `yaml:"projects,omitempty"`
+	// Secrets configures the secrets store and external providers.
+	Secrets secretsConfigYAML `yaml:"secrets,omitempty"`
+	// ValidateSeverities maps diagnostic check names to configured severities.
+	ValidateSeverities map[string]string `yaml:"validate,omitempty"`
+	// LocalEnvPath overrides the path to the machine-local variables file.
+	LocalEnvPath string `yaml:"localEnvPath,omitempty"`
+	// LocalKeysPath overrides the path to the machine-local private keys file.
+	LocalKeysPath string `yaml:"localKeysPath,omitempty"`
 }
 
+// toWorkspace converts the decoded manifest into a workspace.Workspace,
+// resolving relative paths against path's directory and applying defaults.
 func (m manifestYAML) toWorkspace(path string, indent int) *workspace.Workspace {
 	root := filepath.Dir(path)
 
@@ -77,11 +87,16 @@ func (m manifestYAML) toWorkspace(path string, indent int) *workspace.Workspace 
 	}
 }
 
+// projectYAML is the YAML schema representation of a project definition.
 type projectYAML struct {
-	Includes []string     `yaml:"includes"`
-	Settings settingsYAML `yaml:"settings"`
+	// Includes lists the project's namespace paths relative to workspace root.
+	Includes []string `yaml:"includes,omitempty"`
+	// Settings holds project-level resolution overrides.
+	Settings settingsYAML `yaml:"settings,omitempty"`
 }
 
+// toDomain converts the decoded project into a workspace.Project, resolving
+// include paths against root.
 func (p projectYAML) toDomain(root string) workspace.Project {
 	paths := make([]string, len(p.Includes))
 	for i, include := range p.Includes {
@@ -94,37 +109,40 @@ func (p projectYAML) toDomain(root string) workspace.Project {
 	}
 }
 
+// settingsYAML is the YAML schema representation of resolution settings.
 type settingsYAML struct {
-	Delimiter        *string `yaml:"delimiter"`
-	Env              *string `yaml:"env"`
-	Overload         *bool   `yaml:"overload"`
-	Prefix           *string `yaml:"prefix"`
-	ReferencePattern *string `yaml:"referencePattern"`
-	RequireOverlays  *bool   `yaml:"requireOverlays"`
-	Suffix           *string `yaml:"suffix"`
+	// Env selects the target environment.
+	Env *string `yaml:"env,omitempty"`
+	// Overload lets file values override existing host environment variables.
+	Overload *bool `yaml:"overload,omitempty"`
+	// Prefix is prepended to every resolved variable key.
+	Prefix *string `yaml:"prefix,omitempty"`
+	// Suffix is appended to every resolved variable key.
+	Suffix *string `yaml:"suffix,omitempty"`
 }
 
+// toDomain converts the decoded settings into workspace.Settings.
 func (s settingsYAML) toDomain() workspace.Settings {
 	return workspace.Settings{
-		Delimiter:        s.Delimiter,
-		Env:              s.Env,
-		Overload:         s.Overload,
-		Prefix:           s.Prefix,
-		ReferencePattern: s.ReferencePattern,
-		RequireOverlays:  s.RequireOverlays,
-		Suffix:           s.Suffix,
+		Env:      s.Env,
+		Overload: s.Overload,
+		Prefix:   s.Prefix,
+		Suffix:   s.Suffix,
 	}
 }
 
+// secretsConfigYAML is the YAML schema representation of the secrets block.
 type secretsConfigYAML struct {
-	SecretsPath string `yaml:"path"`
-	Cipher      string `yaml:"cipher"`
+	// SecretsPath overrides the path to the secrets store file.
+	SecretsPath string `yaml:"path,omitempty"`
+	// Cipher selects the encryption algorithm for stored secrets.
+	Cipher string `yaml:"cipher,omitempty"`
 	// OnePassword enables op:// references.
-	OnePassword *cliProviderYAML `yaml:"op"`
+	OnePassword *cliProviderYAML `yaml:"op,omitempty"`
 	// Bitwarden enables bws:// references.
-	Bitwarden *bitwardenYAML `yaml:"bws"`
+	Bitwarden *bitwardenYAML `yaml:"bws,omitempty"`
 	// Passwordstate enables passwordstate:// references.
-	Passwordstate *passwordstateYAML `yaml:"passwordstate"`
+	Passwordstate *passwordstateYAML `yaml:"passwordstate,omitempty"`
 }
 
 // toDomain resolves the store path against root and applies default timeouts to
@@ -170,7 +188,7 @@ func (s secretsConfigYAML) toDomain(root string) workspace.SecretsConfig {
 // cliProviderYAML configures a CLI-backed provider.
 type cliProviderYAML struct {
 	// Timeout bounds each CLI invocation.
-	Timeout durationYAML `yaml:"timeout"`
+	Timeout durationYAML `yaml:"timeout,omitempty"`
 }
 
 // toDomain applies the default timeout.
@@ -181,9 +199,9 @@ func (c cliProviderYAML) toDomain() *workspace.CLIProviderConfig {
 // bitwardenYAML configures the Bitwarden Secrets Manager provider.
 type bitwardenYAML struct {
 	// Timeout bounds each CLI invocation.
-	Timeout durationYAML `yaml:"timeout"`
+	Timeout durationYAML `yaml:"timeout,omitempty"`
 	// Projects maps an environment to the project of its short references.
-	Projects projectsYAML `yaml:"project"`
+	Projects projectsYAML `yaml:"project,omitempty"`
 }
 
 // projectsYAML decodes a map of environments to non-empty Bitwarden projects.
@@ -207,13 +225,13 @@ func (p *projectsYAML) UnmarshalYAML(node *yaml.Node) error {
 // passwordstateYAML configures the Passwordstate REST provider.
 type passwordstateYAML struct {
 	// URL is the Passwordstate base URL.
-	URL string `yaml:"url"`
+	URL string `yaml:"url,omitempty"`
 	// ListIDs maps an environment to the list of its short references.
-	ListIDs listIDsYAML `yaml:"listId"`
+	ListIDs listIDsYAML `yaml:"listId,omitempty"`
 	// Field is the field read when a reference names none.
-	Field fieldYAML `yaml:"field"`
+	Field fieldYAML `yaml:"field,omitempty"`
 	// Timeout bounds each HTTP request.
-	Timeout durationYAML `yaml:"timeout"`
+	Timeout durationYAML `yaml:"timeout,omitempty"`
 }
 
 // listIDsYAML decodes a map of environments to positive Passwordstate list IDs.

@@ -4,12 +4,13 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the get command.
 const (
 	getUsage = "get <project> <key>"
 	getShort = "Get the value of an environment variable for a project"
@@ -21,8 +22,9 @@ const (
 		var, a manifest env setting, or defaults to the first environment declared
 		in envx.yaml.
 
-		Secret references are masked as "secret://group/key" by default; pass
-		--reveal to decrypt and print their plaintext.
+		Values are printed as declared by default, so a secret appears as its
+		reference, such as "secret://group/key". Pass --reveal to substitute
+		variables and print plaintext secrets.
 	`
 	getExample = `
 		envx get api-service DATABASE_HOST
@@ -40,22 +42,18 @@ func NewGetCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(getExample, 2),
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments.
 			project := args[0]
 			key := args[1]
 
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			reveal := revealFlag.Value(cmd)
 			settings := workspacecli.Settings(cmd)
 
-			// Obtain the environment service using the configuration path.
 			envService, err := f.NewEnvService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Perform the environment get operation.
 			result, err := envService.Get(env.GetParams{
 				Project: project,
 				Key:     key,
@@ -66,20 +64,17 @@ func NewGetCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			// Output the result of the environment get operation.
 			return outputGet(cmd.OutOrStdout(), result.Value)
 		},
 	}
 
-	// Bind the command-line flags.
 	revealFlag.Bind(cmd)
 	workspacecli.BindSettings(cmd)
 
 	return cmd
 }
 
-// outputGet prints the resolved value followed by a newline so the value is
-// convenient to pipe.
+// outputGet writes value followed by a newline to w.
 func outputGet(w io.Writer, value string) error {
 	_, err := fmt.Fprintln(w, value)
 	return err

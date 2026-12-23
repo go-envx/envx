@@ -89,24 +89,15 @@ The examples below emit from this `api` workspace, where `development/db_passwor
   <Fragment slot="files">
     ```yaml
     # db.yaml
-    db:
-      host: # set per environment
-      port: 5432
-      password: # set per environment
-    ```
-
-    ```yaml
-    # db.development.yaml
-    db:
-      host: localhost
-      password: secret://development/db_password
-    ```
-
-    ```yaml
-    # db.production.yaml
-    db:
-      host: prod.internal
-      password: secret://production/db_password
+    db_host:
+      $required: true
+      development: localhost
+      production: prod.internal
+    db_port: 5432
+    db_password:
+      $required: true
+      development: secret://development/db_password
+      production: secret://production/db_password
     ```
   </Fragment>
 </ExampleBox>
@@ -262,12 +253,9 @@ data:
 | `--key` | | `k8s-bundle` data key and filename. Default: `config.json` or `secrets.json`. |
 | `--output`, `-o` | | Write output to this file instead of stdout. |
 | `--env`, `-E` | `ENVX_ENV` | Target environment to resolve. |
-| `--require-overlays` | `ENVX_REQUIRE_OVERLAYS` | Require every overlay file to exist. |
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
-| `--delimiter` | `ENVX_DELIMITER` | String used to join list values. |
-| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `{{VAR}}` substitution. |
-| `--reference-pattern` | `ENVX_REFERENCE_PATTERN` | Regex overriding the `{{VAR}}` reference syntax. |
+| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `${VAR}` substitution. |
 
 Plus the [global flags](../overview/#global-flags). The setting flags map to [settings](../../configuration/schema/#settings-2) and override the values in `envx.yaml`.
 

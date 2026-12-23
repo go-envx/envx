@@ -3,10 +3,12 @@ package diagnostic_test
 import (
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
+// TestDefinitions_ReturnsCopy verifies mutating the slice returned by
+// Definitions does not affect the internal registry.
 func TestDefinitions_ReturnsCopy(t *testing.T) {
 	t.Parallel()
 
@@ -17,6 +19,8 @@ func TestDefinitions_ReturnsCopy(t *testing.T) {
 	}
 }
 
+// TestLookup verifies Lookup, ConfigKey, and FlagName across known, unknown,
+// and non-reportable codes.
 func TestLookup(t *testing.T) {
 	t.Parallel()
 
@@ -49,6 +53,8 @@ func TestLookup(t *testing.T) {
 	}
 }
 
+// TestFinding_Outranks verifies severity ranking between zero and non-zero
+// findings.
 func TestFinding_Outranks(t *testing.T) {
 	t.Parallel()
 
@@ -75,6 +81,7 @@ func TestFinding_Outranks(t *testing.T) {
 	}
 }
 
+// TestFinding_IsZero verifies IsZero reports true only for the zero Finding.
 func TestFinding_IsZero(t *testing.T) {
 	t.Parallel()
 

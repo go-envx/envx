@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/testutil"
+	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
+// writeTestFile writes data to path with perm and fails t on error.
 func writeTestFile(t *testing.T, path string, data []byte, perm os.FileMode) {
 	t.Helper()
 	//nolint:gosec // test helper with test-local paths
@@ -18,6 +19,7 @@ func writeTestFile(t *testing.T, path string, data []byte, perm os.FileMode) {
 	}
 }
 
+// readTestFile reads the file at path and fails t on error.
 func readTestFile(t *testing.T, path string) []byte {
 	t.Helper()
 	//nolint:gosec // test helper with test-local paths
@@ -28,6 +30,7 @@ func readTestFile(t *testing.T, path string) []byte {
 	return data
 }
 
+// mkdirTestDir creates path and any missing parents, failing t on error.
 func mkdirTestDir(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(path, 0o700); err != nil {
@@ -35,6 +38,8 @@ func mkdirTestDir(t *testing.T, path string) {
 	}
 }
 
+// TestCopyDir verifies CopyDir copies nested contents and isolates mutations
+// from the source directory.
 func TestCopyDir(t *testing.T) {
 	t.Parallel()
 
@@ -107,6 +112,8 @@ func TestCopyDir(t *testing.T) {
 	}
 }
 
+// TestCopyDirTo verifies CopyDirTo copies a directory into an explicit target
+// path.
 func TestCopyDirTo(t *testing.T) {
 	t.Parallel()
 
@@ -122,6 +129,7 @@ func TestCopyDirTo(t *testing.T) {
 	}
 }
 
+// TestCopyDir_EmptyDirectory verifies CopyDir replicates an empty directory.
 func TestCopyDir_EmptyDirectory(t *testing.T) {
 	t.Parallel()
 
@@ -145,6 +153,7 @@ func TestCopyDir_EmptyDirectory(t *testing.T) {
 	}
 }
 
+// TestCopyDir_Symlink verifies CopyDir preserves relative symlinks.
 func TestCopyDir_Symlink(t *testing.T) {
 	t.Parallel()
 
@@ -182,6 +191,8 @@ func TestCopyDir_Symlink(t *testing.T) {
 	}
 }
 
+// TestCopyDir_EnsuresWritablePermissions verifies copied read-only files gain
+// owner write permission.
 func TestCopyDir_EnsuresWritablePermissions(t *testing.T) {
 	t.Parallel()
 
@@ -207,6 +218,8 @@ func TestCopyDir_EnsuresWritablePermissions(t *testing.T) {
 	writeTestFile(t, dstFile, []byte("updated"), 0o600)
 }
 
+// TestCopyTree_OverwriteExistingReadOnlyFile verifies CopyTree overwrites an
+// existing read-only destination file.
 func TestCopyTree_OverwriteExistingReadOnlyFile(t *testing.T) {
 	t.Parallel()
 
@@ -227,6 +240,8 @@ func TestCopyTree_OverwriteExistingReadOnlyFile(t *testing.T) {
 	}
 }
 
+// TestCopyTree_Errors verifies CopyTree rejects invalid source and destination
+// paths.
 func TestCopyTree_Errors(t *testing.T) {
 	t.Parallel()
 
@@ -293,6 +308,7 @@ func TestCopyTree_Errors(t *testing.T) {
 	}
 }
 
+// TestCopyFile verifies CopyFile copies a file into an isolated temp directory.
 func TestCopyFile(t *testing.T) {
 	t.Parallel()
 
@@ -318,6 +334,7 @@ func TestCopyFile(t *testing.T) {
 	}
 }
 
+// TestCopyFileTo verifies CopyFileTo copies a file into a nested target path.
 func TestCopyFileTo(t *testing.T) {
 	t.Parallel()
 
@@ -336,6 +353,8 @@ func TestCopyFileTo(t *testing.T) {
 	}
 }
 
+// TestCopyFileContents_Errors verifies CopyFileContents rejects missing,
+// directory, and identical source/destination paths.
 func TestCopyFileContents_Errors(t *testing.T) {
 	t.Parallel()
 
@@ -384,14 +403,20 @@ func TestCopyFileContents_Errors(t *testing.T) {
 	}
 }
 
+// fakeTB is a testing.TB double that records Fatalf calls without aborting.
 type fakeTB struct {
+	// TB embeds testing.TB to satisfy the interface.
 	testing.TB
-	failed   bool
+	// failed records whether Fatalf was called.
+	failed bool
+	// fatalMsg stores the formatted message passed to Fatalf.
 	fatalMsg string
 }
 
+// Helper is a no-op implementation of testing.TB.Helper.
 func (f *fakeTB) Helper() {}
 
+// TempDir creates and returns a temporary directory.
 func (f *fakeTB) TempDir() string {
 	d, err := os.MkdirTemp("", "faketb-*")
 	if err != nil {
@@ -400,11 +425,14 @@ func (f *fakeTB) TempDir() string {
 	return d
 }
 
+// Fatalf records the failure state and formatted message.
 func (f *fakeTB) Fatalf(format string, args ...any) {
 	f.failed = true
 	f.fatalMsg = fmt.Sprintf(format, args...)
 }
 
+// TestFakeTB_Failures verifies CopyDirTo and CopyFileTo call tb.Fatalf on
+// copy errors.
 func TestFakeTB_Failures(t *testing.T) {
 	t.Parallel()
 

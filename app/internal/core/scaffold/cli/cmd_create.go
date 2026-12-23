@@ -4,24 +4,28 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/core/scaffold"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/scaffold"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
+// Command metadata and documentation links for "create".
 const (
+	// createUsage is the usage line for the create command.
 	createUsage = "create <template>"
+	// createShort is the short description for the create command.
 	createShort = "Scaffold a ready-to-run envx workspace"
-	createLong  = `
+	// createLong is the detailed help text for the create command.
+	createLong = `
 		Create scaffolds a ready-to-run envx workspace to learn from or build on,
 		without wiring up files by hand. Each template writes a self-contained set
-		of envx.yaml, namespace, and overlay files into a target directory, then
-		links to the Getting Started section that walks through it.
+		of envx.yaml and namespace files into a target directory, then links to
+		the Getting Started section that walks through it.
 	`
 
-	// gettingStartedURL is the guide; each template has a section whose anchor
-	// is the template's name.
+	// gettingStartedURL is the guide URL; each template has a section whose
+	// anchor is the template's name.
 	gettingStartedURL = "https://go-envx.github.io/envx/guide/getting-started/#"
 )
 
@@ -75,13 +79,11 @@ func newTemplateCommand(f Factory, template templateSpec) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			targetDir := templateDirFlag.Value(cmd)
 
-			// Obtain the scaffold service from the factory.
 			scaffoldService, err := f.NewScaffoldService()
 			if err != nil {
 				return err
 			}
 
-			// Create the workspace template using the scaffold service.
 			result, err := scaffoldService.Create(scaffold.CreateParams{
 				Template:  template.Name,
 				TargetDir: targetDir,
@@ -91,13 +93,11 @@ func newTemplateCommand(f Factory, template templateSpec) *cobra.Command {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the scaffold operation.
 			return outputCreate(
 				console,
 				template.Name,

@@ -3,13 +3,14 @@ package cli
 import (
 	"fmt"
 
-	"github.com/go-envx/envx/v2/app/internal/core/env"
-	workspacecli "github.com/go-envx/envx/v2/app/internal/core/workspace/cli"
-	"github.com/go-envx/envx/v2/app/internal/lib/printer"
-	"github.com/go-envx/envx/v2/app/internal/lib/str"
+	"github.com/go-envx/envx/v3/app/internal/core/env"
+	workspacecli "github.com/go-envx/envx/v3/app/internal/core/workspace/cli"
+	"github.com/go-envx/envx/v3/app/internal/lib/printer"
+	"github.com/go-envx/envx/v3/app/internal/lib/str"
 	"github.com/spf13/cobra"
 )
 
+// Command metadata for the diff command.
 const (
 	diffUsage = "diff <project> <env-a> <env-b>"
 	diffShort = "Compare a project's declared values across two environments"
@@ -17,10 +18,13 @@ const (
 		Diff merges the same project under two environments and reports the
 		differences: keys added, removed, or changed between env-a and env-b.
 
-		Values are compared as declared. Secret references and {{VAR}}
-		substitutions are never resolved, so changing a reference is visible even
+		Values are compared as declared. Variable and secret references are
+		never resolved, so changing a reference is visible even
 		when both references resolve to the same value, and no secret is decrypted
 		or fetched. Use --output=json for machine-readable output.
+
+		Only namespace files are compared. Host variables are ignored, so the
+		result is the same on every machine.
 	`
 	diffExample = `
 		envx diff api-service development production
@@ -37,23 +41,19 @@ func NewDiffCommand(f Factory) *cobra.Command {
 		Example: str.Dedent(diffExample, 2),
 		Args:    cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Extract command-line arguments.
 			project := args[0]
 			envA := args[1]
 			envB := args[2]
 
-			// Extract command-line flag values.
 			configPath := workspacecli.ConfigPath(cmd)
 			output := outputFlag.Value(cmd)
 			settings := workspacecli.Settings(cmd)
 
-			// Obtain the environment service using the configuration path.
 			envService, err := f.NewEnvService(configPath)
 			if err != nil {
 				return err
 			}
 
-			// Perform the environment diff operation.
 			result, err := envService.Diff(env.DiffParams{
 				Project:      project,
 				EnvironmentA: envA,
@@ -64,26 +64,24 @@ func NewDiffCommand(f Factory) *cobra.Command {
 				return err
 			}
 
-			// Initialize the console printer for output.
 			console := printer.New(printer.Options{
 				Out: cmd.OutOrStdout(),
 				Err: cmd.ErrOrStderr(),
 			})
 
-			// Output the result of the environment diff operation.
 			return outputDiff(console, &result, output)
 		},
 	}
 
-	// Bind the command-line flags.
 	outputFlag.Bind(cmd)
-	workspacecli.BindSettings(cmd, "env")
+	workspacecli.BindSettings(cmd, "env", "overload")
 
 	return cmd
 }
 
 // diffRenderer renders a DiffResult to the console.
 type diffRenderer struct {
+	// console writes formatted output to the command streams.
 	console *printer.Printer
 }
 

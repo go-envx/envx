@@ -4,9 +4,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/severity"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
+// camelCaseKey matches valid camelCase diagnostic configuration keys.
 var camelCaseKey = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)*$`)
 
 // ConfigKey returns the camelCase envx.yaml severity key for code, such as
@@ -65,6 +66,21 @@ func Resolve(overrides map[string]string) (map[Code]severity.Level, error) {
 	return out, nil
 }
 
+// ResolveLevel returns the level of one catalog code after applying overrides,
+// which follow the rules of Resolve.
+func ResolveLevel(overrides map[string]string, code Code) (severity.Level, error) {
+	levels, err := Resolve(overrides)
+	if err != nil {
+		return severity.None, err
+	}
+	if level, ok := levels[code]; ok {
+		return level, nil
+	}
+	def, _ := Lookup(code)
+	return def.Level, nil
+}
+
+// parseLevel parses a severity override string ("off", "warn", or "error").
 func parseLevel(raw string) (severity.Level, error) {
 	switch raw {
 	case "off":
@@ -80,27 +96,33 @@ func parseLevel(raw string) (severity.Level, error) {
 
 // InvalidKeyError reports an override key that is not camelCase.
 type InvalidKeyError struct {
+	// Key is the non-camelCase override key.
 	Key string
 }
 
+// Error implements error.
 func (e *InvalidKeyError) Error() string {
 	return "validate check " + e.Key + " must be camelCase"
 }
 
 // UnknownCodeError reports an override key that is not a reportable code.
 type UnknownCodeError struct {
+	// Key is the unrecognized override key.
 	Key string
 }
 
+// Error implements error.
 func (e *UnknownCodeError) Error() string {
 	return "unknown validate check " + e.Key
 }
 
 // InvalidSeverityError reports an override value that is not off, warn, or error.
 type InvalidSeverityError struct {
+	// Value is the unrecognized severity string.
 	Value string
 }
 
+// Error implements error.
 func (e *InvalidSeverityError) Error() string {
 	return "invalid severity " + e.Value + " (want off, warn, or error)"
 }

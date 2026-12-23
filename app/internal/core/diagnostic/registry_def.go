@@ -1,8 +1,8 @@
 package diagnostic
 
-import "github.com/go-envx/envx/v2/app/internal/lib/severity"
+import "github.com/go-envx/envx/v3/app/internal/lib/severity"
 
-// Definitions of diagnostic codes and their severity levels.
+// definitions lists every reportable diagnostic code and its default severity.
 // Keep these definitions consistent with the codes in registry.go.
 var definitions = []Definition{
 	{
@@ -53,7 +53,7 @@ var definitions = []Definition{
 	{
 		Code:    InvalidSecretReference,
 		Level:   severity.Error,
-		Summary: "a malformed secret reference",
+		Summary: "a malformed secret reference or an unknown provider",
 	},
 	{
 		Code:    SecretReferenceIsUnresolved,
@@ -71,9 +71,19 @@ var definitions = []Definition{
 		Summary: "a substitution of an undefined variable",
 	},
 	{
-		Code:    PropertyNotDeclaredInBase,
-		Level:   severity.None,
-		Summary: "an overlay key its namespace base file never declares",
+		Code:    MissingRequiredVariable,
+		Level:   severity.Error,
+		Summary: "a required variable that is unset or blank",
+	},
+	{
+		Code:    InvalidVariableValue,
+		Level:   severity.Error,
+		Summary: "a variable value that violates its declared schema",
+	},
+	{
+		Code:    NamespaceKeyConflict,
+		Level:   severity.Error,
+		Summary: "a variable key declared in multiple included namespaces",
 	},
 	{
 		Code:    InvalidExternalReference,
@@ -83,7 +93,7 @@ var definitions = []Definition{
 	{
 		Code:    ExternalProviderNotEnabled,
 		Level:   severity.Error,
-		Summary: "a value using the scheme of an undeclared external provider",
+		Summary: "a reference to an undeclared external provider",
 	},
 	{
 		Code:    ExternalProviderUnavailable,

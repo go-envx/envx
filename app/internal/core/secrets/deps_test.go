@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-envx/envx/v2/app/internal/core/secrets"
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/core/secrets"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
 )
 
 // memStore is an in-memory secrets.Store with integer revisions.

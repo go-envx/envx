@@ -1,9 +1,31 @@
-# Values that belong to api alone, included last
-# so they win.
-port: 4000
-swagger:
-  title: Example API
-  enabled: true
-database:
-  url: # set in each environment file
-  max_connections: 10
+# Values that belong to api alone.
+port:
+  $type: port
+  $default: 4000
+
+# Internal helper: available to ${...} templates, never exported by run/emit.
+db_host:
+  $internal: true
+  $required: true
+  dev: localhost
+  prod: db.internal.example.com
+
+database_url:
+  $required: true
+  $type: url
+  dev: postgres://app@${DB_HOST}:5432/api
+  prod: secret://prod_api/database_url
+
+database_max_connections:
+  $type: integer
+  $min: 1
+  $max: 100
+  $default: 10
+  prod: 50
+
+swagger_title: Example API
+
+swagger_enabled:
+  $type: boolean
+  dev: true
+  prod: false

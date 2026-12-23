@@ -4,9 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-envx/envx/v2/app/internal/lib/crypt"
+	"github.com/go-envx/envx/v3/app/internal/lib/crypt"
 )
 
+// TestErrors verifies sentinel errors match their own identity.
 func TestErrors(t *testing.T) {
 	t.Parallel()
 
@@ -18,6 +19,7 @@ func TestErrors(t *testing.T) {
 	}
 }
 
+// TestKeypair verifies Keypair stores its public and private key fields.
 func TestKeypair(t *testing.T) {
 	t.Parallel()
 

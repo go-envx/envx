@@ -1,5 +1,9 @@
-# Shared logging namespace, included by both
-# projects.
-log:
-  level: # set in each environment file
-  format: json
+# Shared logging namespace, included by both projects.
+log_level:
+  $required: true
+  $type: string
+  $enum: [fatal, error, warn, info, debug, trace]
+  dev: debug
+  prod: info
+
+log_format: json
