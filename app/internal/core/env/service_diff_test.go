@@ -120,6 +120,32 @@ func TestDiffIgnoresHost(t *testing.T) {
 	}
 }
 
+// TestDiffMalformedHostFile verifies a local env file that cannot be parsed does
+// not fail a diff, which only compares namespaces.
+func TestDiffMalformedHostFile(t *testing.T) {
+	t.Parallel()
+
+	host, _ := fileHostOf(t, `BROKEN="unfinished`)
+	if _, err := host.All(); err == nil {
+		t.Fatal("the local env file parsed, want it malformed")
+	}
+	s := newService(t, testWorkspace(), Dependencies{
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			port:
+			  development: 3000
+			  production: 8080
+		`),
+		HostEnvLookup: host,
+	})
+	result, err := s.Diff(DiffParams{EnvironmentB: "production"})
+	if err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	if got, want := changeKeys(result), "PORT:changed"; got != want {
+		t.Errorf("Diff = %s, want %s", got, want)
+	}
+}
+
 // TestDiffFailures verifies undeclared environments are fatal and dangling
 // secrets are not.
 func TestDiffFailures(t *testing.T) {

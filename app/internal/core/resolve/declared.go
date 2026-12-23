@@ -20,6 +20,9 @@ type DeclareParams struct {
 	// IgnoreHostOverrides keeps host values from replacing or supplying declared
 	// variables. References to undeclared host variables still resolve.
 	IgnoreHostOverrides bool
+	// SkipHost reads no host variables at all, for a caller that only compares
+	// declared text. References to host variables then have no value.
+	SkipHost bool
 }
 
 // Declared is one project environment as declared: every variable's winning
@@ -95,9 +98,11 @@ func (d *Definitions) Declare(params DeclareParams) (*Declared, error) {
 	if err := effective.validateAffixes(); err != nil {
 		return nil, err
 	}
-	host, err := d.pipeline.deps.Host.All()
-	if err != nil {
-		return nil, err
+	var host map[string]hostenv.Var
+	if !params.SkipHost {
+		if host, err = d.pipeline.deps.Host.All(); err != nil {
+			return nil, err
+		}
 	}
 	declared := &Declared{
 		definitions: d,
