@@ -22,11 +22,12 @@ func (r validateRenderer) table(report validate.Report) error {
 
 	headers := []string{"SEVERITY", "SCOPE", "KEY", "SOURCE", "STATUS", "MESSAGE"}
 	rows := make([][]printer.Cell, 0, len(report.Findings))
-	for _, f := range report.Findings {
+	for i := range report.Findings {
+		f := &report.Findings[i]
 		rows = append(rows, []printer.Cell{
 			{Text: f.Level.DisplayString(), Severity: f.Level},
-			{Text: r.scope(f)},
-			{Text: r.key(f)},
+			{Text: r.scope(*f)},
+			{Text: r.key(*f)},
 			{Text: f.Source},
 			{Text: string(f.Code), Severity: f.Level},
 			{Text: f.Message},

@@ -2,10 +2,33 @@ package pack
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 )
+
+// storeExists reports whether the workspace has a secrets store at path, which is
+// empty when none is configured. Only a missing file counts as no store. One that
+// cannot be inspected or is not a regular file is an error, so a bundle never
+// silently ships without the secrets it references.
+func storeExists(path string) (bool, error) {
+	if path == "" {
+		return false, nil
+	}
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("inspecting secrets store %s: %w", path, err)
+	case !info.Mode().IsRegular():
+		return false, fmt.Errorf("%w: %s", ErrStoreNotFile, path)
+	}
+	return true, nil
+}
 
 // exportSecrets returns the run-only store holding every value the bundled
 // namespaces reference, or nil when none is stored. A reference the store does

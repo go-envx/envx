@@ -71,8 +71,8 @@ func (s *Service) Run(params RunParams) error {
 		return err
 	}
 	if params.OnWarning != nil {
-		for _, warning := range result.Warnings {
-			if err := params.OnWarning(warning); err != nil {
+		for i := range result.Warnings {
+			if err := params.OnWarning(result.Warnings[i]); err != nil {
 				return err
 			}
 		}

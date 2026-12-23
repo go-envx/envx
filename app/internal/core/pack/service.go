@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -85,10 +84,4 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 		protected: protected,
 		deps:      deps,
 	}, nil
-}
-
-// exists reports whether path names an existing regular file.
-func exists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
 }

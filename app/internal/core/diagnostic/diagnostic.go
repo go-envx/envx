@@ -52,6 +52,9 @@ type Finding struct {
 	YAMLKey string
 	// Source is the "file:line" that declares the variable, if any.
 	Source string
+	// Reference is the variable name or secret reference at fault, if any. It
+	// tells apart findings with the same code on one variable.
+	Reference string
 	// Message is a human-readable description of the finding.
 	Message string
 }

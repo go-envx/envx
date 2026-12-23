@@ -370,6 +370,70 @@ func TestEvaluationOrderIndependent(t *testing.T) {
 	}
 }
 
+// TestReportsEveryBadReference verifies each distinct reference without a value
+// is reported once, naming itself, whatever else is wrong with the variable.
+func TestReportsEveryBadReference(t *testing.T) {
+	t.Parallel()
+
+	const (
+		cycle   = diagnostic.CircularVariableReference
+		secret  = diagnostic.SecretReferenceNotFound
+		missing = diagnostic.UnresolvedVariableReference
+	)
+	f := newFixture(`
+		loop: "${LOOP}${secret://a/x}${NOWHERE}"
+		through: "${BACK}${secret://a/x}"
+		back: "${THROUGH}"
+		secrets: "${secret://a/x}${secret://a/y}${secret://a/x}"
+		variables: "${NOWHERE}${GONE}${NOWHERE}"
+		dependent: "${VARIABLES}${GONE}"
+		one: ${secret://a/x}
+	`)
+	want := map[string][]diagnostic.Finding{
+		"LOOP": {
+			{Code: cycle},
+			{Code: secret, Reference: "secret://a/x"},
+			{Code: missing, Reference: "NOWHERE"},
+		},
+		"THROUGH": {{Code: cycle}, {Code: secret, Reference: "secret://a/x"}},
+		"BACK":    {{Code: cycle}},
+		"SECRETS": {
+			{Code: secret, Reference: "secret://a/x", Message: "secret://a/x: m"},
+			{Code: secret, Reference: "secret://a/y", Message: "secret://a/y: m"},
+		},
+		"VARIABLES": {
+			{Code: missing, Reference: "NOWHERE"}, {Code: missing, Reference: "GONE"},
+		},
+		"DEPENDENT": {{Code: missing}, {Code: missing, Reference: "GONE"}},
+		"ONE":       {{Code: secret, Reference: "secret://a/x", Message: "m"}},
+	}
+	resolved := f.resolve(t, false)
+	for key, findings := range want {
+		got := resolved.Variable(find(t, resolved.Declared, key)).Findings
+		if !slices.EqualFunc(got, findings, func(a, b diagnostic.Finding) bool {
+			return a.Code == b.Code && a.Reference == b.Reference &&
+				(b.Message == "" || a.Message == b.Message)
+		}) {
+			t.Errorf("%s findings = %+v, want %+v", key, got, findings)
+		}
+	}
+}
+
+// TestRevealedCycleReadsNoSecrets verifies revealing a cyclic variable never
+// dereferences its secrets, which no value could use.
+func TestRevealedCycleReadsNoSecrets(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(`loop: "${LOOP}${secret://a/b}"`)
+	f.secrets = map[string]string{"secret://a/b": "s"}
+	resolved := f.resolve(t, true)
+	got := resolved.Variable(find(t, resolved.Declared, "LOOP"))
+	if !errors.Is(got.Err, ErrCircularReference) || len(f.evaluated) != 0 {
+		t.Errorf("error = %v after reading %v, want a cycle and no reads",
+			got.Err, f.evaluated)
+	}
+}
+
 // TestMaskedChecksOnlyKnownValues verifies masking validates values composed of
 // YAML text, stays silent about those that need a secret or host value, and
 // still reports broken references.

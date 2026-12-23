@@ -148,9 +148,9 @@ func (s *Service) diagnose(r *run) error {
 						r.schemes[scheme] = true
 					}
 				}
-				for _, found := range entry.Findings {
-					if owner(found.Code) == GroupResolution {
-						s.record(r, found)
+				for i := range entry.Findings {
+					if owner(entry.Findings[i].Code) == GroupResolution {
+						s.record(r, entry.Findings[i])
 					}
 				}
 			}

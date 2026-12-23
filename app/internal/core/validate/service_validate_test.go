@@ -330,8 +330,9 @@ func TestValidateReportsStoreProblemsOnce(t *testing.T) {
 }
 
 // TestValidateDeduplicatesFindings verifies a subject reported twice by an
-// adapter yields one finding, and a store-owned code on an entry stays
-// unreported when only resolution checks run.
+// adapter yields one finding, distinct references on one variable stay separate,
+// and a store-owned code on an entry stays unreported when only resolution checks
+// run.
 func TestValidateDeduplicatesFindings(t *testing.T) {
 	t.Parallel()
 	t.Run("duplicate audit entries", func(t *testing.T) {
@@ -351,6 +352,20 @@ func TestValidateDeduplicatesFindings(t *testing.T) {
 			if n := count(report.Findings, code); n != 1 {
 				t.Errorf("%s reported %d times, want once", code, n)
 			}
+		}
+	})
+	t.Run("distinct references", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture("api")
+		f.ws.Environments = []string{"production"}
+		e := failing("DSN", diagnostic.InvalidSecretReference, "")
+		first, second := e.Findings[0], e.Findings[0]
+		first.Reference, second.Reference = "nope://a", "nope://b"
+		e.Findings = []diagnostic.Finding{first, second, first}
+		f.explainer.entries["api"] = []env.ExplainEntry{e}
+		report := f.validate(t, ValidateParams{})
+		if report.Errors != 2 || len(report.Findings) != 2 {
+			t.Errorf("findings = %+v, want one per reference", report.Findings)
 		}
 	})
 	t.Run("store code under resolution selection", func(t *testing.T) {

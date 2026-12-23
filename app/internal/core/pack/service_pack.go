@@ -80,7 +80,11 @@ func (s *Service) Pack(params PackParams) (PackResult, error) {
 	if b.namespaces, err = s.planNamespaces(projects, environments); err != nil {
 		return PackResult{}, err
 	}
-	if path := s.ws.Secrets.SecretsPath; path != "" && exists(path) {
+	hasStore, err := storeExists(s.ws.Secrets.SecretsPath)
+	if err != nil {
+		return PackResult{}, err
+	}
+	if hasStore {
 		if b.store, err = s.exportSecrets(b.namespaces); err != nil {
 			return PackResult{}, err
 		}

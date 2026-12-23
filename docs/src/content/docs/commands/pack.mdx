@@ -28,6 +28,8 @@ Includes merge as they do at runtime: a later include replaces an earlier one's 
 
 The pack also fails if a selected project's `prefix` or `suffix` is invalid, because the bundle could not run. The settings of projects you don't select are not checked.
 
+A workspace without a secrets store packs normally. If the store's path exists but is not a readable file, the pack fails instead of leaving the secrets out.
+
 An existing, non-empty `--out` directory is refused so a bundle never merges into stale files. Pass `--force` to clear it and pack fresh.
 
 ## Examples

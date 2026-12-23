@@ -90,3 +90,33 @@ func TestPackOmitsStore(t *testing.T) {
 		}
 	})
 }
+
+// TestPackRejectsUnusableStore verifies a store path that exists but cannot hold
+// a store, or cannot be inspected, fails the pack before anything is written.
+func TestPackRejectsUnusableStore(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		path func(t *testing.T) string
+		want error
+	}{
+		{"directory", func(t *testing.T) string { return t.TempDir() }, ErrStoreNotFile},
+		{"invalid path", func(*testing.T) string { return "store\x00.yaml" }, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSampleFixture(t)
+			f.ws.Secrets.SecretsPath = tt.path(t)
+			parent := t.TempDir()
+
+			_, err := f.service(t).Pack(PackParams{OutDir: filepath.Join(parent, "dist")})
+			if err == nil || (tt.want != nil && !errors.Is(err, tt.want)) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if entries, _ := os.ReadDir(parent); len(entries) != 0 {
+				t.Errorf("output parent holds %d entries after a failed pack", len(entries))
+			}
+		})
+	}
+}

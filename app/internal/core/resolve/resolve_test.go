@@ -91,7 +91,7 @@ func (r fakeResolver) Evaluate(raw, _ string) value.Evaluation {
 }
 
 // open opens the fixture's project.
-func (f *fixture) open(t *testing.T) (*Definitions, error) {
+func (f *fixture) open(t testing.TB) (*Definitions, error) {
 	t.Helper()
 	paths := make([]string, len(f.includes))
 	for i, include := range f.includes {
@@ -120,7 +120,7 @@ func (f *fixture) open(t *testing.T) (*Definitions, error) {
 }
 
 // declare returns the project's declarations.
-func (f *fixture) declare(t *testing.T, params DeclareParams) *Declared {
+func (f *fixture) declare(t testing.TB, params DeclareParams) *Declared {
 	t.Helper()
 	definitions, err := f.open(t)
 	if err != nil {
@@ -134,7 +134,7 @@ func (f *fixture) declare(t *testing.T, params DeclareParams) *Declared {
 }
 
 // resolve returns the first environment ready to evaluate.
-func (f *fixture) resolve(t *testing.T, reveal bool) *Resolved {
+func (f *fixture) resolve(t testing.TB, reveal bool) *Resolved {
 	t.Helper()
 	resolved, err := f.declare(t, DeclareParams{}).Resolve(reveal)
 	if err != nil {

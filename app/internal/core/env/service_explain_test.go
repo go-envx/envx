@@ -93,15 +93,19 @@ func TestExplainEvaluations(t *testing.T) {
 		}},
 		{key: "DANGLING", want: value.Evaluation{
 			Kind: value.Secret, Value: "${secret://db/missing}",
-			Diagnostic: diagnostic.Finding{Code: diagnostic.SecretReferenceNotFound},
+			Diagnostic: diagnostic.Finding{
+				Code: diagnostic.SecretReferenceNotFound, Reference: "secret://db/missing",
+			},
 		}},
 		{key: "LOOP", want: value.Evaluation{
 			Kind:       value.Variable,
 			Diagnostic: diagnostic.Finding{Code: diagnostic.CircularVariableReference},
 		}},
 		{key: "UNDEFINED", reveal: true, want: value.Evaluation{
-			Kind:       value.Variable,
-			Diagnostic: diagnostic.Finding{Code: diagnostic.UnresolvedVariableReference},
+			Kind: value.Variable,
+			Diagnostic: diagnostic.Finding{
+				Code: diagnostic.UnresolvedVariableReference, Reference: "NOWHERE",
+			},
 		}},
 	}
 

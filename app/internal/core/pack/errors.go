@@ -14,6 +14,9 @@ var (
 	// ErrOutputContainsSource indicates that the output directory is or contains
 	// a file the bundle is read from.
 	ErrOutputContainsSource = errors.New("output directory contains a pack source")
+	// ErrStoreNotFile indicates that the secrets store path exists but is not a
+	// regular file.
+	ErrStoreNotFile = errors.New("secrets store is not a regular file")
 	// ErrNoEnvironments indicates that the workspace declares no environments.
 	ErrNoEnvironments = errors.New("no environments are declared in the manifest")
 	// ErrEnvironmentNotDeclared indicates that an unknown environment was

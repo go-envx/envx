@@ -132,6 +132,34 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 		}
 	})
 
+	t.Run("one bad reference never hides another", func(t *testing.T) {
+		t.Parallel()
+		work := t.TempDir()
+		cfg := filepath.Join(work, "envx.yaml")
+		writeYAML(t, cfg, `
+			environments: [development]
+			projects:
+			  app:
+			    includes: [env/app]
+		`)
+		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
+			LOOP: "${LOOP}-${typo://c/z}-${NOWHERE}"
+			JOINED: "${nope://a/x}-${nope://b/y}"
+		`)
+
+		for flag, want := range map[string]int{
+			"--circular-variable-reference":   1,
+			"--invalid-secret-reference":      3,
+			"--unresolved-variable-reference": 1,
+		} {
+			report, code := runValidateJSON(t, nil, cfg, flag)
+			if code == 0 || report.Summary.Errors != want {
+				t.Errorf("%s: exit %d, findings %+v, want %d errors",
+					flag, code, report.Findings, want)
+			}
+		}
+	})
+
 	t.Run("v3 schema and namespace conflict checks", func(t *testing.T) {
 		t.Parallel()
 		work := t.TempDir()

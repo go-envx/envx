@@ -113,8 +113,8 @@ func stored(
 // codes returns the findings' codes in order.
 func codes(findings []diagnostic.Finding) []diagnostic.Code {
 	out := make([]diagnostic.Code, len(findings))
-	for i, found := range findings {
-		out[i] = found.Code
+	for i := range findings {
+		out[i] = findings[i].Code
 	}
 	return out
 }
@@ -122,8 +122,8 @@ func codes(findings []diagnostic.Finding) []diagnostic.Code {
 // count returns how many findings carry code.
 func count(findings []diagnostic.Finding, code diagnostic.Code) int {
 	n := 0
-	for _, found := range findings {
-		if found.Code == code {
+	for i := range findings {
+		if findings[i].Code == code {
 			n++
 		}
 	}

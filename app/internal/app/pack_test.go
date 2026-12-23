@@ -48,8 +48,8 @@ func viewOf(t *testing.T, f Factory, dir, project, environment string) packedVie
 		t.Fatalf("Materialize(%s, %s): %v", project, environment, err)
 	}
 	view := packedView{Values: materialized.Environment.All()}
-	for _, warning := range materialized.Warnings {
-		view.Warnings = append(view.Warnings, unlocated(warning).Message)
+	for i := range materialized.Warnings {
+		view.Warnings = append(view.Warnings, unlocated(materialized.Warnings[i]).Message)
 	}
 	explain := func(reveal bool) []string {
 		result, err := service.Explain(env.ExplainParams{
@@ -130,6 +130,8 @@ func TestPackPreservesResolution(t *testing.T) {
 		  development: plain
 		  staging: &secret ${secret://app/token}
 		  production: *secret
+		bare_token: secret://app/token
+		inline_token: "x-${secret://app/token}-${DB_HOST}"
 		hosts:
 		  $default: "${DB_HOST},backup"
 		  production: a,c

@@ -15,6 +15,8 @@ import (
 // Resolved evaluates one environment's variables on demand, each at most once.
 type Resolved struct {
 	*Declared
+	// graph holds the references between the variables.
+	graph *graph
 	// resolver dereferences secret references; nil resolves none.
 	resolver ValueResolver
 	// reveal decrypts secrets and exposes host values.
@@ -48,6 +50,7 @@ type outcome struct {
 func (d *Declared) Resolve(reveal bool) (*Resolved, error) {
 	r := &Resolved{
 		Declared: d,
+		graph:    newGraph(d),
 		reveal:   reveal,
 		secrets:  make(map[string]value.Evaluation),
 		outcomes: make(map[string]*outcome, len(d.byName)),
@@ -96,7 +99,7 @@ func (r *Resolved) Variable(d *Declaration) Variable {
 		Findings:   slices.Clone(o.findings),
 		Origin:     d.Origin,
 		Location:   d.Location,
-		Secret:     r.secret(d),
+		Secret:     r.graph.secret[d],
 		Internal:   d.Internal(),
 		Absent:     !d.Present(),
 	}
@@ -126,9 +129,9 @@ func (r *Resolved) Variable(d *Declaration) Variable {
 			out.Err = fmt.Errorf("%w: %s", ErrNamespaceKeyConflict, d.conflict)
 		}
 	}
-	for _, found := range out.Findings {
-		if found.Outranks(out.Evaluation.Diagnostic) {
-			out.Evaluation.Diagnostic = found
+	for i := range out.Findings {
+		if out.Findings[i].Outranks(out.Evaluation.Diagnostic) {
+			out.Evaluation.Diagnostic = out.Findings[i]
 		}
 	}
 	return out
@@ -212,21 +215,65 @@ func (r *Resolved) masked(d *Declaration) string {
 }
 
 // checkSecrets records the finding of each distinct secret reference and, when
-// revealing, fails on the first one without a value.
+// revealing, fails on the first one without a value. Among several references,
+// each finding's message names its own.
 func (r *Resolved) checkSecrets(d *Declaration, o *outcome, references []string) {
 	seen := make(map[string]bool, len(references))
+	several := slices.ContainsFunc(references, func(reference string) bool {
+		return reference != references[0]
+	})
 	for _, reference := range references {
 		if seen[reference] {
 			continue
 		}
 		seen[reference] = true
 		secret := r.evaluateSecret(reference)
-		if !secret.Diagnostic.IsZero() {
-			o.findings = append(o.findings, r.locate(d, secret.Diagnostic))
+		if found := secret.Diagnostic; !found.IsZero() {
+			found.Reference = reference
+			if several && !strings.Contains(found.Message, reference) {
+				found.Message = reference + ": " + found.Message
+			}
+			o.findings = append(o.findings, r.locate(d, found))
 		}
 		if r.reveal && !secret.Resolved && o.err == nil {
 			r.failSecret(d, o, reference, secret.Diagnostic)
 		}
+	}
+}
+
+// checkVariables records a finding for each distinct variable reference that has
+// no value.
+func (r *Resolved) checkVariables(d *Declaration, o *outcome) {
+	seen := make(map[string]bool)
+	for _, name := range r.grammar.Variables(d.text) {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if err := r.missing(name); err != nil {
+			found := r.finding(d, diagnostic.UnresolvedVariableReference, err.Error())
+			found.Reference = name
+			o.findings = append(o.findings, found)
+		}
+	}
+}
+
+// missing explains why a reference to the variable name has no value, or returns
+// nil when it has one.
+func (r *Resolved) missing(name string) error {
+	dependency, declared := r.byName[name]
+	switch {
+	case !declared:
+		if _, ok := r.host[name]; ok {
+			return nil
+		}
+		return &MissingReferenceError{Reference: name}
+	case !dependency.Present():
+		return &MissingReferenceError{
+			Reference: name, Declared: &dependency.Location, Environment: r.environment,
+		}
+	default:
+		return nil
 	}
 }
 
@@ -245,13 +292,17 @@ func (r *Resolved) failSecret(
 	o.known = false
 	if found.IsZero() {
 		found = r.finding(d, diagnostic.SecretReferenceIsUnresolved, err.Error())
+		found.Reference = reference
 		o.findings = append(o.findings, found)
 	}
 	o.err = &VariableError{Variable: d.Location, Code: found.Code, Err: err}
 }
 
 // compose classifies o.text and substitutes its references, failing on a cycle,
-// a reference without a value, or a dependency that is not usable.
+// a reference without a value, or a dependency that is not usable. Masked, it
+// also records every other reference without a value, so one problem never hides
+// another. Revealed, a cycle leaves its secrets unread, since nothing could use
+// them.
 func (r *Resolved) compose(d *Declaration, o *outcome) {
 	secrets := r.grammar.Secrets(o.text)
 	switch {
@@ -260,7 +311,7 @@ func (r *Resolved) compose(d *Declaration, o *outcome) {
 	case len(secrets) > 0 || len(r.grammar.Variables(o.text)) > 0:
 		o.kind = value.Variable
 	}
-	if cycle := r.cycle(d); cycle != nil {
+	if cycle := r.graph.cycle(d); cycle != nil {
 		o.known, o.structural = false, true
 		first := d.Name
 		err := &CircularReferenceError{}
@@ -270,6 +321,10 @@ func (r *Resolved) compose(d *Declaration, o *outcome) {
 		}
 		r.fail(d, o, diagnostic.CircularVariableReference, err)
 		o.err.Secondary = first != d.Name
+		if !r.reveal {
+			r.checkSecrets(d, o, secrets)
+		}
+		r.checkVariables(d, o)
 		return
 	}
 
@@ -285,19 +340,13 @@ func (r *Resolved) compose(d *Declaration, o *outcome) {
 			o.known = o.known && secret.Resolved
 			return secret.Value, nil
 		}
+		if err := r.missing(name); err != nil {
+			return "", err
+		}
 		dependency, declared := r.byName[name]
 		if !declared {
-			host, ok := r.host[name]
-			if !ok {
-				return "", &MissingReferenceError{Reference: name}
-			}
 			o.known = o.known && r.reveal
-			return host.Value, nil
-		}
-		if !dependency.Present() {
-			return "", &MissingReferenceError{
-				Reference: name, Declared: &dependency.Location, Environment: r.environment,
-			}
+			return r.host[name].Value, nil
 		}
 		used := r.outcome(dependency)
 		if used.err != nil && (r.reveal || used.structural) {
@@ -314,9 +363,13 @@ func (r *Resolved) compose(d *Declaration, o *outcome) {
 		o.known, o.structural = false, failed.structural
 		r.fail(d, o, failed.err.Code, err)
 		o.err.Secondary = true
+		r.checkVariables(d, o)
 	case err != nil:
 		o.known, o.structural = false, true
-		r.fail(d, o, diagnostic.UnresolvedVariableReference, err)
+		o.err = &VariableError{
+			Variable: d.Location, Code: diagnostic.UnresolvedVariableReference, Err: err,
+		}
+		r.checkVariables(d, o)
 	default:
 		o.text = text
 	}
@@ -361,74 +414,4 @@ func (r *Resolved) locate(d *Declaration, found diagnostic.Finding) diagnostic.F
 	found.YAMLKey = d.Location.YAMLKey
 	found.Source = d.Location.Position()
 	return found
-}
-
-// cycle returns the shortest reference path from d back to itself, or nil. A
-// host value has no references, so it breaks a cycle.
-func (r *Resolved) cycle(d *Declaration) []*Declaration {
-	previous := make(map[*Declaration]*Declaration)
-	queue := []*Declaration{d}
-	for len(queue) > 0 {
-		current := queue[0]
-		queue = queue[1:]
-		if current.host != nil {
-			continue
-		}
-		for _, next := range r.references(current) {
-			if next == d {
-				path := []*Declaration{d}
-				for at := current; at != d; at = previous[at] {
-					path = append(path, at)
-				}
-				path = append(path, d)
-				slices.Reverse(path)
-				return path
-			}
-			if _, seen := previous[next]; !seen {
-				previous[next] = current
-				queue = append(queue, next)
-			}
-		}
-	}
-	return nil
-}
-
-// secret reports whether d derives from a secret, directly or through the
-// variables it references. A host value counts as secret when the namespace
-// value it replaces does.
-func (r *Resolved) secret(d *Declaration) bool {
-	seen := map[*Declaration]bool{d: true}
-	queue := []*Declaration{d}
-	for len(queue) > 0 {
-		current := queue[0]
-		queue = queue[1:]
-		if !current.declared {
-			continue
-		}
-		if len(r.grammar.Secrets(current.text)) > 0 {
-			return true
-		}
-		for _, next := range r.references(current) {
-			if !seen[next] {
-				seen[next] = true
-				queue = append(queue, next)
-			}
-		}
-	}
-	return false
-}
-
-// references lists the present variables that d's declared text references, even
-// when a host value replaces that text.
-func (r *Resolved) references(d *Declaration) []*Declaration {
-	if !d.declared {
-		return nil
-	}
-	var out []*Declaration
-	for _, name := range r.grammar.Variables(d.text) {
-		if next, ok := r.byName[name]; ok && next.Present() {
-			out = append(out, next)
-		}
-	}
-	return out
 }

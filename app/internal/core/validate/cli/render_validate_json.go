@@ -60,7 +60,8 @@ func (r validateRenderer) toFindingsJSON(
 	in []diagnostic.Finding,
 ) []validateFindingJSON {
 	out := make([]validateFindingJSON, 0, len(in))
-	for _, f := range in {
+	for i := range in {
+		f := &in[i]
 		out = append(out, validateFindingJSON{
 			Severity:    f.Level.DisplayString(),
 			Project:     f.Project,
