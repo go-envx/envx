@@ -34,10 +34,16 @@ tasks:
     cmds:
       - pnpm exec biome ci .
 
+  lockcheck:
+    desc: Check that mise.lock matches mise.toml (read-only)
+    cmds:
+      - mise lock --check
+
   check:
     desc: Run every read-only check across the repository
     cmds:
       - task: lint
+      - task: lockcheck
       - task: envx:check
       - task: docs:check
 
