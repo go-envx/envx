@@ -53,10 +53,15 @@ A `${}` reference needs no quotes in YAML, except inside an inline map, as in `{
 A name that contains `://` is a secret reference, which reads from the [secrets store](../secrets-store/) or a [secrets provider](../secrets-providers/). It needs `${}` only when combined with other text. As the whole value, a reference to the store or to a declared provider can be written without it:
 
 ```yaml
-db_password: secret://production/db_password
+db_password:
+  $internal: true
+  $default: secret://production/db_password
+
 db_url: postgres://app:${DB_PASSWORD}@db.internal/app
 cache_url: redis://:${op://production/redis/password}@cache.internal
 ```
+
+Reference a secret inline when only one value needs it, as `cache_url` does. Give it its own variable when several values share it, when its path differs by environment, or when a host variable should be able to override it. Mark that variable [`$internal`](../../configuration/namespaces/#internal), as `db_password` is, unless your application also reads it directly. Otherwise [`run`](../../commands/run/) and [`emit`](../../commands/emit/) export it alongside the values built from it.
 
 Everything inside `${}` must resolve, so a misspelled provider or variable name is an error, never text that reaches your application. Without `${}`, a reference to an undeclared or misspelled provider is ordinary text. See [Providers](../secrets-providers/#providers).
 
