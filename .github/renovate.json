@@ -5,8 +5,12 @@
   "schedule": ["* 0-5 * * 4"],
   "minimumReleaseAge": "3 days",
   "labels": ["dependencies"],
-  "vulnerabilityAlerts": { "enabled": false },
-  "devcontainer": { "enabled": false },
+  "vulnerabilityAlerts": {
+    "enabled": false
+  },
+  "devcontainer": {
+    "enabled": false
+  },
   "packageRules": [
     {
       "description": "Group non-major Go updates",
