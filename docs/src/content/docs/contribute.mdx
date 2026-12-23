@@ -9,16 +9,21 @@ envx is a task-driven monorepo. The Go CLI lives in `app/` and this documentatio
 
 ```sh
 task --list          # list every task
+task fix             # format and auto-fix the whole repository
+task check           # run every read-only check
+task ci              # run the full suite: checks, tests, and builds
 
 # CLI (app/)
 task envx:run -- --help
 task envx:test       # run tests with race detector and coverage
-task envx:check      # format, lint, and vulnerability scan
+task envx:fix        # format and auto-fix lint issues
+task envx:check      # lint and vulnerability scan (read-only)
 task envx:build      # build the binary
 
 # Docs (docs/)
 task docs:dev        # start the docs dev server
-task docs:check      # lint, format, and type-check the docs
+task docs:fix        # format and auto-fix the docs
+task docs:check      # lint and type-check the docs (read-only)
 task docs:build      # build the static site
 ```
 
@@ -29,5 +34,5 @@ The CLI's architecture, directory layout, package dependencies, and the exact st
 ## Conventions
 
 - Prefer `task` over raw commands; check `task --list` first.
-- `check` tasks auto-format, then lint. Run the relevant `check` before opening a pull request.
+- `fix` tasks write changes; `lint`, `typecheck`, and `check` tasks are read-only. Run `task fix` and `task check` before opening a pull request, or `task ci` to include the tests and builds.
 - Pull request titles must follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat`, `fix`, `perf`, `revert`, `chore`, `build`, `ci`, `docs`, `refactor`, `style`, or `test`; append `!` before `:` such as `feat!:` or `chore!:` for breaking changes) — CI validates this via the Commit Lint check.

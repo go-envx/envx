@@ -75,6 +75,6 @@ flowchart TD
 ## Tasks & Conventions
 
 - All [tasks](Taskfile.yaml) run via [Task](https://taskfile.dev/) under `envx:` from the repo root (`task --list` for all targets); see [docs](../docs/) or the [root README](../README.md) for user-facing command docs.
-- **Run `task envx:check` before committing** to format (`golangci-lint fmt`), lint (`golangci-lint run`), and scan (`govulncheck`).
+- **Run `task envx:fix` and `task envx:check` before committing.** `fix` formats and auto-fixes lint issues (`golangci-lint`); `check` is read-only and verifies formatting, lints for the current OS, macOS, and Windows, and scans for vulnerabilities (`govulncheck`).
 - Run tests with `task envx:test:unit`, `task envx:test:e2e`, or `task envx:test`.
 - Every `internal/` package has a `doc.go`, and functions/types use `// ----` block-header doc comments.

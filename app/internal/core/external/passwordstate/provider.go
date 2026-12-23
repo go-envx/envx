@@ -225,7 +225,7 @@ func (p *Provider) parse(ref external.Reference) (reference, error) {
 
 // password requests one password record by ID.
 func (p *Provider) password(ctx context.Context, id string) (record, error) {
-	endpoint, err := url.JoinPath(p.baseURL, "api", "passwords", id)
+	endpoint, err := url.JoinPath(p.baseURL, "api", "passwords", url.PathEscape(id))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", external.ErrProviderUnavailable, err)
 	}
@@ -249,7 +249,7 @@ func (p *Provider) passwordByTitle(
 ) (record, error) {
 	listing, ok := p.listings[list]
 	if !ok {
-		endpoint, err := url.JoinPath(p.baseURL, "api", "passwords", list)
+		endpoint, err := url.JoinPath(p.baseURL, "api", "passwords", url.PathEscape(list))
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", external.ErrProviderUnavailable, err)
 		}
