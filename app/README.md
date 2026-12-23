@@ -20,20 +20,20 @@ app/
 
 Each domain under `internal/core/` is a vertical slice; the matrix shows which domains own a `filestore` persistence layer or `cli` subcommands.
 
-| Domain            | `filestore` | `cli` | Description                                                           |
-| ----------------- | :---------: | :---: | --------------------------------------------------------------------- |
-| **`diagnostic/`** |      —      |   —   | Diagnostic codes, severity levels, and resolution hints               |
-| **`value/`**      |      —      |   —   | Value model and reference types shared across resolvers               |
-| **`workspace/`**  |     Yes     |  Yes  | `envx.yaml` manifest loading, settings, and shared CLI flags          |
-| **`secrets/`**    |     Yes     |  Yes  | Encrypted local secrets, keypairs, and `secret://` resolution         |
-| **`external/`**   |      —      |   —   | External secret providers (1Password, Bitwarden, Passwordstate)       |
-| **`namespace/`**  |     Yes     |   —   | Namespace file format: reading, parsing, schema rules, and encoding   |
-| **`resolve/`**    |      —      |   —   | The one resolution pipeline: merging, substitution, and validation    |
-| **`env/`**        |      —      |  Yes  | `get`, `run`, `explain`, and `diff` over the resolution pipeline      |
-| **`emit/`**       |      —      |  Yes  | Renders resolved environments to `.env`, JSON, and Kubernetes YAML    |
-| **`pack/`**       |      —      |  Yes  | Bundles workspace manifests, env files, and encrypted secrets         |
-| **`scaffold/`**   |      —      |  Yes  | Scaffolds starter workspaces from embedded templates (`create`)       |
-| **`validate/`**   |      —      |  Yes  | Validates workspace config, env files, and secret references          |
+| Domain            | `filestore` | `cli` | Description                                                         |
+| ----------------- | :---------: | :---: | ------------------------------------------------------------------- |
+| **`diagnostic/`** |      —      |   —   | Diagnostic codes, severity levels, and resolution hints             |
+| **`value/`**      |      —      |   —   | Value model and reference types shared across resolvers             |
+| **`workspace/`**  |     Yes     |  Yes  | `envx.yaml` manifest loading, settings, and shared CLI flags        |
+| **`secrets/`**    |     Yes     |  Yes  | Encrypted local secrets, keypairs, and `secret://` resolution       |
+| **`external/`**   |      —      |   —   | External secret providers (1Password, Bitwarden, Passwordstate)     |
+| **`namespace/`**  |     Yes     |   —   | Namespace file format: reading, parsing, schema rules, and encoding |
+| **`resolve/`**    |      —      |   —   | The one resolution pipeline: merging, substitution, and validation  |
+| **`env/`**        |      —      |  Yes  | `get`, `run`, `explain`, and `diff` over the resolution pipeline    |
+| **`emit/`**       |      —      |  Yes  | Renders resolved environments to `.env`, JSON, and Kubernetes YAML  |
+| **`pack/`**       |      —      |  Yes  | Bundles workspace manifests, env files, and encrypted secrets       |
+| **`scaffold/`**   |      —      |  Yes  | Scaffolds starter workspaces from embedded templates (`create`)     |
+| **`validate/`**   |      —      |  Yes  | Validates workspace config, env files, and secret references        |
 
 ## Dependency Graph
 
