@@ -53,7 +53,7 @@ var definitions = []Definition{
 	{
 		Code:    InvalidSecretReference,
 		Level:   severity.Error,
-		Summary: "a malformed secret reference",
+		Summary: "a malformed secret reference or an unknown provider",
 	},
 	{
 		Code:    SecretReferenceIsUnresolved,

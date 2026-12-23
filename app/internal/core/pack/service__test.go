@@ -62,8 +62,8 @@ func newSampleFixture(t *testing.T) *fixture {
 
 		token:
 		  $internal: true
-		  development: secret://dev/token
-		  production: secret://shared/token
+		  development: ${secret://dev/token}
+		  production: ${secret://shared/token}
 	`))
 	f.write(t, "env/api.yaml", testutil.YAML(`
 		b:

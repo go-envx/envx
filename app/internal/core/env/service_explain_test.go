@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
-	"github.com/go-envx/envx/v3/app/internal/core/resolve"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
@@ -18,13 +17,13 @@ import (
 func explainFixture(t *testing.T, host ...string) *Service {
 	t.Helper()
 	namespaces := newFakeNamespaces().base(t, appInclude, `
-		password: secret://db/password
+		password: ${secret://db/password}
 		host: db.local
-		url: postgres://{{HOST}}:{{PASSWORD}}
-		dangling: secret://db/missing
-		loop: "{{LOOP}}"
-		undefined: "{{NOWHERE}}"
-		escaped: \{{HOST}}
+		url: postgres://${HOST}:${PASSWORD}
+		dangling: ${secret://db/missing}
+		loop: "${LOOP}"
+		undefined: "${NOWHERE}"
+		escaped: \${HOST}
 		extra:
 		  development: dev-only
 		helper:
@@ -80,7 +79,7 @@ func TestExplainEvaluations(t *testing.T) {
 	}{
 		{key: "HOST", want: value.Evaluation{Value: "db.local", Resolved: true}},
 		{key: "PASSWORD", want: value.Evaluation{
-			Kind: value.Secret, Value: "secret://db/password",
+			Kind: value.Secret, Value: "${secret://db/password}",
 		}},
 		{key: "PASSWORD", reveal: true, want: value.Evaluation{
 			Kind: value.Secret, Value: "s3cr3t", Resolved: true,
@@ -90,10 +89,10 @@ func TestExplainEvaluations(t *testing.T) {
 			Kind: value.Variable, Value: "postgres://db.local:s3cr3t", Resolved: true,
 		}},
 		{key: "ESCAPED", reveal: true, want: value.Evaluation{
-			Value: "{{HOST}}", Resolved: true,
+			Value: "${HOST}", Resolved: true,
 		}},
 		{key: "DANGLING", want: value.Evaluation{
-			Kind: value.Secret, Value: "secret://db/missing",
+			Kind: value.Secret, Value: "${secret://db/missing}",
 			Diagnostic: diagnostic.Finding{Code: diagnostic.SecretReferenceNotFound},
 		}},
 		{key: "LOOP", want: value.Evaluation{
@@ -150,7 +149,7 @@ func TestExplainEntryMetadata(t *testing.T) {
 
 	entries := explainEntries(t, explainFixture(t), ExplainParams{})
 
-	const reference = "secret://db/password"
+	const reference = "${secret://db/password}"
 	if got := entries["PASSWORD"]; got.Raw != reference || got.Declared != reference {
 		t.Errorf("PASSWORD raw = %q declared = %q", got.Raw, got.Declared)
 	}
@@ -182,7 +181,7 @@ func TestExplainHostValues(t *testing.T) {
 		password.Evaluation.Resolved || !password.Secret {
 		t.Errorf("masked host entry = %+v", password)
 	}
-	if password.Declared != "secret://db/password" {
+	if password.Declared != "${secret://db/password}" {
 		t.Errorf("PASSWORD declared = %q, want the replaced text", password.Declared)
 	}
 	if entries["HOST"].Secret || entries["HOST"].Raw != "" {
@@ -216,9 +215,9 @@ func TestExplainSecretThroughCycle(t *testing.T) {
 	opener := &fakeOpener{plaintext: map[string]string{"secret://db/password": "s3cr3t"}}
 	s := newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
-			a: "{{B}}{{C}}"
-			b: "{{A}}"
-			c: secret://db/password
+			a: "${B}${C}"
+			b: "${A}"
+			c: ${secret://db/password}
 		`),
 		HostEnvLookup:    hostOf("A=from-host"),
 		NewValueResolver: opener.open,
@@ -279,72 +278,23 @@ func TestExplainKey(t *testing.T) {
 	}
 }
 
-// stubResolver delegates Resolve and Evaluate to closures for focused tests.
-type stubResolver struct {
-	resolve  func(raw, env string) (string, error)
-	evaluate func(raw, env string) value.Evaluation
-}
-
-// Resolve implements ValueResolver.
-func (r stubResolver) Resolve(raw, env string) (string, error) {
-	return r.resolve(raw, env)
-}
-
-// Evaluate implements ValueResolver.
-func (r stubResolver) Evaluate(raw, env string) value.Evaluation {
-	return r.evaluate(raw, env)
-}
-
-// TestExplainEscapedLiteralStaticValidation verifies offline static validation
-// validates the unescaped plaintext of escaped reference literals so static
-// and runtime validation agree.
-func TestExplainEscapedLiteralStaticValidation(t *testing.T) {
+// TestExplainEscapedLiteralValidation verifies masked and revealed validation
+// both check the unescaped text of an escaped reference.
+func TestExplainEscapedLiteralValidation(t *testing.T) {
 	t.Parallel()
 
-	namespaces := newFakeNamespaces().base(t, appInclude, `
-		literal_url:
-		  $type: url
-		  $default: '\secret://example/path'
-	`)
-	open := func(resolve.ResolverParams) (resolve.ValueResolver, error) {
-		unescape := func(raw string) string {
-			if rest, ok := strings.CutPrefix(raw, `\secret://`); ok {
-				return "secret://" + rest
-			}
-			return raw
-		}
-		return stubResolver{
-			resolve: func(raw, _ string) (string, error) {
-				return unescape(raw), nil
-			},
-			evaluate: func(raw, _ string) value.Evaluation {
-				return value.Evaluation{
-					Kind:     value.Config,
-					Value:    unescape(raw),
-					Resolved: true,
-				}
-			},
-		}, nil
-	}
 	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    namespaces,
-		NewValueResolver: open,
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
+			literal:
+			  $pattern: '^\$\{'
+			  $default: \${secret://example/path}
+		`),
 	})
-
 	for _, reveal := range []bool{false, true} {
-		entries := explainEntries(t, s, ExplainParams{Reveal: reveal})
-		entry := entries["LITERAL_URL"]
-		if !entry.Evaluation.Diagnostic.IsZero() || len(entry.Findings) > 0 {
-			t.Errorf(
-				"reveal=%v LITERAL_URL got findings %+v, want none",
-				reveal, entry.Findings,
-			)
-		}
-		if entry.Evaluation.Value != "secret://example/path" || !entry.Evaluation.Resolved {
-			t.Errorf(
-				"reveal=%v LITERAL_URL = %+v, want resolved secret://example/path",
-				reveal, entry.Evaluation,
-			)
+		got := explainEntries(t, s, ExplainParams{Reveal: reveal})["LITERAL"]
+		want := value.Evaluation{Value: "${secret://example/path}", Resolved: true}
+		if got.Evaluation != want || got.Secret || len(got.Findings) > 0 {
+			t.Errorf("reveal=%v LITERAL = %+v, want %+v", reveal, got, want)
 		}
 	}
 }
@@ -359,7 +309,7 @@ func TestExplainIgnoreHostOverrides(t *testing.T) {
 		port:
 		  $type: port
 		  development: wrong
-		home_dir: '{{ HOME }}'
+		home_dir: '${HOME}'
 	`)
 	s := newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces: namespaces,
@@ -397,7 +347,7 @@ func TestExplainBlankRequiredFindings(t *testing.T) {
 			composed:
 			  $required: true
 			  $type: integer
-			  $default: "{{ BLANK }}"
+			  $default: "${BLANK}"
 			optional:
 			  $type: integer
 			  $default: ""
@@ -424,35 +374,27 @@ func TestExplainBlankRequiredFindings(t *testing.T) {
 	}
 }
 
-// TestExplainSharedDependenciesEvaluateLinearly verifies masked evaluation of a
-// layered graph, where every variable references the next one twice, does not
-// revisit shared dependencies once per path.
+// TestExplainSharedDependenciesEvaluateLinearly verifies evaluation of a layered
+// graph, where every variable references the next one twice, does not
+// revisit shared dependencies once per path, which would never finish.
 func TestExplainSharedDependenciesEvaluateLinearly(t *testing.T) {
 	t.Parallel()
 
-	const depth = 14
+	const depth = 60
 	var doc strings.Builder
 	for i := range depth {
-		fmt.Fprintf(&doc, "v%d: \"{{V%d}}{{V%d}}\"\n", i, i+1, i+1)
+		fmt.Fprintf(&doc, "v%d: \"${V%d}${V%d}\"\n", i, i+1, i+1)
 	}
 	fmt.Fprintf(&doc, "v%d: \"\"\n", depth)
 
-	evaluations := 0
 	s := newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces: newFakeNamespaces().base(t, appInclude, doc.String()),
-		NewValueResolver: func(resolve.ResolverParams) (resolve.ValueResolver, error) {
-			return stubResolver{
-				resolve: func(raw, _ string) (string, error) { return raw, nil },
-				evaluate: func(raw, _ string) value.Evaluation {
-					evaluations++
-					return value.Evaluation{Kind: value.Config, Value: raw, Resolved: true}
-				},
-			}, nil
-		},
 	})
-	explainEntries(t, s, ExplainParams{})
-	if limit := 10 * (depth + 1); evaluations > limit {
-		t.Errorf("evaluations = %d, want at most %d", evaluations, limit)
+	for _, reveal := range []bool{false, true} {
+		got := explainEntries(t, s, ExplainParams{Reveal: reveal})["V0"]
+		if got.Evaluation.Resolved != reveal || got.Err != nil {
+			t.Errorf("reveal=%v V0 = %+v, want it evaluated", reveal, got)
+		}
 	}
 }
 

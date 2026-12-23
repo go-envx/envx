@@ -19,7 +19,7 @@ type ExplainParams struct {
 	Reveal bool
 	// IgnoreHostOverrides evaluates declared namespace definitions without
 	// letting ambient host variables override or supply namespace keys, while
-	// still allowing pure host references (such as {{ HOME }}) to resolve.
+	// still allowing pure host references (such as ${HOME}) to resolve.
 	IgnoreHostOverrides bool
 	// Options are setting overrides that win over the manifest.
 	Options workspace.Settings

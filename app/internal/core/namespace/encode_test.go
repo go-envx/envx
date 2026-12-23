@@ -209,8 +209,8 @@ func TestSelectDropsUnreachableValues(t *testing.T) {
 func FuzzEncodePreservesValues(f *testing.F) {
 	for _, seed := range []string{
 		"", " ", "3000", "0x1F", "true", "null", "~", "yes", "2024-01-01", "<<", "*a",
-		"&a", "# no", "a # b", "a: b", "{{ HOST }}:{{ PORT }}", "- x", "\n", "a\n",
-		"\n\na\n\n", "  a\nb", "a\r\nb", "a\rb", "\ta", "a\t", `"q"`, "'q'", `\n`,
+		"&a", "# no", "a # b", "a: b", "{a: b}", "${ HOST }", "${HOST}:${PORT}", "- x", "\n",
+		"a\n", "\n\na\n\n", "  a\nb", "a\r\nb", "a\rb", "\ta", "a\t", `"q"`, "'q'", `\n`,
 		"\u0085", "\u2028", "\ufeff", "\x00", "\x1b[0m", "é", "🔐",
 		"-----BEGIN KEY-----\nabc\n-----END KEY-----\n",
 	} {

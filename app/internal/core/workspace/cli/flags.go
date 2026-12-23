@@ -45,13 +45,6 @@ var (
 		Env:   "ENVX_OVERLOAD",
 		Usage: "file values override OS env vars",
 	}
-
-	// referencePatternFlag overrides the {{VAR}} reference syntax with a regex.
-	referencePatternFlag = cliflags.Spec[string]{
-		Name:  "reference-pattern",
-		Env:   "ENVX_REFERENCE_PATTERN",
-		Usage: "regex overriding the {{VAR}} reference syntax (group 1 is the name)",
-	}
 )
 
 // BindConfig registers the persistent --config flag on cmd.
@@ -72,7 +65,6 @@ func BindSettings(cmd *cobra.Command, omit ...string) {
 	envFlag.Bind(all)
 	overloadFlag.Bind(all)
 	prefixFlag.Bind(all)
-	referencePatternFlag.Bind(all)
 	suffixFlag.Bind(all)
 
 	all.Flags().VisitAll(func(f *pflag.Flag) {
@@ -86,10 +78,9 @@ func BindSettings(cmd *cobra.Command, omit ...string) {
 // Unset or unregistered settings remain nil.
 func Settings(cmd *cobra.Command) workspace.Settings {
 	return workspace.Settings{
-		Env:              envFlag.Lookup(cmd),
-		Overload:         overloadFlag.Lookup(cmd),
-		Prefix:           prefixFlag.Lookup(cmd),
-		ReferencePattern: referencePatternFlag.Lookup(cmd),
-		Suffix:           suffixFlag.Lookup(cmd),
+		Env:      envFlag.Lookup(cmd),
+		Overload: overloadFlag.Lookup(cmd),
+		Prefix:   prefixFlag.Lookup(cmd),
+		Suffix:   suffixFlag.Lookup(cmd),
 	}
 }

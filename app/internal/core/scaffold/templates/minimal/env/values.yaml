@@ -3,11 +3,11 @@ port:
   $type: port
   $default: 8080
 
-# {{ PORT }} is replaced with the resolved PORT.
+# ${PORT} is replaced with the resolved PORT.
 url:
   $required: true
   $type: url
-  $default: http://localhost:{{ PORT }}
+  $default: http://localhost:${PORT}
 
 database_url: postgres://localhost:5432/api
 

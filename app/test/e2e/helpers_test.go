@@ -199,7 +199,7 @@ func secretWorkspace(t *testing.T) (cfg, privateKeyEnv string) {
 	`)
 	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
 		GREETING: hello
-		API_KEY: secret://app/api_key
+		API_KEY: ${secret://app/api_key}
 	`)
 
 	mustEnvx(t, nil, "keypair", "generate", "app", "--config", cfg)

@@ -117,23 +117,17 @@ type settingsYAML struct {
 	Overload *bool `yaml:"overload,omitempty"`
 	// Prefix is prepended to every resolved variable key.
 	Prefix *string `yaml:"prefix,omitempty"`
-	// ReferencePattern overrides the variable interpolation regex pattern.
-	ReferencePattern *textYAML `yaml:"referencePattern,omitempty"`
 	// Suffix is appended to every resolved variable key.
 	Suffix *string `yaml:"suffix,omitempty"`
 }
 
-// textYAML is free-form text that may hold line breaks or whitespace.
-type textYAML string
-
 // toDomain converts the decoded settings into workspace.Settings.
 func (s settingsYAML) toDomain() workspace.Settings {
 	return workspace.Settings{
-		Env:              s.Env,
-		Overload:         s.Overload,
-		Prefix:           s.Prefix,
-		ReferencePattern: (*string)(s.ReferencePattern),
-		Suffix:           s.Suffix,
+		Env:      s.Env,
+		Overload: s.Overload,
+		Prefix:   s.Prefix,
+		Suffix:   s.Suffix,
 	}
 }
 

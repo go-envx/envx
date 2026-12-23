@@ -6,10 +6,10 @@
 // holds a manifest, one namespace file per selected project, and a secrets store
 // filtered to the values those files reference. Anything that cannot affect the
 // selected environments is dropped, and everything resolved at run time is kept
-// as declared: schema rules, $internal variables, {{ }} templates, secret
-// references, and the prefix and suffix settings. It excludes private keys and
-// public keys and decrypts nothing: ciphertext travels unchanged and decrypts at
-// runtime with a key supplied through the environment.
+// as declared: schema rules, $internal variables, ${...} references to
+// variables and secrets, and the prefix and suffix settings. It excludes private
+// keys and public keys and decrypts nothing: ciphertext travels unchanged and
+// decrypts at runtime with a key supplied through the environment.
 //
 // All files sit at the bundle root. A project's includes are merged into
 // "<project>.yaml", with a later include replacing an earlier one's variable as

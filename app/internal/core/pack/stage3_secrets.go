@@ -3,8 +3,6 @@ package pack
 import (
 	"bytes"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 )
@@ -54,23 +52,21 @@ func (s *Service) exportSecrets(files []namespaceFile) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// references returns the distinct secret references among the values the
-// bundled variables can resolve to, in file and key order. Values that are not
-// references, including malformed ones the resolver would reject, are ignored.
+// references returns the distinct store references in files, in order. Malformed
+// references, which the resolver would reject, and those to external providers
+// are ignored.
 func references(files []namespaceFile) []secrets.Reference {
 	seen := make(map[secrets.Reference]struct{})
 	var refs []secrets.Reference
 	for _, file := range files {
-		for _, key := range slices.Sorted(maps.Keys(file.specs)) {
-			for _, value := range file.specs[key].Values() {
-				ref, err := secrets.ParseReference(value.Text, "")
-				if err != nil {
-					continue
-				}
-				if _, dup := seen[ref]; !dup {
-					seen[ref] = struct{}{}
-					refs = append(refs, ref)
-				}
+		for _, raw := range file.references {
+			ref, err := secrets.ParseReference(raw, "")
+			if err != nil {
+				continue
+			}
+			if _, dup := seen[ref]; !dup {
+				seen[ref] = struct{}{}
+				refs = append(refs, ref)
 			}
 		}
 	}

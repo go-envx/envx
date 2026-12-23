@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve/syntax"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
@@ -13,12 +15,12 @@ import (
 // Resolved evaluates one environment's variables on demand, each at most once.
 type Resolved struct {
 	*Declared
-	// resolver dereferences declared text; nil is identity.
+	// resolver dereferences secret references; nil resolves none.
 	resolver ValueResolver
 	// reveal decrypts secrets and exposes host values.
 	reveal bool
-	// texts memoizes the resolver's evaluation of declared text.
-	texts map[string]value.Evaluation
+	// secrets memoizes the resolver's evaluation of secret references.
+	secrets map[string]value.Evaluation
 	// outcomes memoizes evaluated variables by name.
 	outcomes map[string]*outcome
 }
@@ -27,7 +29,7 @@ type Resolved struct {
 type outcome struct {
 	// kind classifies the declared text.
 	kind value.Kind
-	// text is the final value when known, or a masked reference's canonical form.
+	// text is the final value when known.
 	text string
 	// known reports whether text is the final value. Masked, it is false for
 	// anything that depends on a secret or a host value.
@@ -47,7 +49,7 @@ func (d *Declared) Resolve(reveal bool) (*Resolved, error) {
 	r := &Resolved{
 		Declared: d,
 		reveal:   reveal,
-		texts:    make(map[string]value.Evaluation),
+		secrets:  make(map[string]value.Evaluation),
 		outcomes: make(map[string]*outcome, len(d.byName)),
 	}
 	if open := d.definitions.pipeline.deps.NewValueResolver; open != nil {
@@ -61,14 +63,18 @@ func (d *Declared) Resolve(reveal bool) (*Resolved, error) {
 }
 
 // Value returns a variable's value. Revealed, it is the final value, and an
-// error is a *VariableError. Masked, it is the declared text with references in
-// canonical form and templates left as written.
+// error is a *VariableError. Masked, it is the declared text with secret
+// references in canonical form and everything else as written.
 func (r *Resolved) Value(d *Declaration) (string, error) {
 	if !r.reveal && d.Present() {
 		if d.host != nil || r.resolver == nil {
 			return d.Literal(), nil
 		}
-		text, err := r.resolver.Resolve(d.text, r.environment)
+		text, err := r.grammar.RewriteSecrets(
+			d.text, func(reference string) (string, error) {
+				return r.resolver.Resolve(reference, r.environment)
+			},
+		)
 		if err != nil {
 			return "", fmt.Errorf("%v: %w", d.Location, err)
 		}
@@ -97,6 +103,7 @@ func (r *Resolved) Variable(d *Declaration) Variable {
 	out.Origin.Shadowed = slices.Clone(d.Origin.Shadowed)
 	if d.declared {
 		out.Declared = d.text
+		out.SecretReferences = r.grammar.Secrets(d.text)
 		if d.host == nil {
 			out.Raw = d.text
 		}
@@ -108,7 +115,7 @@ func (r *Resolved) Variable(d *Declaration) Variable {
 	case o.known && o.err == nil && (r.reveal || o.kind == value.Config):
 		out.Evaluation.Value, out.Evaluation.Resolved = o.text, true
 	case !r.reveal && o.kind == value.Secret:
-		out.Evaluation.Value = o.text
+		out.Evaluation.Value = r.masked(d)
 	}
 	if d.conflict != "" {
 		found := r.finding(d, diagnostic.NamespaceKeyConflict,
@@ -137,8 +144,8 @@ func (r *Resolved) outcome(d *Declaration) *outcome {
 	return o
 }
 
-// evaluate resolves, composes, and validates a variable. A decrypted or fetched
-// value and a host value are literal; only declared text is a template.
+// evaluate composes and validates a variable. A decrypted or fetched value and a
+// host value are literal; only declared text is a template.
 func (r *Resolved) evaluate(d *Declaration) *outcome {
 	o := &outcome{}
 	switch {
@@ -151,17 +158,9 @@ func (r *Resolved) evaluate(d *Declaration) *outcome {
 	case d.host != nil:
 		o.text, o.known = d.host.Value, r.reveal
 	default:
-		text := r.text(d.text)
-		o.kind, o.text, o.known = text.Kind, text.Value, text.Resolved
-		if !text.Diagnostic.IsZero() {
-			o.findings = append(o.findings, r.locate(d, text.Diagnostic))
-		}
-		switch {
-		case text.Kind != value.Secret && text.Resolved:
-			r.compose(d, o)
-		case r.reveal && !text.Resolved:
-			r.failResolution(d, o, text.Diagnostic)
-		}
+		o.text, o.known = d.text, true
+		r.checkPlainText(d, o)
+		r.compose(d, o)
 	}
 	if o.known && o.err == nil {
 		r.validate(d, o)
@@ -169,28 +168,81 @@ func (r *Resolved) evaluate(d *Declaration) *outcome {
 	return o
 }
 
-// text classifies declared text, dereferencing it when revealing.
-func (r *Resolved) text(text string) value.Evaluation {
-	if evaluation, ok := r.texts[text]; ok {
+// checkPlainText reports when d's text reads as a bare reference to a supported
+// provider but is ordinary text, because the workspace does not declare it.
+func (r *Resolved) checkPlainText(d *Declaration, o *outcome) {
+	scheme, _, ok := strings.Cut(d.text, "://")
+	if !ok {
+		return
+	}
+	enabled, supported := r.definitions.pipeline.schemes[scheme]
+	if supported && !enabled {
+		o.findings = append(o.findings, r.finding(
+			d, diagnostic.ExternalProviderNotEnabled, fmt.Sprintf(
+				"looks like a secret reference but is used as plain text, because the %q "+
+					"provider is not declared under secrets in envx.yaml", scheme,
+			),
+		))
+	}
+}
+
+// evaluateSecret evaluates a secret reference once, dereferencing it when
+// revealing.
+func (r *Resolved) evaluateSecret(reference string) value.Evaluation {
+	if evaluation, ok := r.secrets[reference]; ok {
 		return evaluation
 	}
-	evaluation := value.Evaluation{Kind: value.Config, Value: text, Resolved: true}
+	evaluation := value.Evaluation{Kind: value.Secret, Value: reference}
 	if r.resolver != nil {
-		evaluation = r.resolver.Evaluate(text, r.environment)
+		evaluation = r.resolver.Evaluate(reference, r.environment)
 	}
-	r.texts[text] = evaluation
+	r.secrets[reference] = evaluation
 	return evaluation
 }
 
-// failResolution records that a revealed reference has no value. The resolver
+// masked returns d's declared text with secret references in canonical form.
+func (r *Resolved) masked(d *Declaration) string {
+	// The rewrite cannot fail.
+	text, _ := r.grammar.RewriteSecrets(
+		d.text, func(reference string) (string, error) {
+			return r.evaluateSecret(reference).Value, nil
+		},
+	)
+	return text
+}
+
+// checkSecrets records the finding of each distinct secret reference and, when
+// revealing, fails on the first one without a value.
+func (r *Resolved) checkSecrets(d *Declaration, o *outcome, references []string) {
+	seen := make(map[string]bool, len(references))
+	for _, reference := range references {
+		if seen[reference] {
+			continue
+		}
+		seen[reference] = true
+		secret := r.evaluateSecret(reference)
+		if !secret.Diagnostic.IsZero() {
+			o.findings = append(o.findings, r.locate(d, secret.Diagnostic))
+		}
+		if r.reveal && !secret.Resolved && o.err == nil {
+			r.failSecret(d, o, reference, secret.Diagnostic)
+		}
+	}
+}
+
+// failSecret records that a revealed secret reference has no value. The resolver
 // supplies the typed cause, since its evaluation carries only a finding.
-func (r *Resolved) failResolution(
-	d *Declaration, o *outcome, found diagnostic.Finding,
+func (r *Resolved) failSecret(
+	d *Declaration, o *outcome, reference string, found diagnostic.Finding,
 ) {
-	_, err := r.resolver.Resolve(d.text, r.environment)
+	var err error
+	if r.resolver != nil {
+		_, err = r.resolver.Resolve(reference, r.environment)
+	}
 	if err == nil {
 		err = errors.New("the reference could not be resolved")
 	}
+	o.known = false
 	if found.IsZero() {
 		found = r.finding(d, diagnostic.SecretReferenceIsUnresolved, err.Error())
 		o.findings = append(o.findings, found)
@@ -198,10 +250,14 @@ func (r *Resolved) failResolution(
 	o.err = &VariableError{Variable: d.Location, Code: found.Code, Err: err}
 }
 
-// compose substitutes the references in o.text, failing on a cycle, a reference
-// without a value, or a dependency that is not usable.
+// compose classifies o.text and substitutes its references, failing on a cycle,
+// a reference without a value, or a dependency that is not usable.
 func (r *Resolved) compose(d *Declaration, o *outcome) {
-	if len(r.grammar.References(o.text)) > 0 {
+	secrets := r.grammar.Secrets(o.text)
+	switch {
+	case len(secrets) > 0 && r.grammar.IsReference(o.text):
+		o.kind = value.Secret
+	case len(secrets) > 0 || len(r.grammar.Variables(o.text)) > 0:
 		o.kind = value.Variable
 	}
 	if cycle := r.cycle(d); cycle != nil {
@@ -217,8 +273,18 @@ func (r *Resolved) compose(d *Declaration, o *outcome) {
 		return
 	}
 
+	r.checkSecrets(d, o, secrets)
+	if o.err != nil {
+		return
+	}
+
 	var failed *outcome
 	text, err := r.grammar.Substitute(o.text, func(name string) (string, error) {
+		if syntax.IsSecret(name) {
+			secret := r.evaluateSecret(name)
+			o.known = o.known && secret.Resolved
+			return secret.Value, nil
+		}
 		dependency, declared := r.byName[name]
 		if !declared {
 			host, ok := r.host[name]
@@ -339,7 +405,7 @@ func (r *Resolved) secret(d *Declaration) bool {
 		if !current.declared {
 			continue
 		}
-		if r.text(current.text).Kind == value.Secret {
+		if len(r.grammar.Secrets(current.text)) > 0 {
 			return true
 		}
 		for _, next := range r.references(current) {
@@ -353,17 +419,13 @@ func (r *Resolved) secret(d *Declaration) bool {
 }
 
 // references lists the present variables that d's declared text references, even
-// when a host value replaces that text. A secret reference has none.
+// when a host value replaces that text.
 func (r *Resolved) references(d *Declaration) []*Declaration {
 	if !d.declared {
 		return nil
 	}
-	text := r.text(d.text)
-	if text.Kind == value.Secret || !text.Resolved {
-		return nil
-	}
 	var out []*Declaration
-	for _, name := range r.grammar.References(text.Value) {
+	for _, name := range r.grammar.Variables(d.text) {
 		if next, ok := r.byName[name]; ok && next.Present() {
 			out = append(out, next)
 		}

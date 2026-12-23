@@ -19,7 +19,7 @@ func TestValidateDiagnosesEveryProjectEnvironment(t *testing.T) {
 	t.Parallel()
 	f := newFixture("web", "api")
 	f.explainer.entries["api"] = []env.ExplainEntry{
-		failing("PASSWORD", diagnostic.SecretReferenceNotFound, "secret://shared/pw"),
+		failing("PASSWORD", diagnostic.SecretReferenceNotFound, "${secret://shared/pw}"),
 	}
 	prefix := "APP_"
 
@@ -103,7 +103,7 @@ func TestValidateGradesBySeverity(t *testing.T) {
 			f := newFixture("api")
 			f.ws.ValidateSeverities = tt.overrides
 			entry := failing(
-				"PASSWORD", diagnostic.SecretReferenceNotFound, "secret://legacy/token",
+				"PASSWORD", diagnostic.SecretReferenceNotFound, "${secret://legacy/token}",
 			)
 			f.explainer.entries["api"] = []env.ExplainEntry{entry}
 			f.inspector.audit = secrets.Audit{
@@ -176,8 +176,8 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 		f := newFixture("api")
 		f.explainer.entries["api"] = []env.ExplainEntry{
 			entry("PLAIN", "plain"),
-			entry("TOKEN", "secret://Shared/token"),
-			entry("ESCAPED", `\secret://shared/escaped`),
+			entry("TOKEN", "${secret://Shared/token}"),
+			entry("ESCAPED", `\${secret://shared/escaped}`),
 		}
 		f.inspector.audit = audit
 
@@ -208,8 +208,8 @@ func TestValidateReportsStoreFindings(t *testing.T) {
 			"algorithmMismatch": "error",
 		}
 		f.explainer.entries["api"] = []env.ExplainEntry{
-			entry("TOKEN", "secret://Shared/token"),
-			entry("FOREIGN", "secret://legacy/foreign"),
+			entry("TOKEN", "${secret://Shared/token}"),
+			entry("FOREIGN", "${secret://legacy/foreign}"),
 		}
 		f.inspector.audit = audit
 
@@ -298,9 +298,9 @@ func TestValidateReportsStoreProblemsOnce(t *testing.T) {
 			f := newFixture("api", "web")
 			for _, project := range []string{"api", "web"} {
 				f.explainer.entries[project] = []env.ExplainEntry{
-					failing("PASSWORD", tt.code, "secret://shared/pw"),
-					failing("DSN", tt.code, "secret://shared/pw"),
-					failing("MISSING", diagnostic.SecretReferenceNotFound, "secret://x/y"),
+					failing("PASSWORD", tt.code, "${secret://shared/pw}"),
+					failing("DSN", tt.code, "${secret://shared/pw}"),
+					failing("MISSING", diagnostic.SecretReferenceNotFound, "${secret://x/y}"),
 				}
 			}
 			f.inspector.audit = tt.audit
@@ -357,7 +357,7 @@ func TestValidateDeduplicatesFindings(t *testing.T) {
 		t.Parallel()
 		f := newFixture("api")
 		f.explainer.entries["api"] = []env.ExplainEntry{
-			failing("PASSWORD", diagnostic.SecretIsNotEncrypted, "secret://shared/pw"),
+			failing("PASSWORD", diagnostic.SecretIsNotEncrypted, "${secret://shared/pw}"),
 		}
 		report := f.validate(t, ValidateParams{
 			Selected: []diagnostic.Code{diagnostic.SecretReferenceNotFound},
@@ -374,7 +374,7 @@ func TestValidateReportsMaskedResolutionFindings(t *testing.T) {
 	t.Parallel()
 	f := newFixture("api")
 	f.ws.Environments = []string{"production"}
-	mixed := failing("HOSTS", diagnostic.SecretIsNotEncrypted, "secret://shared/plain")
+	mixed := failing("HOSTS", diagnostic.SecretIsNotEncrypted, "${secret://shared/plain}")
 	def, _ := diagnostic.Lookup(diagnostic.SecretReferenceNotFound)
 	mixed.Findings = append(mixed.Findings, diagnostic.Finding{
 		Code: diagnostic.SecretReferenceNotFound, Level: def.Level, Message: "m",
@@ -396,7 +396,7 @@ func TestValidateReportsMaskedResolutionFindings(t *testing.T) {
 func TestValidateCountsOverriddenReferences(t *testing.T) {
 	t.Parallel()
 	f := newFixture("api")
-	overridden := entry("PASSWORD", "secret://shared/pw")
+	overridden := entry("DSN", "pg://u:${secret://shared/pw}@db")
 	f.explainer.entries["api"] = []env.ExplainEntry{overridden}
 	f.inspector.audit = secrets.Audit{Secrets: []secrets.StoredSecret{
 		stored("shared", "pw", true, false, false),
@@ -415,14 +415,14 @@ func TestValidateCountsOverriddenReferences(t *testing.T) {
 func TestValidateReportsUnavailableProvidersOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture("api", "web")
-	hostWinner := entry("PS", "passwordstate://13138")
+	hostWinner := entry("PS", "${passwordstate://13138}")
 	hostWinner.Origin.Winner.Kind = resolve.SourceProcess
 	for _, project := range []string{"api", "web"} {
 		f.explainer.entries[project] = []env.ExplainEntry{
-			entry("A", "op://vault/item/a"),
-			entry("B", "op://vault/item/b"),
-			entry("C", "bws://project/key"),
-			entry("ESCAPED", `\op://vault/item/c`),
+			entry("A", "${op://vault/item/a}"),
+			entry("B", "${op://vault/item/b}"),
+			entry("C", "${bws://project/key}"),
+			entry("ESCAPED", `\${op://vault/item/c}`),
 			hostWinner,
 		}
 	}
@@ -457,17 +457,17 @@ func TestValidateOpensProvidersOnlyWhenNeeded(t *testing.T) {
 		selected []diagnostic.Code
 		opens    int
 	}{
-		{"referenced", "op://v/i/f", nil, 1},
+		{"referenced", "${op://v/i/f}", nil, 1},
 		{
 			"provider check only",
-			"op://v/i/f",
+			"${op://v/i/f}",
 			[]diagnostic.Code{diagnostic.ExternalProviderUnavailable},
 			1,
 		},
 		{"no references", "plain", nil, 0},
 		{
 			"not selected",
-			"op://v/i/f",
+			"${op://v/i/f}",
 			[]diagnostic.Code{diagnostic.SecretReferenceNotFound},
 			0,
 		},
@@ -547,7 +547,7 @@ func TestValidateSelectsChecks(t *testing.T) {
 			t.Parallel()
 			f := newFixture("api")
 			f.explainer.entries["api"] = []env.ExplainEntry{
-				failing("MISSING", diagnostic.SecretReferenceNotFound, "secret://x/y"),
+				failing("MISSING", diagnostic.SecretReferenceNotFound, "${secret://x/y}"),
 			}
 			f.ws.Environments = []string{"production"}
 			f.inspector.audit = secrets.Audit{
@@ -594,11 +594,11 @@ func TestValidateSortsFindings(t *testing.T) {
 	f := newFixture("web", "api")
 	f.ws.Environments = []string{"production"}
 	f.explainer.entries["web"] = []env.ExplainEntry{
-		failing("TOKEN", diagnostic.SecretReferenceNotFound, "secret://shared/token"),
+		failing("TOKEN", diagnostic.SecretReferenceNotFound, "${secret://shared/token}"),
 	}
 	f.explainer.entries["api"] = []env.ExplainEntry{
-		failing("PASSWORD", diagnostic.SecretReferenceNotFound, "secret://shared/pw"),
-		entry("OP", "op://vault/item/field"),
+		failing("PASSWORD", diagnostic.SecretReferenceNotFound, "${secret://shared/pw}"),
+		entry("OP", "${op://vault/item/field}"),
 	}
 	f.providers.unavailable = map[string]error{"op": errors.New("no op")}
 	f.inspector.audit = secrets.Audit{
@@ -692,7 +692,7 @@ func TestValidateOpenerFailures(t *testing.T) {
 		{"providers", Dependencies{
 			OpenEnv: func() (Explainer, error) {
 				return &fakeExplainer{entries: map[string][]env.ExplainEntry{
-					"api": {entry("OP", "op://vault/item/field")},
+					"api": {entry("OP", "${op://vault/item/field}")},
 				}}, nil
 			},
 			OpenSecrets:   func() (Inspector, error) { return &fakeInspector{}, nil },

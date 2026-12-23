@@ -97,10 +97,6 @@ func TestPackRejectsInvalidSettings(t *testing.T) {
 		{name: "project suffix", project: "suffix: a=b", want: `suffix "a=b"`},
 		{name: "inherited prefix", global: "prefix: bad-name", want: `prefix "bad-name"`},
 		{name: "inherited suffix", global: "suffix: a=b", want: `suffix "a=b"`},
-		{
-			name: "project pattern", project: "referencePattern: (bad",
-			want: "reference pattern",
-		},
 		{name: "replaced prefix", global: "prefix: bad-name", project: "prefix: good"},
 	}
 	for _, tt := range tests {
@@ -116,7 +112,7 @@ func TestPackRejectsInvalidSettings(t *testing.T) {
 				    settings: {`+tt.project+`}
 				  other:
 				    includes: [env/app]
-				    settings: {prefix: other-bad, referencePattern: (other}
+				    settings: {prefix: other-bad}
 			`))
 			f.write(t, "env/app.yaml", "a: 1\n")
 			out := t.TempDir()

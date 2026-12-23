@@ -9,70 +9,9 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/resolve/syntax"
 )
 
-// TestCompile verifies pattern compilation, defaults, and rejection of invalid
-// patterns.
-func TestCompile(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		// name labels the case.
-		name string
-		// pattern is the reference pattern to compile.
-		pattern string
-		// text is scanned for references when compilation succeeds.
-		text string
-		// want lists the expected reference names.
-		want []string
-		// wantErr is a substring of the expected compile error.
-		wantErr string
-	}{
-		{
-			name: "empty pattern uses default",
-			text: "{{SCHEME}}://{{HOST}}",
-			want: []string{"SCHEME", "HOST"},
-		},
-		{
-			name:    "custom pattern",
-			pattern: `\$\{([^}]*)\}`,
-			text:    "${SCHEME}://${HOST} {{IGNORED}}",
-			want:    []string{"SCHEME", "HOST"},
-		},
-		{
-			name:    "invalid pattern",
-			pattern: `(unterminated`,
-			wantErr: "reference pattern",
-		},
-		{
-			name:    "missing capture group",
-			pattern: `\{\{[^}]*\}\}`,
-			wantErr: "capture group",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			g, err := syntax.Compile(tt.pattern)
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("Compile(%q) error = %v, want %q", tt.pattern, err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("Compile(%q): %v", tt.pattern, err)
-			}
-			if got := g.References(tt.text); !slices.Equal(got, tt.want) {
-				t.Errorf("References(%q) = %v, want %v", tt.text, got, tt.want)
-			}
-		})
-	}
-}
-
-// TestReferences verifies scanning trims names, honors escapes, and treats
+// TestVariables verifies scanning trims names, honors escapes, and treats
 // unterminated openers as literal text.
-func TestReferences(t *testing.T) {
+func TestVariables(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -82,19 +21,129 @@ func TestReferences(t *testing.T) {
 		want []string
 	}{
 		{text: "postgresql://db:5432"},
-		{text: "{{  HOST  }}", want: []string{"HOST"}},
-		{text: "{{A}}{{B}}:{{A}}", want: []string{"A", "B", "A"}},
-		{text: `\{{HOST}}`},
-		{text: `\{{LITERAL}} {{HOST}}`, want: []string{"HOST"}},
-		{text: "a{{b"},
+		{text: "${  HOST  }", want: []string{"HOST"}},
+		{text: "${A}${B}:${A}", want: []string{"A", "B", "A"}},
+		{text: `\${HOST}`},
+		{text: `\${LITERAL} ${HOST}`, want: []string{"HOST"}},
+		{text: "a${b"},
 		{text: `a\b`},
 	}
 
 	var g syntax.Grammar
 	for _, tt := range tests {
-		if got := g.References(tt.text); !slices.Equal(got, tt.want) {
-			t.Errorf("References(%q) = %v, want %v", tt.text, got, tt.want)
+		if got := g.Variables(tt.text); !slices.Equal(got, tt.want) {
+			t.Errorf("Variables(%q) = %v, want %v", tt.text, got, tt.want)
 		}
+	}
+}
+
+// TestSecrets verifies names with a scheme are secret references, wherever they
+// appear, and never variables.
+func TestSecrets(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		// text is the scanned value.
+		text string
+		// want lists the expected secret references.
+		want []string
+		// whole reports whether text is exactly one reference.
+		whole bool
+	}{
+		{text: "${op://v/i/f}", want: []string{"op://v/i/f"}, whole: true},
+		{text: "${ op://v/my item/f }", want: []string{"op://v/my item/f"}, whole: true},
+		{text: "${op1://v/i/f}", want: []string{"op1://v/i/f"}, whole: true},
+		{
+			text: "pg://u:${op://a/b/c}@${HOST}/${secret://d/e}",
+			want: []string{"op://a/b/c", "secret://d/e"},
+		},
+		{text: "${HOST}", whole: true},
+		{text: `\${op://v/i/f}`},
+		{text: "op://v/i/f"},
+	}
+
+	var g syntax.Grammar
+	for _, tt := range tests {
+		if got := g.Secrets(tt.text); !slices.Equal(got, tt.want) {
+			t.Errorf("Secrets(%q) = %v, want %v", tt.text, got, tt.want)
+		}
+		if got := g.IsReference(tt.text); got != tt.whole {
+			t.Errorf("IsReference(%q) = %v, want %v", tt.text, got, tt.whole)
+		}
+		for _, name := range g.Variables(tt.text) {
+			if name != "HOST" {
+				t.Errorf("Variables(%q) includes %q", tt.text, name)
+			}
+		}
+	}
+}
+
+// TestBareSchemes verifies text starting with a bare scheme is one secret
+// reference, taken literally, and that its escape leaves an ordinary template.
+func TestBareSchemes(t *testing.T) {
+	t.Parallel()
+
+	g := syntax.New("op")
+	tests := []struct {
+		// text is the scanned value.
+		text string
+		// secrets lists the expected secret references.
+		secrets []string
+		// want is the substituted text, each name rendered as <name>.
+		want string
+		// rewritten is the text with each secret's name uppercased.
+		rewritten string
+	}{
+		{
+			text: "op://v/${X}/f", secrets: []string{"op://v/${X}/f"},
+			want: "<op://v/${X}/f>", rewritten: "OP://V/${X}/F",
+		},
+		{text: `\op://v/${X}/f`, want: "op://v/<X>/f", rewritten: `\op://v/${X}/f`},
+		{text: "x op://v", want: "x op://v", rewritten: "x op://v"},
+		{text: "bws://v", want: "bws://v", rewritten: "bws://v"},
+		{text: `\bws://v`, want: `\bws://v`, rewritten: `\bws://v`},
+	}
+	for _, tt := range tests {
+		if got := g.Secrets(tt.text); !slices.Equal(got, tt.secrets) {
+			t.Errorf("Secrets(%q) = %v, want %v", tt.text, got, tt.secrets)
+		}
+		got, err := g.Substitute(tt.text, func(name string) (string, error) {
+			return "<" + name + ">", nil
+		})
+		if err != nil || got != tt.want {
+			t.Errorf("Substitute(%q) = %q, %v; want %q", tt.text, got, err, tt.want)
+		}
+		got, err = g.RewriteSecrets(tt.text, func(name string) (string, error) {
+			return strings.ToUpper(name), nil
+		})
+		if err != nil || got != tt.rewritten {
+			t.Errorf("RewriteSecrets(%q) = %q, %v; want %q",
+				tt.text, got, err, tt.rewritten)
+		}
+	}
+}
+
+// TestRewriteSecrets verifies only the names of secret references change, and a
+// rewrite error aborts.
+func TestRewriteSecrets(t *testing.T) {
+	t.Parallel()
+
+	var g syntax.Grammar
+	text := `a\${A} ${ B } \\${ op://v/i/f } \${op://x/y/z} c`
+	want := `a\${A} ${ B } \\${ OP://V/I/F } \${op://x/y/z} c`
+	got, err := g.RewriteSecrets(text, func(name string) (string, error) {
+		return strings.ToUpper(name), nil
+	})
+	if err != nil || got != want {
+		t.Errorf("RewriteSecrets(%q) = %q, %v; want %q", text, got, err, want)
+	}
+
+	errRewrite := errors.New("rewrite")
+	_, err = g.RewriteSecrets("${op://v}", func(string) (string, error) {
+		return "", errRewrite
+	})
+	if !errors.Is(err, errRewrite) {
+		t.Errorf("RewriteSecrets error = %v, want %v", err, errRewrite)
 	}
 }
 
@@ -104,8 +153,8 @@ func TestHasEscape(t *testing.T) {
 
 	tests := map[string]bool{
 		"plain text":                         false,
-		"prefix {{VAR}} suffix":              false,
-		`prefix \{{VAR}} suffix`:             true,
+		"prefix ${VAR} suffix":               false,
+		`prefix \${VAR} suffix`:              true,
 		`lone backslash \ without reference`: false,
 	}
 
@@ -140,10 +189,14 @@ func TestSubstitute(t *testing.T) {
 		// wantErr is the expected lookup error.
 		wantErr error
 	}{
-		{text: "{{SCHEME}}://{{ HOST }}:5432", want: "https://db.local:5432"},
-		{text: `\{{HOST}} {{HOST}}`, want: "{{HOST}} db.local"},
-		{text: "a{{b", want: "a{{b"},
-		{text: "{{SCHEME}}{{UNKNOWN}}", wantErr: errMissing},
+		{text: "${SCHEME}://${ HOST }:5432", want: "https://db.local:5432"},
+		{text: `\${HOST} ${HOST}`, want: "${HOST} db.local"},
+		{text: `a\\${HOST}`, want: `a\db.local`},
+		{text: `\\\${HOST}`, want: `\${HOST}`},
+		{text: `${HOST}\\\\${HOST}`, want: `db.local\\db.local`},
+		{text: `\\a\\b ${HOST}\\`, want: `\\a\\b db.local\\`},
+		{text: "a${b", want: "a${b"},
+		{text: "${SCHEME}${UNKNOWN}", wantErr: errMissing},
 	}
 
 	var g syntax.Grammar
@@ -159,27 +212,13 @@ func TestSubstitute(t *testing.T) {
 	}
 }
 
-// TestSubstituteOptionalGroup verifies a pattern whose name group does not
-// participate yields an empty reference name instead of panicking.
-func TestSubstituteOptionalGroup(t *testing.T) {
-	t.Parallel()
-
-	g, err := syntax.Compile(`<(\w+)?>`)
-	if err != nil {
-		t.Fatalf("Compile: %v", err)
-	}
-	got, err := g.Substitute("a<>b", func(name string) (string, error) {
-		return "[" + name + "]", nil
-	})
-	if err != nil || got != "a[]b" {
-		t.Errorf("Substitute = %q, %v; want a[]b", got, err)
-	}
-}
-
 // FuzzSubstitute verifies substitution never fails with a total lookup and leaves
 // text without references or escapes unchanged.
 func FuzzSubstitute(f *testing.F) {
-	for _, seed := range []string{"", "{{A}}", `\{{A}}`, "a{{b", "{{ x }}y{{z}}"} {
+	for _, seed := range []string{
+		"", "${A}", `\${A}`, `\\${A}`, "a${b", "${ x }y${z}", "${op://v/i/f}",
+		`\${op://v/i/f}`,
+	} {
 		f.Add(seed)
 	}
 	var g syntax.Grammar
@@ -190,7 +229,8 @@ func FuzzSubstitute(f *testing.F) {
 		if err != nil {
 			t.Fatalf("Substitute(%q): %v", text, err)
 		}
-		if len(g.References(text)) == 0 && !g.HasEscape(text) && got != text {
+		references := len(g.Variables(text)) + len(g.Secrets(text))
+		if references == 0 && !g.HasEscape(text) && got != text {
 			t.Errorf("Substitute(%q) = %q, want unchanged", text, got)
 		}
 	})

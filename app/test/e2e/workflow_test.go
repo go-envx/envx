@@ -200,8 +200,8 @@ func TestLocalFiles(t *testing.T) {
 			cfg, privateKey := secretWorkspace(t)
 			work := filepath.Dir(cfg)
 			writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
-				API_KEY: secret://app/api_key
-				URL: "api.{{REGION}}"
+				API_KEY: ${secret://app/api_key}
+				URL: "api.${REGION}"
 				DECLARED: ns
 			`)
 

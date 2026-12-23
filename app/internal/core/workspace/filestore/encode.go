@@ -48,11 +48,10 @@ func newManifestYAML(ws *workspace.Workspace) manifestYAML {
 // newSettingsYAML converts settings to their YAML schema representation.
 func newSettingsYAML(s workspace.Settings) settingsYAML {
 	return settingsYAML{
-		Env:              s.Env,
-		Overload:         s.Overload,
-		Prefix:           s.Prefix,
-		ReferencePattern: (*textYAML)(s.ReferencePattern),
-		Suffix:           s.Suffix,
+		Env:      s.Env,
+		Overload: s.Overload,
+		Prefix:   s.Prefix,
+		Suffix:   s.Suffix,
 	}
 }
 
@@ -95,12 +94,4 @@ func newDurationYAML(d time.Duration) durationYAML {
 // MarshalYAML writes the duration in the form UnmarshalYAML reads.
 func (d durationYAML) MarshalYAML() (any, error) {
 	return time.Duration(d).String(), nil
-}
-
-// MarshalYAML writes the text double-quoted, the one style that preserves every
-// line break and surrounding space.
-func (t textYAML) MarshalYAML() (any, error) {
-	return &yaml.Node{
-		Kind: yaml.ScalarNode, Tag: "!!str", Value: string(t), Style: yaml.DoubleQuotedStyle,
-	}, nil
 }

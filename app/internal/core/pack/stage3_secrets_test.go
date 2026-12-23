@@ -19,25 +19,28 @@ func TestPackFiltersSecrets(t *testing.T) {
 	f.ws.ValidateSeverities = map[string]string{"namespaceKeyConflict": "off"}
 	f.project("one", "env/base", "env/one")
 	f.project("two", "env/two")
-	f.write(t, "env/base.yaml", "A: secret://shared/replaced\n")
+	f.write(t, "env/base.yaml", "A: ${secret://shared/replaced}\n")
 	f.write(t, "env/one.yaml", testutil.YAML(`
-		A: secret://shared/alpha
-		L: secret://Shared/beta
+		A: ${secret://shared/alpha}
+		L: ${secret://Shared/beta}
 		E:
-		  $default: secret://shared/dead_default
-		  development: secret://shared/development
-		  production: secret://shared/production
+		  $default: ${secret://shared/dead_default}
+		  development: ${secret://shared/development}
+		  production: ${secret://shared/production}
 	`))
 	f.write(t, "env/two.yaml", testutil.YAML(`
 		B:
-		  production: secret://shared/beta
+		  production: ${secret://shared/beta}
 		C:
-		  $enum: [secret://shared/enum, plain]
+		  $enum: ["${secret://shared/enum}", plain]
 		  $default: plain
-		D: secret://shared/ghost
+		D: ${secret://shared/ghost}
 		F:
 		  $internal: true
-		  $default: secret://shared/live_default
+		  $default: ${secret://shared/live_default}
+		G: "x-${secret://shared/inline}-\\${secret://shared/enum}"
+		H: secret://shared/bare
+		I: \secret://shared/unused
 	`))
 	f.useStore(t, "envx.secrets.yaml", secrets.Group{
 		Name:      "Shared",
@@ -45,14 +48,14 @@ func TestPackFiltersSecrets(t *testing.T) {
 		Values: map[string]string{
 			"alpha": "a0", "beta": "b0", "production": "p0", "live_default": "l0",
 			"unused": "no", "replaced": "no", "dead_default": "no", "development": "no",
-			"enum": "no",
+			"enum": "no", "inline": "i0", "bare": "h0",
 		},
 	})
 	out := filepath.Join(t.TempDir(), "dist")
 
 	f.pack(t, PackParams{Environments: []string{"production"}, OutDir: out})
 
-	want := "Shared/alpha=a0\nShared/beta=b0\n" +
+	want := "Shared/alpha=a0\nShared/bare=h0\nShared/beta=b0\nShared/inline=i0\n" +
 		"Shared/live_default=l0\nShared/production=p0\n"
 	if got := readFile(t, out, "envx.secrets.yaml"); got != want {
 		t.Errorf("bundled store = %q, want %q", got, want)

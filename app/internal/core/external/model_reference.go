@@ -23,10 +23,7 @@ const schemeSeparator = "://"
 // fieldSeparator joins a path to its field fragment.
 const fieldSeparator = "#"
 
-// schemes lists every supported scheme. Adding one reserves text that was
-// previously ordinary, so a scheme added in a minor release must pass through
-// with a warning while its provider is undeclared, and become an error only in
-// the next major release.
+// schemes lists every supported scheme.
 var schemes = []string{SchemeOnePassword, SchemeBitwarden, SchemePasswordstate}
 
 // Reference is one parsed external reference.
@@ -39,9 +36,8 @@ type Reference struct {
 	Field string
 }
 
-// ParseReference parses a whole value as an external reference. Values without
-// a supported scheme return ErrNotReference; malformed paths wrap
-// ErrInvalidReference.
+// ParseReference parses an external reference. Text without a supported scheme
+// returns ErrNotReference; malformed paths wrap ErrInvalidReference.
 func ParseReference(raw string) (Reference, error) {
 	scheme, ok := SchemeOf(raw)
 	if !ok {
@@ -79,7 +75,6 @@ func (r Reference) String() string {
 }
 
 // SchemeOf returns raw's supported scheme, if any, without checking its path.
-// An escaped value has no scheme.
 func SchemeOf(raw string) (string, bool) {
 	scheme, _, ok := strings.Cut(raw, schemeSeparator)
 	if !ok || !slices.Contains(schemes, scheme) {

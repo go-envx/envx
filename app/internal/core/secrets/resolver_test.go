@@ -67,8 +67,7 @@ func TestNewResolverRequiresDependencies(t *testing.T) {
 	}
 }
 
-// TestResolverResolve verifies passthrough, escaping, masking, revealing, and
-// malformed references.
+// TestResolverResolve verifies masking, revealing, and malformed references.
 func TestResolverResolve(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -82,8 +81,7 @@ func TestResolverResolve(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{"plain value", "postgres://db", true, "postgres://db", false},
-		{"escaped literal", `\secret://api/TOKEN`, true, "secret://api/TOKEN", false},
+		{"other scheme", "op://api/TOKEN", true, "", true},
 		{"masked", "secret://API/TOKEN", false, "secret://api/TOKEN", false},
 		{"masked dangling", "secret://api/MISSING", false, "secret://api/MISSING", false},
 		{"revealed", "secret://API/TOKEN", true, "s3cr3t", false},
@@ -141,8 +139,8 @@ func TestResolverEvaluate(t *testing.T) {
 		code  diagnostic.Code
 		level severity.Level
 	}{
-		{"config", "plain", "", severity.None},
 		{"invalid", "secret://api", diagnostic.InvalidSecretReference, severity.Error},
+		{"unknown", "op1://v/i/f", diagnostic.InvalidSecretReference, severity.Error},
 		{"missing", "secret://api/NONE", diagnostic.SecretReferenceNotFound, severity.Error},
 		{
 			"plaintext", "secret://legacy/PLAIN",

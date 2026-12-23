@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-envx/envx/v3/app/internal/core/resolve/syntax"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 )
 
@@ -24,8 +23,6 @@ type settings struct {
 	prefix string
 	// suffix is appended to every exported key.
 	suffix string
-	// referencePattern is the reference syntax; empty is the default.
-	referencePattern string
 	// overload lets namespace values win over host values.
 	overload bool
 }
@@ -33,11 +30,8 @@ type settings struct {
 // newSettings applies precedence: overrides, project, then workspace.
 func newSettings(overrides, project, global workspace.Settings) settings {
 	return settings{
-		prefix: firstString(overrides.Prefix, project.Prefix, global.Prefix),
-		suffix: firstString(overrides.Suffix, project.Suffix, global.Suffix),
-		referencePattern: firstString(
-			overrides.ReferencePattern, project.ReferencePattern, global.ReferencePattern,
-		),
+		prefix:   firstString(overrides.Prefix, project.Prefix, global.Prefix),
+		suffix:   firstString(overrides.Suffix, project.Suffix, global.Suffix),
 		overload: firstBool(overrides.Overload, project.Overload, global.Overload),
 	}
 }
@@ -71,28 +65,10 @@ func (s settings) export(name string) string {
 	return name
 }
 
-// ValidatePatterns rejects any reference pattern ws declares that does not
-// compile.
-func ValidatePatterns(ws *workspace.Workspace) error {
-	if _, err := syntax.Compile(firstString(ws.Settings.ReferencePattern)); err != nil {
-		return err
-	}
-	for _, name := range slices.Sorted(maps.Keys(ws.Projects)) {
-		pattern := firstString(ws.Projects[name].Settings.ReferencePattern)
-		if _, err := syntax.Compile(pattern); err != nil {
-			return fmt.Errorf("project %q: %w", name, err)
-		}
-	}
-	return nil
-}
-
-// ValidateSettings rejects a reference pattern or affix in ws that would fail
-// every operation on a project, judging each project's effective settings
-// without overrides. It performs no I/O.
+// ValidateSettings rejects an affix in ws that would fail every operation on a
+// project, judging each project's effective settings without overrides. It
+// performs no I/O.
 func ValidateSettings(ws *workspace.Workspace) error {
-	if err := ValidatePatterns(ws); err != nil {
-		return err
-	}
 	for _, name := range slices.Sorted(maps.Keys(ws.Projects)) {
 		effective := newSettings(
 			workspace.Settings{}, ws.Projects[name].Settings, ws.Settings,
@@ -131,11 +107,10 @@ func firstBool(layers ...*bool) bool {
 // cloneSettings returns a deep copy of all pointer fields in in.
 func cloneSettings(in workspace.Settings) workspace.Settings {
 	return workspace.Settings{
-		Env:              clonePtr(in.Env),
-		Overload:         clonePtr(in.Overload),
-		Prefix:           clonePtr(in.Prefix),
-		ReferencePattern: clonePtr(in.ReferencePattern),
-		Suffix:           clonePtr(in.Suffix),
+		Env:      clonePtr(in.Env),
+		Overload: clonePtr(in.Overload),
+		Prefix:   clonePtr(in.Prefix),
+		Suffix:   clonePtr(in.Suffix),
 	}
 }
 

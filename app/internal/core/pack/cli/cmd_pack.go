@@ -24,8 +24,8 @@ const (
 
 		Every file is generated, so comments and formatting are not carried over, and
 		neither is anything the selected environments cannot use. Schema rules,
-		$internal variables, {{VAR}} references, and secret references are kept,
-		because they apply at runtime.
+		$internal variables, and variable and secret references are kept, because
+		they apply at runtime.
 
 		The bundle excludes the local env and keys files — supply private keys at
 		runtime through ENVX_PRIVATE_KEY — and (being run-only) every public key.

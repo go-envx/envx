@@ -28,9 +28,6 @@ func New(ws workspace.Workspace, deps Dependencies) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := resolve.ValidatePatterns(&ws); err != nil {
-		return nil, err
-	}
 	return &Service{root: ws.Root, pipeline: pipeline, runner: deps.ProcessRunner}, nil
 }
 

@@ -19,8 +19,9 @@ type namespaceFile struct {
 	// stem is the bundle filename without its extension, which is also the
 	// project's include in the bundle manifest.
 	stem string
-	// specs are the project's variables reduced to the selected environments.
-	specs map[string]namespace.Spec
+	// references lists the secret references in the values the project's
+	// variables can resolve to in the selected environments.
+	references []string
 	// data is the encoded namespace.
 	data []byte
 }
@@ -40,10 +41,13 @@ func (s *Service) planNamespaces(
 	}
 	files := make([]namespaceFile, 0, len(projects))
 	for _, p := range projects {
-		specs, err := s.mergeIncludes(p.name)
+		// Definitions are checked against every declared environment, not only the
+		// selected ones.
+		definitions, err := s.pipeline.Open(resolve.OpenParams{Project: p.name})
 		if err != nil {
 			return nil, fmt.Errorf("packing project %q: %w", p.name, err)
 		}
+		specs := definitions.Specs()
 		for key := range specs {
 			specs[key] = specs[key].Select(environments)
 		}
@@ -52,21 +56,11 @@ func (s *Service) planNamespaces(
 			return nil, fmt.Errorf("packing project %q: %w", p.name, err)
 		}
 		files = append(files, namespaceFile{
-			project: p.name, stem: stems[p.name], specs: specs, data: data,
+			project: p.name, stem: stems[p.name],
+			references: definitions.SecretReferences(specs), data: data,
 		})
 	}
 	return files, nil
-}
-
-// mergeIncludes returns the winning definition of each of the project's
-// variables, exactly as resolution merges them. Definitions are checked against
-// every declared environment, not only the selected ones.
-func (s *Service) mergeIncludes(project string) (map[string]namespace.Spec, error) {
-	definitions, err := s.pipeline.Open(resolve.OpenParams{Project: project})
-	if err != nil {
-		return nil, err
-	}
-	return definitions.Specs(), nil
 }
 
 // assignStems maps each project to a unique, filesystem-safe filename stem that

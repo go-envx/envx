@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/env"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve/syntax"
 	"github.com/go-envx/envx/v3/app/internal/core/secrets"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
@@ -79,9 +80,12 @@ func (f *fixture) validate(t *testing.T, params ValidateParams) Report {
 	return report
 }
 
-// entry returns an entry with declared text and no finding.
+// entry returns an entry with declared text, its references, and no finding.
 func entry(key, declared string) env.ExplainEntry {
-	return env.ExplainEntry{Key: key, Declared: declared}
+	return env.ExplainEntry{
+		Key: key, Declared: declared,
+		SecretReferences: syntax.Grammar{}.Secrets(declared),
+	}
 }
 
 // failing returns a base-declared entry whose evaluation reports code.

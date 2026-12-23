@@ -30,7 +30,7 @@ func runFixture(t *testing.T, yaml string) (*Service, *fakeExecutor) {
 func TestRun(t *testing.T) {
 	t.Parallel()
 
-	s, executor := runFixture(t, "password: secret://db/password")
+	s, executor := runFixture(t, "password: ${secret://db/password}")
 	var out bytes.Buffer
 	args := []string{"echo", "hi"}
 	err := s.Run(RunParams{Args: args, Streams: stdio.Streams{Out: &out}})
@@ -68,7 +68,7 @@ func TestRunWarnings(t *testing.T) {
 	t.Parallel()
 
 	s, executor := runFixture(t, `
-		dangling: secret://db/missing
+		dangling: ${secret://db/missing}
 		ok: fine
 	`)
 	var seen []diagnostic.Finding
@@ -111,7 +111,7 @@ func TestRunInjection(t *testing.T) {
 	t.Parallel()
 
 	s, executor := runFixture(t, `
-		dangling: secret://db/missing
+		dangling: ${secret://db/missing}
 		ok: fine
 	`)
 	prefix := "app"
@@ -149,7 +149,7 @@ func TestRunInjection(t *testing.T) {
 func TestRunFailures(t *testing.T) {
 	t.Parallel()
 
-	s, executor := runFixture(t, "dangling: secret://db/missing")
+	s, executor := runFixture(t, "dangling: ${secret://db/missing}")
 	if err := s.Run(RunParams{}); !errors.Is(err, process.ErrNoCommand) {
 		t.Errorf("Run without args = %v, want ErrNoCommand", err)
 	}

@@ -43,25 +43,12 @@ func ptr[T any](v T) *T {
 	return &v
 }
 
-// TestNewValidation verifies required dependencies and the reference pattern
-// are checked at construction.
+// TestNewValidation verifies required dependencies are checked at construction.
 func TestNewValidation(t *testing.T) {
 	t.Parallel()
 
 	if _, err := New(testWorkspace(), Dependencies{}); err == nil {
 		t.Error("New without EnvNamespaces succeeded")
-	}
-	ws := testWorkspace()
-	ws.Settings.ReferencePattern = ptr("(unterminated")
-	if _, err := New(ws, Dependencies{EnvNamespaces: newFakeNamespaces()}); err == nil {
-		t.Error("New with an invalid reference pattern succeeded")
-	}
-	ws = testWorkspace()
-	ws.Projects["app"] = workspace.Project{
-		Settings: workspace.Settings{ReferencePattern: ptr("(")},
-	}
-	if _, err := New(ws, Dependencies{EnvNamespaces: newFakeNamespaces()}); err == nil {
-		t.Error("New with an invalid project reference pattern succeeded")
 	}
 }
 
@@ -315,28 +302,6 @@ func TestAffixValidation(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestProjectReferencePattern verifies a project pattern overrides the
-// workspace syntax for that operation.
-func TestProjectReferencePattern(t *testing.T) {
-	t.Parallel()
-
-	ws := testWorkspace()
-	ws.Projects["app"] = workspace.Project{
-		IncludePaths: []string{appInclude},
-		Settings:     workspace.Settings{ReferencePattern: ptr(`\$\{([^}]*)\}`)},
-	}
-	s := newService(t, ws, Dependencies{
-		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
-			host: db
-			url: ${HOST}/{{HOST}}
-		`),
-	})
-	got, err := s.Get(GetParams{Key: "url", Reveal: true})
-	if err != nil || got.Value != "db/{{HOST}}" {
-		t.Errorf("Get = %q, %v; want db/{{HOST}}", got.Value, err)
 	}
 }
 

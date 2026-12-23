@@ -158,7 +158,6 @@ func TestSettingsAllFlags(t *testing.T) {
 		"--env", "prod",
 		"--prefix", "PRE_",
 		"--suffix", "_SUF",
-		"--reference-pattern", `\$\{(\w+)\}`,
 		"--overload",
 	)
 	got := Settings(cmd)
@@ -167,10 +166,9 @@ func TestSettingsAllFlags(t *testing.T) {
 		got  *string
 		want string
 	}{
-		"Env":              {got.Env, "prod"},
-		"Prefix":           {got.Prefix, "PRE_"},
-		"Suffix":           {got.Suffix, "_SUF"},
-		"ReferencePattern": {got.ReferencePattern, `\$\{(\w+)\}`},
+		"Env":    {got.Env, "prod"},
+		"Prefix": {got.Prefix, "PRE_"},
+		"Suffix": {got.Suffix, "_SUF"},
 	}
 	for field, tc := range texts {
 		if tc.got == nil || *tc.got != tc.want {

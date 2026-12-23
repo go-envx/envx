@@ -35,7 +35,6 @@ func TestEncodePreservesWorkspace(t *testing.T) {
 		  env: production
 		  overload: true
 		  prefix: web
-		  referencePattern: '\$\{([^}]+)\}'
 		  suffix: v2
 		validate:
 		  namespaceKeyConflict: off
@@ -45,7 +44,6 @@ func TestEncodePreservesWorkspace(t *testing.T) {
 		    settings:
 		      <<: *defaults
 		      overload: false
-		      referencePattern: "\n(x) "
 		  worker:
 		    <<: *base
 		secrets:

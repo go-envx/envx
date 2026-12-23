@@ -95,7 +95,7 @@ func TestRunCommandIgnoreErrors(t *testing.T) {
 
 	broken := func() *fakeFactory {
 		factory := newFakeFactory()
-		factory.namespaces[appInclude] += "broken: \"{{NOPE}}\"\n"
+		factory.namespaces[appInclude] += "broken: \"${NOPE}\"\n"
 		return factory
 	}
 

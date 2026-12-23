@@ -30,7 +30,7 @@ type Declared struct {
 	// environment is the selected environment.
 	environment string
 	// grammar is the reference syntax.
-	grammar *syntax.Grammar
+	grammar syntax.Grammar
 	// host holds the host variables read for this operation.
 	host map[string]hostenv.Var
 	// byName indexes the declarations by name.
@@ -91,12 +91,8 @@ func (d *Definitions) Declare(params DeclareParams) (*Declared, error) {
 	if err != nil {
 		return nil, err
 	}
-	effective := newSettings(d.overrides, d.projectSettings, d.pipeline.settings)
+	effective := d.settings()
 	if err := effective.validateAffixes(); err != nil {
-		return nil, err
-	}
-	grammar, err := syntax.Compile(effective.referencePattern)
-	if err != nil {
 		return nil, err
 	}
 	host, err := d.pipeline.deps.Host.All()
@@ -106,7 +102,7 @@ func (d *Definitions) Declare(params DeclareParams) (*Declared, error) {
 	declared := &Declared{
 		definitions: d,
 		environment: environment,
-		grammar:     grammar,
+		grammar:     d.grammar(),
 		host:        host,
 		byName:      make(map[string]*Declaration, len(d.byName)),
 		sorted:      make([]*Declaration, 0, len(d.byName)),

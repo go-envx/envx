@@ -137,14 +137,16 @@ func (s *Service) diagnose(r *run) error {
 			}
 			for i := range result.Entries {
 				entry := &result.Entries[i]
-				ref, err := secrets.ParseReference(entry.Declared, environment)
-				if err == nil {
-					r.referenced[ref] = true
-				}
-				// A host winner replaces the declared value, so it calls no provider.
-				scheme, ok := external.SchemeOf(entry.Declared)
-				if ok && !entry.Origin.Winner.IsHost() {
-					r.schemes[scheme] = true
+				for _, reference := range entry.SecretReferences {
+					ref, err := secrets.ParseReference(reference, environment)
+					if err == nil {
+						r.referenced[ref] = true
+					}
+					// A host winner replaces the declared value, so it calls no provider.
+					scheme, ok := external.SchemeOf(reference)
+					if ok && !entry.Origin.Winner.IsHost() {
+						r.schemes[scheme] = true
+					}
 				}
 				for _, found := range entry.Findings {
 					if owner(found.Code) == GroupResolution {

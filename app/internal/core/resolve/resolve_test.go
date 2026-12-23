@@ -15,9 +15,6 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/testutil"
 )
 
-// secretScheme marks text the fake resolver treats as a secret reference.
-const secretScheme = "secret://"
-
 // fixture is a one-project workspace over in-memory namespaces and secrets.
 type fixture struct {
 	// files maps an include name to its YAML.
@@ -26,6 +23,8 @@ type fixture struct {
 	includes []string
 	// settings are the workspace settings.
 	settings workspace.Settings
+	// providers declares the enabled external providers.
+	providers workspace.ProvidersConfig
 	// severities are the manifest's validate overrides.
 	severities map[string]string
 	// host serves host variables.
@@ -65,7 +64,7 @@ type fakeResolver struct {
 // Resolve implements ValueResolver.
 func (r fakeResolver) Resolve(raw, _ string) (string, error) {
 	plaintext, ok := r.secrets[raw]
-	if !r.reveal || !strings.HasPrefix(raw, secretScheme) {
+	if !r.reveal {
 		return raw, nil
 	}
 	if !ok {
@@ -77,9 +76,7 @@ func (r fakeResolver) Resolve(raw, _ string) (string, error) {
 // Evaluate implements ValueResolver.
 func (r fakeResolver) Evaluate(raw, _ string) value.Evaluation {
 	r.evaluated[raw]++
-	if !strings.HasPrefix(raw, secretScheme) {
-		return value.Evaluation{Value: raw, Resolved: true}
-	}
+
 	out := value.Evaluation{Kind: value.Secret, Value: raw}
 	plaintext, ok := r.secrets[raw]
 	switch {
@@ -104,6 +101,7 @@ func (f *fixture) open(t *testing.T) (*Definitions, error) {
 		Root:               "/ws",
 		Environments:       []string{"dev", "prod"},
 		Settings:           f.settings,
+		Secrets:            workspace.SecretsConfig{Providers: f.providers},
 		ValidateSeverities: f.severities,
 		Projects: map[string]workspace.Project{
 			"app": {Includes: f.includes, IncludePaths: paths},

@@ -16,8 +16,8 @@ type Dependencies struct {
 	EnvNamespaces resolve.NamespaceReader
 	// HostEnvLookup serves host variables; nil is empty.
 	HostEnvLookup *hostenv.Lookup
-	// NewValueResolver creates an operation-scoped resolver; nil is identity
-	// resolution.
+	// NewValueResolver creates an operation-scoped resolver; nil leaves secret
+	// references unresolved.
 	NewValueResolver func(params resolve.ResolverParams) (resolve.ValueResolver, error)
 	// ProcessRunner executes child processes.
 	ProcessRunner Executor

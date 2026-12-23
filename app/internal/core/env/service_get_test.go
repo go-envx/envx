@@ -13,10 +13,10 @@ import (
 func getFixture(t *testing.T, host ...string) (*Service, *fakeOpener) {
 	t.Helper()
 	namespaces := newFakeNamespaces().base(t, appInclude, `
-		password: secret://db/password
+		password: ${secret://db/password}
 		host: db.local
-		url: postgres://{{HOST}}:{{PASSWORD}}
-		broken: secret://db/missing
+		url: postgres://${HOST}:${PASSWORD}
+		broken: ${secret://db/missing}
 	`)
 	opener := &fakeOpener{plaintext: map[string]string{"secret://db/password": "s3cr3t"}}
 	s := newService(t, testWorkspace(), Dependencies{
@@ -41,9 +41,9 @@ func TestGet(t *testing.T) {
 		want string
 	}{
 		{key: "host", want: "db.local"},
-		{key: "password", want: "secret://db/password"},
+		{key: "password", want: "${secret://db/password}"},
 		{key: "password", reveal: true, want: "s3cr3t"},
-		{key: "url", want: "postgres://{{HOST}}:{{PASSWORD}}"},
+		{key: "url", want: "postgres://${HOST}:${PASSWORD}"},
 		{key: "url", reveal: true, want: "postgres://db.local:s3cr3t"},
 	}
 	for _, tt := range tests {
@@ -76,9 +76,9 @@ func TestGetFailures(t *testing.T) {
 	}
 
 	namespaces := newFakeNamespaces().base(t, appInclude, `
-		password: secret://db/password
-		url: "{{PASSWORD}}"
-		loop: "{{LOOP}}"
+		password: ${secret://db/password}
+		url: "${PASSWORD}"
+		loop: "${LOOP}"
 	`)
 	opener := &fakeOpener{}
 	failing := newService(t, testWorkspace(), Dependencies{
@@ -117,16 +117,20 @@ func TestGetHostSelection(t *testing.T) {
 	}
 }
 
-// TestGetWithoutResolver verifies a nil opener is identity resolution.
+// TestGetWithoutResolver verifies a nil opener leaves secret references masked and
+// fails to reveal them.
 func TestGetWithoutResolver(t *testing.T) {
 	t.Parallel()
 
 	s := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces: newFakeNamespaces().base(t, appInclude, "password: secret://db/x"),
+		EnvNamespaces: newFakeNamespaces().base(t, appInclude, "password: ${secret://db/x}"),
 	})
-	got, err := s.Get(GetParams{Key: "password", Reveal: true})
-	if err != nil || got.Value != "secret://db/x" {
-		t.Errorf("Get = %q, %v; want identity", got.Value, err)
+	const want = "${secret://db/x}"
+	if got, err := s.Get(GetParams{Key: "password"}); err != nil || got.Value != want {
+		t.Errorf("masked Get = %q, %v; want %q", got.Value, err, want)
+	}
+	if got, err := s.Get(GetParams{Key: "password", Reveal: true}); err == nil {
+		t.Errorf("revealed Get = %q, want an error", got.Value)
 	}
 }
 
@@ -140,7 +144,7 @@ func TestGetDependencyValidation(t *testing.T) {
 		  $internal: true
 		  $type: port
 		  $default: 70000
-		endpoint: "localhost:{{ BADPORT }}"
+		endpoint: "localhost:${BADPORT}"
 		unrelated: ok
 	`
 	s := newService(t, testWorkspace(), Dependencies{

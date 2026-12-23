@@ -40,8 +40,8 @@ const (
 	// SecretReferenceNotFound marks a reference to a value absent from the store.
 	SecretReferenceNotFound Code = "SECRET_REFERENCE_NOT_FOUND"
 
-	// InvalidSecretReference marks a value whose secret-reference grammar is
-	// malformed.
+	// InvalidSecretReference marks a reference that is malformed or names an
+	// unknown provider.
 	InvalidSecretReference Code = "INVALID_SECRET_REFERENCE"
 
 	// SecretReferenceIsUnresolved marks a reference that passed every store
@@ -71,8 +71,8 @@ const (
 	// external provider.
 	InvalidExternalReference Code = "INVALID_EXTERNAL_REFERENCE"
 
-	// ExternalProviderNotEnabled marks a value using the scheme of an undeclared
-	// external provider, which cannot be resolved.
+	// ExternalProviderNotEnabled marks a reference to an undeclared external
+	// provider, which cannot be resolved.
 	ExternalProviderNotEnabled Code = "EXTERNAL_PROVIDER_NOT_ENABLED"
 
 	// ExternalProviderUnavailable marks a declared provider whose CLI or

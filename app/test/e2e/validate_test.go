@@ -103,11 +103,11 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 			    includes: [env/app]
 		`)
 		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
-			CYCLE_A: "{{CYCLE_B}}"
-			CYCLE_B: "{{CYCLE_A}}"
-			MISSING_VAR: "{{DOES_NOT_EXIST}}"
-			DANGLING_SECRET: secret://app/missing
-			BAD_SECRET: secret://
+			CYCLE_A: "${CYCLE_B}"
+			CYCLE_B: "${CYCLE_A}"
+			MISSING_VAR: "${DOES_NOT_EXIST}"
+			DANGLING_SECRET: ${secret://app/missing}
+			BAD_SECRET: ${secret://}
 		`)
 
 		report, code := runValidateJSON(t, nil, cfg)
@@ -196,7 +196,7 @@ func TestValidateEnvResolutionChecks(t *testing.T) {
 			    includes: [env/app]
 		`)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"API_KEY: secret://app/api_key\n",
+			"API_KEY: ${secret://app/api_key}\n",
 		)
 		writeFile(t, filepath.Join(work, "envx.secrets.yaml"), ":\n  - [not valid yaml\n")
 
@@ -229,12 +229,12 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 		// group-mismatched keys, and the missing-public-key group's key; leave
 		// "orphan" unreferenced.
 		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
-			API_KEY: secret://app/api_key
-			PLAIN: secret://app/plain
-			WRONG_ALG: secret://app/wrong_alg
-			WRONG_GROUP_ALG: secret://app/wrong_group_alg
-			STALE_KEY: secret://app/stale_key
-			NO_PUB: secret://nopub/token
+			API_KEY: ${secret://app/api_key}
+			PLAIN: ${secret://app/plain}
+			WRONG_ALG: ${secret://app/wrong_alg}
+			WRONG_GROUP_ALG: ${secret://app/wrong_group_alg}
+			STALE_KEY: ${secret://app/stale_key}
+			NO_PUB: ${secret://nopub/token}
 		`)
 
 		// Append test records directly to envx.secrets.yaml while keeping the real
@@ -308,7 +308,7 @@ func TestValidateSecretsStoreChecks(t *testing.T) {
 			    includes: [env/app]
 		`)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
-			"TOKEN: secret://legacy/token\n",
+			"TOKEN: ${secret://legacy/token}\n",
 		)
 		mustEnvx(t, nil, "keypair", "generate", "legacy", "--config", cfg)
 		mustEnvx(t, nil, "secrets", "set", "legacy", "token", "s3cr3t", "--config", cfg)
@@ -433,15 +433,50 @@ func TestValidateExternalProviderChecks(t *testing.T) {
 			    includes: [env/app]
 		`)
 		writeFile(t, filepath.Join(work, "env", "app.yaml"),
+			"TOKEN: ${op://vault/item/field}\n",
+		)
+
+		report, code := runValidateJSON(t, nil, cfg)
+		if code == 0 || report.Summary.Errors != 1 {
+			t.Fatalf("expected one error, got exit %d, report %+v", code, report)
+		}
+		if !hasFinding(report, "EXTERNAL_PROVIDER_NOT_ENABLED", "TOKEN") {
+			t.Errorf("missing EXTERNAL_PROVIDER_NOT_ENABLED for TOKEN; got %+v", report.Findings)
+		}
+	})
+
+	t.Run("externalProviderNotEnabled for a bare reference", func(t *testing.T) {
+		t.Parallel()
+		work := t.TempDir()
+		cfg := filepath.Join(work, "envx.yaml")
+		manifest := `
+			environments: [production]
+			projects:
+			  app:
+			    includes: [env/app]
+		`
+		writeYAML(t, cfg, manifest)
+		writeFile(t, filepath.Join(work, "env", "app.yaml"),
 			"TOKEN: op://vault/item/field\n",
 		)
 
 		report, code := runValidateJSON(t, nil, cfg)
-		if code == 0 || !report.Summary.Failed {
-			t.Fatalf("expected failure, got exit %d, report %+v", code, report)
+		if code == 0 || report.Summary.Errors != 1 ||
+			!hasFinding(report, "EXTERNAL_PROVIDER_NOT_ENABLED", "TOKEN") {
+			t.Errorf("exit %d, report %+v; want one error", code, report)
 		}
-		if !hasFinding(report, "EXTERNAL_PROVIDER_NOT_ENABLED", "TOKEN") {
-			t.Errorf("missing EXTERNAL_PROVIDER_NOT_ENABLED for TOKEN; got %+v", report.Findings)
+		writeYAML(t, cfg, manifest+`
+			validate: {externalProviderNotEnabled: off}
+		`)
+		if report, code := runValidateJSON(t, nil, cfg, "--strict"); code != 0 {
+			t.Errorf("exit %d with the check off, report %+v", code, report)
+		}
+		writeYAML(t, cfg, manifest+`
+			validate: {externalProviderNotEnabled: warn}
+		`)
+		if report, code := runValidateJSON(t, nil, cfg); code != 0 ||
+			report.Summary.Warnings != 1 {
+			t.Errorf("exit %d, report %+v; want one passing warning", code, report)
 		}
 	})
 
@@ -458,8 +493,8 @@ func TestValidateExternalProviderChecks(t *testing.T) {
 			    includes: [env/app]
 		`)
 		writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
-			GOOD_REF: op://vault/item/field
-			BAD_REF: op://incomplete
+			GOOD_REF: ${op://vault/item/field}
+			BAD_REF: ${op://incomplete}
 		`)
 
 		// Empty PATH ensures the op binary cannot be found.
@@ -494,8 +529,8 @@ func TestValidatePolicyAndSelection(t *testing.T) {
 		    includes: [env/app]
 	`)
 	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
-		MISSING_VAR: "{{NOPE}}"
-		DANGLING: secret://app/missing
+		MISSING_VAR: "${NOPE}"
+		DANGLING: ${secret://app/missing}
 	`)
 
 	// Without --strict, a warning-only report exits 0 and off checks are dropped.
@@ -540,8 +575,8 @@ func TestValidateLocatesFindings(t *testing.T) {
 		base-port: 70000
 		api-port:
 		  $type: port
-		  $default: "{{ BASE_PORT }}"
-		review: "{{ REVIEW_PORT }}"
+		  $default: "${BASE_PORT}"
+		review: "${REVIEW_PORT}"
 	`)
 
 	all, allCode := runValidateJSON(t, nil, cfg)

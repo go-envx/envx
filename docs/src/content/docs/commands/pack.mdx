@@ -20,13 +20,13 @@ envx pack --out <dir>
 A bundle is a build artifact, so its files are generated rather than copied:
 
 - **Dropped:** comments, formatting, unselected environments, and anything that can no longer apply, such as a `$default` that every selected environment overrides.
-- **Kept:** schema rules, `$internal` variables, `{{VAR}}` references, secret references, and the `prefix` and `suffix` settings, because they apply at runtime.
+- **Kept:** schema rules, `$internal` variables, `${...}` references to variables and secrets, and the `prefix` and `suffix` settings, because they apply at runtime.
 
 Nothing is decrypted. The bundle leaves out private keys, public keys, the [local env file](../../concepts/local-env/), and the [local keys file](../../concepts/secrets-store/#private-key-lookup). Because public keys are left out, the manifest of a bundle with secrets sets `publicKeyIsMissing: off`, so [`envx validate`](../validate/) also works on the bundle.
 
 Includes merge as they do at runtime: a later include replaces an earlier one's variable. By default, a variable declared by two includes of one project fails the pack. See [`namespaceKeyConflict`](../../configuration/schema/#validate) to allow it.
 
-The pack also fails if a selected project's `prefix`, `suffix`, or `referencePattern` is invalid, because the bundle could not run. The settings of projects you don't select are not checked.
+The pack also fails if a selected project's `prefix` or `suffix` is invalid, because the bundle could not run. The settings of projects you don't select are not checked.
 
 An existing, non-empty `--out` directory is refused so a bundle never merges into stale files. Pass `--force` to clear it and pack fresh.
 

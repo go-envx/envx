@@ -20,9 +20,9 @@ type explainResultJSON struct {
 type explainSummaryJSON struct {
 	// Severity is the overall diagnostic severity label.
 	Severity string `json:"severity"`
-	// Errors is the number of entries that failed to resolve.
+	// Errors is the number of entries at error severity.
 	Errors int `json:"errors"`
-	// Warnings is the number of entries that resolved with warnings.
+	// Warnings is the number of entries at warning severity.
 	Warnings int `json:"warnings"`
 }
 

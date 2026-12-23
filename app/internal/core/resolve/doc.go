@@ -22,12 +22,13 @@
 //
 // One evaluator produces every value, finding, and error. For each variable it:
 //
-//  1. takes a winning host value literally, or else classifies the YAML text;
-//  2. decrypts or fetches a reference, whose plaintext is literal: a template
-//     inside a secret is never expanded;
-//  3. otherwise substitutes {{ }} references with other variables' evaluated
-//     values;
-//  4. checks the final value against the variable's schema.
+//  1. takes a winning host value literally, or else reads the YAML text as a
+//     template;
+//  2. substitutes each ${scheme://path} with the secret it decrypts or fetches,
+//     and each ${NAME} with that variable's evaluated value. A secret reference
+//     that is the whole value needs no ${} when its provider is declared.
+//     Substituted text is literal: a template inside it is never expanded;
+//  3. checks the final value against the variable's schema.
 //
 // Masked, it decrypts nothing and treats secrets and host values as unknown,
 // checking only values composed entirely of YAML text. Revealed, a variable is

@@ -21,8 +21,8 @@ func diffFixture(t *testing.T, host ...string) (*Service, *fakeOpener) {
 		  $default: gone
 		  production: ~
 		token:
-		  $default: secret://dev/token
-		  production: secret://prod/token
+		  $default: ${secret://dev/token}
+		  production: ${secret://prod/token}
 		added:
 		  production: new
 	`)
@@ -90,7 +90,7 @@ func TestDiffValues(t *testing.T) {
 		t.Errorf("HOST change = %+v", host)
 	}
 	token := byKey["TOKEN"]
-	if token.Before != "secret://dev/token" || token.After != "secret://prod/token" {
+	if token.Before != "${secret://dev/token}" || token.After != "${secret://prod/token}" {
 		t.Errorf("TOKEN change = %+v", token)
 	}
 	if len(result.Added) != 1 || result.Added[0].After != "new" {
@@ -127,7 +127,7 @@ func TestDiffFailures(t *testing.T) {
 	}
 
 	broken := newService(t, testWorkspace(), Dependencies{
-		EnvNamespaces:    newFakeNamespaces().base(t, appInclude, "token: secret://x/y"),
+		EnvNamespaces:    newFakeNamespaces().base(t, appInclude, "token: ${secret://x/y}"),
 		NewValueResolver: (&fakeOpener{}).open,
 	})
 	if _, err := broken.Diff(DiffParams{EnvironmentB: "production"}); err != nil {

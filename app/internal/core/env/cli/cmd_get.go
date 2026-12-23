@@ -22,8 +22,9 @@ const (
 		var, a manifest env setting, or defaults to the first environment declared
 		in envx.yaml.
 
-		Secret references are masked as "secret://group/key" by default; pass
-		--reveal to decrypt and print their plaintext.
+		Values are printed as declared by default, so a secret appears as its
+		reference, such as "secret://group/key". Pass --reveal to substitute
+		variables and print plaintext secrets.
 	`
 	getExample = `
 		envx get api-service DATABASE_HOST

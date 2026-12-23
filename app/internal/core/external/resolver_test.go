@@ -264,30 +264,8 @@ func TestEvaluateProviderRejectedReference(t *testing.T) {
 	}
 }
 
-// TestResolveEscapedReference verifies a leading backslash treats a reference
-// as a literal config value.
-func TestResolveEscapedReference(t *testing.T) {
-	t.Parallel()
-
-	op := &fakeProvider{scheme: "op"}
-	r := newResolver(t, true, op)
-
-	got, err := r.Resolve(`\op://v/i/f`, "dev")
-	if err != nil || got != "op://v/i/f" {
-		t.Errorf("Resolve = %q, %v; want literal", got, err)
-	}
-	eval := r.Evaluate(`\op://v/i/f`, "dev")
-	want := value.Evaluation{Kind: value.Config, Value: "op://v/i/f", Resolved: true}
-	if eval != want {
-		t.Errorf("Evaluate = %+v, want %+v", eval, want)
-	}
-	if len(op.calls) != 0 {
-		t.Errorf("provider called %v for a literal", op.calls)
-	}
-}
-
 // TestResolveUndeclaredProvider verifies references to undeclared providers are
-// rejected whether or not revealing, while an escaped one is literal text.
+// rejected whether or not revealing, while every other scheme is delegated.
 func TestResolveUndeclaredProvider(t *testing.T) {
 	t.Parallel()
 
@@ -304,16 +282,13 @@ func TestResolveUndeclaredProvider(t *testing.T) {
 			t.Errorf("Evaluate = %+v, want an unresolved not-enabled secret", eval)
 		}
 
-		got, err = r.Resolve(`\bws://id`, "dev")
-		if err != nil || got != "bws://id" {
-			t.Errorf("Resolve(escaped) = %q, %v; want literal", got, err)
-		}
-		want := value.Evaluation{Kind: value.Config, Value: "bws://id", Resolved: true}
-		if eval := r.Evaluate(`\bws://id`, "dev"); eval != want {
-			t.Errorf("Evaluate(escaped) = %+v, want %+v", eval, want)
-		}
-		if eval := r.Evaluate("plain", "dev"); !eval.Diagnostic.IsZero() {
-			t.Errorf("plain value diagnosed: %+v", eval)
+		for _, raw := range []string{"secret://a/b", "op1://v/i/f"} {
+			if got, err := r.Resolve(raw, "dev"); err != nil || got != raw {
+				t.Errorf("Resolve(%s) = %q, %v; want it delegated", raw, got, err)
+			}
+			if eval := r.Evaluate(raw, "dev"); !eval.Resolved {
+				t.Errorf("Evaluate(%s) = %+v, want it delegated", raw, eval)
+			}
 		}
 	}
 }

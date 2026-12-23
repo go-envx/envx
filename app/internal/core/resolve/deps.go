@@ -12,13 +12,13 @@ type NamespaceReader interface {
 	Load(includePath string) (namespace.File, error)
 }
 
-// ValueResolver dereferences and diagnoses one declared value, returning
-// unrecognized values unchanged.
+// ValueResolver dereferences and diagnoses one secret reference, such as
+// "secret://group/key". It never receives plain text.
 type ValueResolver interface {
-	// Resolve materializes raw under the resolver's reveal policy.
-	Resolve(raw, environment string) (string, error)
-	// Evaluate classifies and diagnoses raw without returning an error.
-	Evaluate(raw, environment string) value.Evaluation
+	// Resolve materializes reference under the resolver's reveal policy.
+	Resolve(reference, environment string) (string, error)
+	// Evaluate diagnoses reference without returning an error.
+	Evaluate(reference, environment string) value.Evaluation
 }
 
 // ResolverParams configures one operation-scoped value resolver.
@@ -33,7 +33,7 @@ type Dependencies struct {
 	Namespaces NamespaceReader
 	// Host serves host variables; nil is empty.
 	Host *hostenv.Lookup
-	// NewValueResolver creates an operation-scoped resolver; nil is identity
-	// resolution.
+	// NewValueResolver creates an operation-scoped resolver; nil leaves secret
+	// references unresolved.
 	NewValueResolver func(params ResolverParams) (ValueResolver, error)
 }

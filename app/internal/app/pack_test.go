@@ -107,7 +107,6 @@ func TestPackPreservesResolution(t *testing.T) {
 		    includes: *shared
 		    settings:
 		      overload: true
-		      referencePattern: '\$\{([^}]+)\}'
 		  worker:
 		    <<: *web
 	`))
@@ -120,7 +119,7 @@ func TestPackPreservesResolution(t *testing.T) {
 		  production: db.internal
 		db_url:
 		  $type: url
-		  $default: "postgres://app:{{ TOKEN }}@{{DB_HOST}}:{{ PORT }}/app"
+		  $default: "postgres://app:${TOKEN}@${DB_HOST}:${PORT}/app"
 		port:
 		  $type: port
 		  $min: 1024
@@ -129,15 +128,15 @@ func TestPackPreservesResolution(t *testing.T) {
 		  staging: 80
 		token:
 		  development: plain
-		  staging: &secret secret://app/token
+		  staging: &secret ${secret://app/token}
 		  production: *secret
 		hosts:
-		  $default: "{{ DB_HOST }},backup"
+		  $default: "${DB_HOST},backup"
 		  production: a,c
 		level:
 		  $enum: [info, debug]
 		  development: verbose
-		home_dir: "{{ HOME }}/${HOME}/\\{{ESCAPED}}"
+		home_dir: "${ HOME }/${HOME}/\\${ESCAPED}"
 		replaced:
 		  $required: true
 		  $type: integer
@@ -210,7 +209,7 @@ func TestPackedSecretsValidate(t *testing.T) {
 		  app:
 		    includes: [env/app]
 	`))
-	writeFile(t, filepath.Join(dir, "env", "app.yaml"), "token: secret://app/token\n")
+	writeFile(t, filepath.Join(dir, "env", "app.yaml"), "token: ${secret://app/token}\n")
 	findings := func(dir string, environment ...string) []diagnostic.Code {
 		f, _ := countingFactory(environment...)
 		validator, err := f.NewValidateService(dir)

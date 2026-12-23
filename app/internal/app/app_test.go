@@ -128,8 +128,8 @@ func TestNewEnvServiceReadsHostOnce(t *testing.T) {
 	}
 	getParams.Reveal = false
 	got, err = service.Get(getParams)
-	if err != nil || got.Value != "secret://app/token" {
-		t.Errorf("masked Get = %q, %v; want secret://app/token", got.Value, err)
+	if err != nil || got.Value != "${secret://app/token}" {
+		t.Errorf("masked Get = %q, %v; want ${secret://app/token}", got.Value, err)
 	}
 }
 
@@ -202,7 +202,7 @@ func TestRotateKeypairWithProcessKeyWritesFileAndWarns(t *testing.T) {
 	}
 }
 
-// localKeysWorkspace returns a workspace with a secret and a {{REGION}}
+// localKeysWorkspace returns a workspace with a secret and a ${REGION}
 // reference to resolve, and its private key removed from envx.local.keys.
 func localKeysWorkspace(t *testing.T) (dir, key string) {
 	t.Helper()
@@ -234,13 +234,13 @@ func localKeysWorkspace(t *testing.T) (dir, key string) {
 	}
 	writeFile(t, filepath.Join(dir, "env", "app.yaml"), testutil.YAML(`
 		greeting: hello
-		token: secret://app/token
-		url: "api.{{REGION}}"
+		token: ${secret://app/token}
+		url: "api.${REGION}"
 	`))
 	return dir, key
 }
 
-// TestLocalFilesFeedGet verifies the local env file supplies {{VAR}} values,
+// TestLocalFilesFeedGet verifies the local env file supplies ${VAR} values,
 // the local keys file supplies the private key, and the process environment
 // wins over both.
 func TestLocalFilesFeedGet(t *testing.T) {
@@ -323,7 +323,8 @@ func TestNewEnvServiceRegistersDeclaredProviders(t *testing.T) {
 	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), testutil.YAML(`
 		one: op://vault/item/field
 		two: bws://project/key
-		three: passwordstate://42
+		three: ${passwordstate://42}
+		four: passwordstate://42
 	`))
 	f, _ := countingFactory()
 	service, err := f.NewEnvService(workspaceDir)
@@ -349,9 +350,14 @@ func TestNewEnvServiceRegistersDeclaredProviders(t *testing.T) {
 		t.Errorf("bws evaluation = %+v, want masked secret", bws)
 	}
 	pws := entries["THREE"].Evaluation
-	if pws.Kind != value.Secret || pws.Value != "passwordstate://42" ||
+	if pws.Kind != value.Secret || pws.Value != "${passwordstate://42}" ||
 		!pws.Diagnostic.IsZero() {
 		t.Errorf("passwordstate evaluation = %+v, want masked secret", pws)
+	}
+	bare := entries["FOUR"].Evaluation
+	if bare.Kind != value.Secret || bare.Value != "passwordstate://42" ||
+		!bare.Diagnostic.IsZero() {
+		t.Errorf("bare passwordstate evaluation = %+v, want masked secret", bare)
 	}
 }
 
@@ -395,9 +401,9 @@ func TestNewValidateServiceChecksProvidersOffline(t *testing.T) {
 		    includes: [env/app]
 	`))
 	writeFile(t, filepath.Join(workspaceDir, "env", "app.yaml"), testutil.YAML(`
-		one: bws://project/key
-		two: bws://BARE_KEY
-		three: passwordstate://42
+		one: ${bws://project/key}
+		two: ${bws://BARE_KEY}
+		three: ${passwordstate://42}
 	`))
 	f, _ := countingFactory()
 	service, err := f.NewValidateService(workspaceDir)

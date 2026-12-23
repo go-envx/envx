@@ -242,7 +242,7 @@ func TestParseDocumentSuggestsNearestKey(t *testing.T) {
 	body := testutil.YAML(`
 		environments: [development]
 		settings:
-		  referencePatern: '<<(.+)>>'
+		  prefx: web
 		projects:
 		  api:
 		    includes: [env/x]
@@ -252,31 +252,7 @@ func TestParseDocumentSuggestsNearestKey(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for a misspelled settings key")
 	}
-	if !strings.Contains(err.Error(), `Did you mean "referencePattern"?`) {
+	if !strings.Contains(err.Error(), `Did you mean "prefix"?`) {
 		t.Errorf("error %q should suggest the nearest valid key", err)
-	}
-}
-
-// TestParseDocumentCamelSettingsKeys verifies the camelCase settings keys
-// decode into their fields.
-func TestParseDocumentCamelSettingsKeys(t *testing.T) {
-	t.Parallel()
-
-	body := testutil.YAML(`
-		environments: [development]
-		settings:
-		  referencePattern: '<<(.+)>>'
-		projects:
-		  api:
-		    includes: [env/x]
-	`)
-
-	ws, err := parseDocument([]byte(body), "/path/to/envx.yaml")
-	if err != nil {
-		t.Fatalf("parseDocument: %v", err)
-	}
-	s := ws.Settings
-	if s.ReferencePattern == nil || *s.ReferencePattern != "<<(.+)>>" {
-		t.Errorf("ReferencePattern = %v, want <<(.+)>>", s.ReferencePattern)
 	}
 }

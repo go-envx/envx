@@ -92,21 +92,21 @@ func TestCommandsAgree(t *testing.T) {
 	}{
 		{
 			name:   "secret naming a variable is literal",
-			yaml:   "host: localhost\nkey: secret://app/api_key\n",
-			secret: "a-{{HOST}}", want: "a-{{HOST}}",
+			yaml:   "host: localhost\nkey: ${secret://app/api_key}\n",
+			secret: "a-${HOST}", want: "a-${HOST}",
 		},
 		{
 			name: "secret naming no variable is literal",
-			yaml: "key: secret://app/api_key\n", secret: "p{{zz}}q", want: "p{{zz}}q",
+			yaml: "key: ${secret://app/api_key}\n", secret: "p${zz}q", want: "p${zz}q",
 		},
 		{
 			name: "escaped reference in a secret is literal",
-			yaml: "key: secret://app/api_key\n", secret: `p\{{zz}}q`, want: `p\{{zz}}q`,
+			yaml: "key: ${secret://app/api_key}\n", secret: `p\${zz}q`, want: `p\${zz}q`,
 		},
 		{
 			name:   "secret stays literal once composed",
-			yaml:   "pw: secret://app/api_key\nkey: \"x-{{PW}}\"\n",
-			secret: "p{{PW}}q", want: "x-p{{PW}}q",
+			yaml:   "pw: ${secret://app/api_key}\nkey: \"x-${PW}\"\n",
+			secret: "p${PW}q", want: "x-p${PW}q",
 		},
 		{
 			name: "typed secret is checked as stored",
@@ -114,9 +114,9 @@ func TestCommandsAgree(t *testing.T) {
 				base: 5432
 				key:
 				  $type: port
-				  $default: secret://app/api_key
+				  $default: ${secret://app/api_key}
 			`),
-			secret: "{{BASE}}", wantErr: "must be a valid port",
+			secret: "${BASE}", wantErr: "must be a valid port",
 		},
 		{
 			name: "composed value is checked after substitution",
@@ -124,7 +124,7 @@ func TestCommandsAgree(t *testing.T) {
 				base: 5432
 				key:
 				  $type: port
-				  $default: "{{BASE}}"
+				  $default: "${BASE}"
 			`),
 			want: "5432",
 		},
@@ -135,28 +135,52 @@ func TestCommandsAgree(t *testing.T) {
 				  $internal: true
 				  $type: port
 				  $default: 70000
-				key: "localhost:{{BASE}}"
+				key: "localhost:${BASE}"
 			`),
 			wantErr: "must be a valid port",
 		},
 		{
 			name:    "dangling secret fails its dependents",
-			yaml:    "pw: secret://app/missing\nkey: \"x-{{PW}}\"\n",
+			yaml:    "pw: ${secret://app/missing}\nkey: \"x-${PW}\"\n",
 			wantErr: `secret "missing" not found`,
 		},
 		{
 			name:    "undeclared provider is rejected",
-			yaml:    "key: op://vault/item/field\n",
+			yaml:    "key: ${op://vault/item/field}\n",
 			wantErr: `the "op" provider is not declared`,
 		},
 		{
 			name:    "undeclared provider fails its dependents",
-			yaml:    "pw: bws://token\nkey: \"x-{{PW}}\"\n",
+			yaml:    "pw: ${bws://token}\nkey: \"x-${PW}\"\n",
 			wantErr: `the "bws" provider is not declared`,
 		},
 		{
+			name:    "unknown provider is rejected",
+			yaml:    "key: ${op1://vault/item/field}\n",
+			wantErr: `unknown secret provider "op1"`,
+		},
+		{
 			name: "escaped provider reference is literal",
-			yaml: `key: \op://vault/item/field` + "\n", want: "op://vault/item/field",
+			yaml: `key: \${op://vault/item/field}` + "\n",
+			want: "${op://vault/item/field}",
+		},
+		{
+			name:   "bare secret resolves as a whole value",
+			yaml:   "key: secret://app/api_key\n",
+			secret: "p${HOST}", want: "p${HOST}",
+		},
+		{
+			name: "escaped bare secret is literal",
+			yaml: `key: \secret://app/api_key` + "\n", want: "secret://app/api_key",
+		},
+		{
+			name: "bare reference to an undeclared provider is literal",
+			yaml: "key: op://vault/item/field\n", want: "op://vault/item/field",
+		},
+		{
+			name:   "secret inside other text",
+			yaml:   "host: db\nkey: pg://u:${secret://app/api_key}@${HOST}\n",
+			secret: "p${HOST}", want: "pg://u:p${HOST}@db",
 		},
 	}
 	for _, tt := range tests {

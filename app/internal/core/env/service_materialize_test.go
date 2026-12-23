@@ -29,8 +29,8 @@ func TestMaterialize(t *testing.T) {
 	t.Parallel()
 
 	s := materializeFixture(t, `
-		password: secret://db/password
-		url: "{{HOST}}:{{PASSWORD}}"
+		password: ${secret://db/password}
+		url: "${HOST}:${PASSWORD}"
 		host: file
 		opaque: x
 	`, "HOST=from-host", "OPAQUE=secret://db/missing", "HOST_ONLY=extra")
@@ -66,9 +66,9 @@ func TestMaterializeStrict(t *testing.T) {
 	t.Parallel()
 
 	s := materializeFixture(t, `
-		b: secret://db/missing-b
-		a: secret://db/missing-a
-		password: secret://db/password
+		b: ${secret://db/missing-b}
+		a: ${secret://db/missing-a}
+		password: ${secret://db/password}
 	`)
 	_, err := s.Materialize(MaterializeParams{})
 	if err == nil {
@@ -82,7 +82,7 @@ func TestMaterializeStrict(t *testing.T) {
 		t.Errorf("error = %q, want a located before b and no plaintext", text)
 	}
 
-	_, err = materializeFixture(t, `loop: "{{LOOP}}"`).Materialize(MaterializeParams{})
+	_, err = materializeFixture(t, `loop: "${LOOP}"`).Materialize(MaterializeParams{})
 	if !errors.Is(err, resolve.ErrCircularReference) {
 		t.Errorf("cycle error = %v", err)
 	}
@@ -94,9 +94,9 @@ func TestMaterializeTolerant(t *testing.T) {
 	t.Parallel()
 
 	s := materializeFixture(t, `
-		dangling: secret://db/missing
-		missing: "{{NOWHERE}}"
-		loop: "{{LOOP}}"
+		dangling: ${secret://db/missing}
+		missing: "${NOWHERE}"
+		loop: "${LOOP}"
 		ok: fine
 	`, "DANGLING=from-host", "LOOP=from-host")
 	overload := workspace.Settings{Overload: ptr(true)}
@@ -191,8 +191,8 @@ func TestPostSubstitutionAffixesAndInternal(t *testing.T) {
 		database_url:
 		  $required: true
 		  $type: url
-		  $default: postgres://app@{{ DB_HOST }}:{{ PORT }}/app
-		home_ref: "{{ HOME }}"
+		  $default: postgres://app@${DB_HOST}:${PORT}/app
+		home_ref: "${HOME}"
 	`)
 
 	ws := testWorkspace()
@@ -249,7 +249,7 @@ func TestTwoPhaseValidation(t *testing.T) {
 	namespaces := newFakeNamespaces().base(t, appInclude, `
 		port:
 		  $type: port
-		  $default: secret://app/port
+		  $default: ${secret://app/port}
 		bad_static:
 		  $type: integer
 		  $default: not-a-number
@@ -309,7 +309,7 @@ func TestTwoPhaseValidation(t *testing.T) {
 	}
 }
 
-// TestMaterializeSubstitutesFileValue verifies {{VAR}} resolves from the file
+// TestMaterializeSubstitutesFileValue verifies ${VAR} resolves from the file
 // and a failed key falls back to its file value with the file as source.
 func TestMaterializeSubstitutesFileValue(t *testing.T) {
 	t.Parallel()
@@ -318,8 +318,8 @@ func TestMaterializeSubstitutesFileValue(t *testing.T) {
 	opener := &fakeOpener{}
 	s := newService(t, testWorkspace(), Dependencies{
 		EnvNamespaces: newFakeNamespaces().base(t, appInclude, `
-			url: "api.{{REGION}}"
-			dangling: secret://db/missing
+			url: "api.${REGION}"
+			dangling: ${secret://db/missing}
 		`),
 		HostEnvLookup:    host,
 		NewValueResolver: opener.open,
@@ -347,7 +347,7 @@ func TestMaterializeDependencyValidationPropagation(t *testing.T) {
 	t.Parallel()
 
 	const yaml = `
-		aaa_endpoint: "localhost:{{ ZZZ_BADPORT }}"
+		aaa_endpoint: "localhost:${ZZZ_BADPORT}"
 		zzz_badport:
 		  $internal: true
 		  $type: port
@@ -443,13 +443,13 @@ func TestDeclaredUnsetDoesNotFallbackToRawHost(t *testing.T) {
 		worker_limit:
 		  $type: integer
 		  development: 4
-		result: "{{ WORKER_LIMIT }}"
-		home_ref: "{{ HOME }}"
+		result: "${WORKER_LIMIT}"
+		home_ref: "${HOME}"
 	`
 	ws := testWorkspace()
 	ws.Settings.Prefix = ptr("web")
 
-	// Unaffixed host WORKER_LIMIT must NOT satisfy {{ WORKER_LIMIT }} in production.
+	// Unaffixed host WORKER_LIMIT must NOT satisfy ${WORKER_LIMIT} in production.
 	s := newService(t, ws, Dependencies{
 		EnvNamespaces: newFakeNamespaces().base(t, appInclude, yaml),
 		HostEnvLookup: hostOf("WORKER_LIMIT=not-an-int", "HOME=/home/prod"),

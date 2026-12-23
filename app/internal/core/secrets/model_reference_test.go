@@ -20,7 +20,6 @@ func TestParseReference(t *testing.T) {
 	}{
 		{raw: "secret://API/Token", want: secrets.Reference{Group: "api", Key: "Token"}},
 		{raw: "plain", notRef: true},
-		{raw: `\secret://api/key`, notRef: true},
 		{raw: "postgres://host/db", notRef: true},
 		{raw: "secret://", wantErr: true},
 		{raw: "secret://api", wantErr: true},

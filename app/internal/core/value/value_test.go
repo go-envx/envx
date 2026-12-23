@@ -97,7 +97,7 @@ func TestEvaluation_Structure(t *testing.T) {
 			name: "unresolved variable with diagnostic",
 			eval: value.Evaluation{
 				Kind:     value.Variable,
-				Value:    "{{MISSING}}",
+				Value:    "${MISSING}",
 				Resolved: false,
 				Diagnostic: diagnostic.Finding{
 					Code:        diagnostic.Code("UNRESOLVED_VARIABLE_REFERENCE"),
@@ -110,7 +110,7 @@ func TestEvaluation_Structure(t *testing.T) {
 			},
 			want: value.Evaluation{
 				Kind:     value.Variable,
-				Value:    "{{MISSING}}",
+				Value:    "${MISSING}",
 				Resolved: false,
 				Diagnostic: diagnostic.Finding{
 					Code:        diagnostic.Code("UNRESOLVED_VARIABLE_REFERENCE"),

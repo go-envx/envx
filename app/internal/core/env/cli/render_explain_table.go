@@ -53,22 +53,22 @@ func (r explainRenderer) toTableRow(
 	return row
 }
 
-// toTableBanner writes leading severity lines to standard error when resolution is
-// incomplete.
+// toTableBanner writes leading severity lines to standard error when any value has
+// a finding.
 func (r explainRenderer) toTableBanner(s env.ExplanationSummary) error {
 	if s.Errors == 0 && s.Warnings == 0 {
 		return nil
 	}
 	if s.Errors > 0 {
 		if err := r.console.LogError(
-			str.Pluralize(s.Errors, "value", "values") + " failed to resolve",
+			str.Pluralize(s.Errors, "value has", "values have") + " errors",
 		); err != nil {
 			return err
 		}
 	}
 	if s.Warnings > 0 {
 		if err := r.console.LogWarning(
-			str.Pluralize(s.Warnings, "value", "values") + " resolved with warnings",
+			str.Pluralize(s.Warnings, "value has", "values have") + " warnings",
 		); err != nil {
 			return err
 		}

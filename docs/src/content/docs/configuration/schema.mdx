@@ -121,7 +121,7 @@ Examples on this page are collapsed by default to keep it scannable.
       ```yaml
       # values.yaml
       dev_email:
-        development: "{{LOCAL_DEV_EMAIL}}"
+        development: ${LOCAL_DEV_EMAIL}
       ```
     </Fragment>
     <Fragment slot="commands">
@@ -304,7 +304,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
   <SchemaMeta type="bool" />
 
-  Let values from your files override existing OS environment variables. Applies to [`run`](../../commands/run/), where by default an existing OS variable wins. It also decides whether file values or host variables win in [`{{VAR}}` substitution](../../concepts/variable-substitution/) for every command that resolves values.
+  Let values from your files override existing OS environment variables. Applies to [`run`](../../commands/run/), where by default an existing OS variable wins. It also decides whether file values or host variables win in [`${VAR}` substitution](../../concepts/variable-substitution/) for every command that resolves values.
 
   - **CLI Flag:** `--overload`
   - **Environment Variable:** `ENVX_OVERLOAD`
@@ -397,56 +397,6 @@ Examples on this page are collapsed by default to keep it scannable.
   </ExampleBox>
   </ExampleAccordion>
 
-### `referencePattern`
-
-  <SchemaMeta type="string" />
-
-  A regular expression that replaces the built-in `{{VAR}}` reference syntax. Capture group 1 is the variable name. The pattern must contain that group. See [Variable substitution](../../concepts/variable-substitution/).
-
-  - **CLI Flag:** `--reference-pattern`
-  - **Environment Variable:** `ENVX_REFERENCE_PATTERN`
-  - **Default Value:** `\{\{([^}]*)\}\}`
-
-  <ExampleAccordion>
-  <ExampleBox>
-    <Fragment slot="manifest">
-      ```yaml
-      # envx.yaml
-      environments:
-        - development
-
-      settings:
-        referencePattern: '\$\{([^}]*)\}'
-
-      projects:
-        web:
-          includes:
-            - values
-      ```
-    </Fragment>
-    <Fragment slot="files">
-      ```yaml
-      # values.yaml
-      host: localhost
-      url: http://${HOST}:8080
-      literal: http://{{HOST}}:8080
-      ```
-    </Fragment>
-    <Fragment slot="commands">
-      ```sh
-      envx get web URL
-      # http://localhost:8080
-
-      envx get web LITERAL
-      # http://{{HOST}}:8080
-
-      ENVX_REFERENCE_PATTERN='\{\{([^}]*)\}\}' envx get web LITERAL
-      # http://localhost:8080
-      ```
-    </Fragment>
-  </ExampleBox>
-  </ExampleAccordion>
-
 ### `suffix`
 
   <SchemaMeta type="string" />
@@ -497,7 +447,7 @@ Examples on this page are collapsed by default to keep it scannable.
 
 ## Secrets
 
-  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. An undeclared provider is disabled, and a reference to it is an error. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
+  The optional `secrets` block locates the encrypted secrets store and its keys, and declares the [external providers](../../concepts/secrets-providers/) a workspace may reference. An undeclared provider is disabled: a `${}` reference to it is an error, and one without `${}` is plain text. Every key is optional. For how references, groups, and keypairs work, see [Secrets store](../../concepts/secrets-store/).
 
   ```yaml
   # envx.yaml

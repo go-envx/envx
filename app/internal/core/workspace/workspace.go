@@ -65,8 +65,6 @@ type Settings struct {
 	Overload *bool
 	// Prefix is prepended to every resolved variable key.
 	Prefix *string
-	// ReferencePattern overrides the variable interpolation regex pattern.
-	ReferencePattern *string
 	// Suffix is appended to every resolved variable key.
 	Suffix *string
 }
@@ -80,6 +78,18 @@ type SecretsConfig struct {
 	Cipher string
 	// Providers declares the enabled external providers.
 	Providers ProvidersConfig
+}
+
+// Schemes maps every supported secret-reference scheme to whether the workspace
+// enables it. The built-in store is always enabled; an external provider is
+// enabled once declared.
+func (c SecretsConfig) Schemes() map[string]bool {
+	return map[string]bool{
+		"secret":        true,
+		"op":            c.Providers.OnePassword != nil,
+		"bws":           c.Providers.Bitwarden != nil,
+		"passwordstate": c.Providers.Passwordstate != nil,
+	}
 }
 
 // ProvidersConfig declares the enabled external secret providers; nil disables

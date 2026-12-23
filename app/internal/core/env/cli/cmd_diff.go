@@ -18,8 +18,8 @@ const (
 		Diff merges the same project under two environments and reports the
 		differences: keys added, removed, or changed between env-a and env-b.
 
-		Values are compared as declared. Secret references and {{VAR}}
-		substitutions are never resolved, so changing a reference is visible even
+		Values are compared as declared. Variable and secret references are
+		never resolved, so changing a reference is visible even
 		when both references resolve to the same value, and no secret is decrypted
 		or fetched. Use --output=json for machine-readable output.
 	`

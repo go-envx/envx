@@ -3,7 +3,7 @@ port:
   $type: port
   $default: 4000
 
-# Internal helper: available to {{ ... }} templates, never exported by run/emit.
+# Internal helper: available to ${...} templates, never exported by run/emit.
 db_host:
   $internal: true
   $required: true
@@ -13,7 +13,7 @@ db_host:
 database_url:
   $required: true
   $type: url
-  dev: postgres://app@{{ DB_HOST }}:5432/api
+  dev: postgres://app@${DB_HOST}:5432/api
   prod: secret://prod_api/database_url
 
 database_max_connections:

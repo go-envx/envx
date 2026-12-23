@@ -11,6 +11,7 @@ import (
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/value"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
+	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
 
 // TestValueComposes verifies references compose through chains, repeats, host
@@ -20,16 +21,16 @@ func TestValueComposes(t *testing.T) {
 
 	f := newFixture(`
 		region: eu
-		host: "{{REGION}}.db.local"
-		url: "{{ HOST }}:{{PORT}}/{{HOME}}"
+		host: "${REGION}.db.local"
+		url: "${ HOST }:${PORT}/${HOME}"
 		port: 5432
-		twice: "{{REGION}}{{REGION}}"
-		escaped: \{{HOST}}
+		twice: "${REGION}${REGION}"
+		escaped: \${HOST}
 	`, "WEB_PORT=6432", "PORT=1", "HOME=/me")
 	f.settings.Prefix = ptr("web")
 	resolved := f.resolve(t, true)
 	for key, want := range map[string]string{
-		"WEB_URL": "eu.db.local:6432//me", "WEB_TWICE": "eueu", "WEB_ESCAPED": "{{HOST}}",
+		"WEB_URL": "eu.db.local:6432//me", "WEB_TWICE": "eueu", "WEB_ESCAPED": "${HOST}",
 	} {
 		got, err := resolved.Value(find(t, resolved.Declared, key))
 		if err != nil || got != want {
@@ -44,23 +45,149 @@ func TestValueLiterals(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(`
-		secret: secret://a/b
-		from_secret: "<{{SECRET}}>"
+		secret: ${secret://a/b}
+		from_secret: "<${SECRET}>"
 		host: x
-		from_host: "<{{HOST}}>"
-	`, `HOST=\{{SECRET}}`)
+		from_host: "<${HOST}>"
+	`, `HOST=\${SECRET}`)
 	//nolint:gosec // Fixture, not a credential.
-	f.secrets = map[string]string{"secret://a/b": `{{HOST}}\{{x}}`}
+	f.secrets = map[string]string{"secret://a/b": `${HOST}\${x}`}
 	resolved := f.resolve(t, true)
 	//nolint:gosec // Fixture, not a credential.
 	for key, want := range map[string]string{
-		"SECRET": `{{HOST}}\{{x}}`, "FROM_SECRET": `<{{HOST}}\{{x}}>`,
-		"HOST": `\{{SECRET}}`, "FROM_HOST": `<\{{SECRET}}>`,
+		"SECRET": `${HOST}\${x}`, "FROM_SECRET": `<${HOST}\${x}>`,
+		"HOST": `\${SECRET}`, "FROM_HOST": `<\${SECRET}>`,
 	} {
 		got, err := resolved.Value(find(t, resolved.Declared, key))
 		if err != nil || got != want {
 			t.Errorf("%s = %q, %v; want %q", key, got, err, want)
 		}
+	}
+}
+
+// TestInlineSecrets verifies a secret reference inside other text resolves in
+// place, makes the variable secret, and stays masked in canonical form.
+func TestInlineSecrets(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(`
+		host: db
+		url: pg://u:${secret://a/b}@${HOST}/\${secret://a/b}
+		uses_url: "<${URL}>"
+		typed:
+		  $type: port
+		  $default: "1${secret://a/b}"
+		broken: ${secret://a/x}${secret://a/x}-${secret://a/y}
+	`)
+	f.secrets = map[string]string{"secret://a/b": "p${HOST}"}
+
+	revealed := f.resolve(t, true)
+	for key, want := range map[string]string{
+		"URL":      "pg://u:p${HOST}@db/${secret://a/b}",
+		"USES_URL": "<pg://u:p${HOST}@db/${secret://a/b}>",
+	} {
+		got, err := revealed.Value(find(t, revealed.Declared, key))
+		if err != nil || got != want {
+			t.Errorf("%s = %q, %v; want %q", key, got, err, want)
+		}
+	}
+	typed := revealed.Variable(find(t, revealed.Declared, "TYPED"))
+	if !errors.Is(typed.Err, ErrValidationFailed) {
+		t.Errorf("TYPED error = %v, want ErrValidationFailed", typed.Err)
+	}
+
+	masked := f.resolve(t, false)
+	const declared = `pg://u:${secret://a/b}@${HOST}/\${secret://a/b}`
+	if got, err := masked.Value(find(t, masked.Declared, "URL")); err != nil ||
+		got != declared {
+		t.Errorf("masked URL = %q, %v; want %q", got, err, declared)
+	}
+	for _, key := range []string{"URL", "USES_URL", "TYPED"} {
+		got := masked.Variable(find(t, masked.Declared, key))
+		if !got.Secret || got.Evaluation.Resolved || len(got.Findings) > 0 {
+			t.Errorf("masked %s = %+v, want an unresolved secret", key, got)
+		}
+	}
+
+	// Each distinct reference is reported once, and the first one is the error.
+	for _, resolved := range []*Resolved{masked, revealed} {
+		broken := resolved.Variable(find(t, resolved.Declared, "BROKEN"))
+		if len(broken.Findings) != 2 {
+			t.Errorf("reveal=%v BROKEN findings = %+v, want two",
+				resolved.reveal, broken.Findings)
+		}
+		if resolved.reveal && (broken.Err == nil ||
+			!strings.Contains(broken.Err.Error(), "secret://a/x is not stored")) {
+			t.Errorf("BROKEN error = %v, want secret://a/x", broken.Err)
+		}
+	}
+}
+
+// TestBareReferences verifies a reference without ${} is a secret only as a whole
+// value of an enabled scheme, and that one to an undeclared provider is untouched
+// text with a finding.
+func TestBareReferences(t *testing.T) {
+	t.Parallel()
+
+	const yaml = `
+		store: secret://a/b
+		store_escaped: \secret://a/b
+		op: op://v/i/f
+		op_escaped: \op://v/i/f
+		inside: x-op://v/i/f
+		typo: op1://v/i/f
+		url: https://example.com
+	`
+	plain := map[string]string{
+		"STORE": "s", "STORE_ESCAPED": "secret://a/b",
+		"OP": "op://v/i/f", "OP_ESCAPED": `\op://v/i/f`,
+		"INSIDE": "x-op://v/i/f", "TYPO": "op1://v/i/f", "URL": "https://example.com",
+	}
+	declared := maps.Clone(plain)
+	declared["OP"], declared["OP_ESCAPED"] = "o", "op://v/i/f"
+	enabled := workspace.ProvidersConfig{OnePassword: &workspace.CLIProviderConfig{}}
+	tests := []struct {
+		name      string
+		providers workspace.ProvidersConfig
+		want      map[string]string
+		reported  []string
+	}{
+		{name: "undeclared", want: plain, reported: []string{"OP"}},
+		{name: "declared", providers: enabled, want: declared},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newFixture(yaml)
+			f.providers = tt.providers
+			f.secrets = map[string]string{"secret://a/b": "s", "op://v/i/f": "o"}
+			for _, reveal := range []bool{false, true} {
+				resolved := f.resolve(t, reveal)
+				var reported []string
+				for _, declaration := range resolved.All() {
+					got := resolved.Variable(declaration)
+					for _, found := range got.Findings {
+						if found.Code != diagnostic.ExternalProviderNotEnabled ||
+							found.Level != severity.Error {
+							t.Errorf("%s finding = %+v", got.Key, found)
+						}
+						reported = append(reported, got.Key)
+					}
+					want := tt.want[got.Key]
+					if secret := want == "s" || want == "o"; got.Secret != secret {
+						t.Errorf("%s Secret = %v, want %v", got.Key, got.Secret, secret)
+					}
+					if reveal && (got.Err != nil || got.Evaluation.Value != want) {
+						t.Errorf("%s = %q, %v; want %q",
+							got.Key, got.Evaluation.Value, got.Err, want)
+					}
+				}
+				if !slices.Equal(reported, tt.reported) {
+					t.Errorf("reveal=%v reported = %v, want %v", reveal, reported, tt.reported)
+				}
+			}
+		})
 	}
 }
 
@@ -70,20 +197,20 @@ func TestValueErrors(t *testing.T) {
 	t.Parallel()
 
 	const yaml = `
-		first: "{{SECOND}}"
-		second: "{{FIRST}}"
-		into-loop: "{{FIRST}}"
-		undefined: "{{NOWHERE}}"
+		first: "${SECOND}"
+		second: "${FIRST}"
+		into-loop: "${FIRST}"
+		undefined: "${NOWHERE}"
 		unset:
 		  prod: x
-		uses_unset: "{{UNSET}}"
+		uses_unset: "${UNSET}"
 		bad:
 		  $type: port
 		  $default: 70000
-		uses_bad: "{{BAD}}"
+		uses_bad: "${BAD}"
 		needed:
 		  $required: true
-		dangling: secret://a/missing
+		dangling: ${secret://a/missing}
 	`
 	tests := []struct {
 		key    string
@@ -176,13 +303,13 @@ func TestJoinErrorsReportsRootCauses(t *testing.T) {
 	t.Parallel()
 
 	resolved := newFixture(`
-		a: "{{B}}"
-		b: "{{A}}"
-		into: "{{B}}"
+		a: "${B}"
+		b: "${A}"
+		into: "${B}"
 		bad:
 		  $type: port
 		  $default: x
-		uses_bad: "{{BAD}}"
+		uses_bad: "${BAD}"
 	`).resolve(t, true)
 	var errs []error
 	for _, declaration := range resolved.All() {
@@ -209,16 +336,16 @@ func TestEvaluationOrderIndependent(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(`
-		loop_a: "{{LOOP_B}}"
-		loop_b: "{{PLAIN}}{{LOOP_C}}"
-		loop_c: "{{LOOP_A}}{{LOOP_B}}"
-		into_loop: "{{LOOP_B}}"
+		loop_a: "${LOOP_B}"
+		loop_b: "${PLAIN}${LOOP_C}"
+		loop_c: "${LOOP_A}${LOOP_B}"
+		into_loop: "${LOOP_B}"
 		plain: x
-		uses_plain: "{{PLAIN}}{{PLAIN}}"
-		secret: secret://a/b
-		uses_secret: "{{PLAIN}}{{SECRET}}"
-		broken: "{{NOWHERE}}"
-		uses_broken: "{{BROKEN}}"
+		uses_plain: "${PLAIN}${PLAIN}"
+		secret: ${secret://a/b}
+		uses_secret: "${PLAIN}${SECRET}"
+		broken: "${NOWHERE}"
+		uses_broken: "${BROKEN}"
 	`)
 	f.secrets = map[string]string{"secret://a/b": "s"}
 	for _, reveal := range []bool{false, true} {
@@ -251,21 +378,21 @@ func TestMaskedChecksOnlyKnownValues(t *testing.T) {
 
 	f := newFixture(`
 		part: abc
-		secret: secret://a/b
+		secret: ${secret://a/b}
 		static:
 		  $type: port
-		  $default: "{{PART}}"
+		  $default: "${PART}"
 		from_secret:
 		  $type: port
-		  $default: "{{SECRET}}"
+		  $default: "${SECRET}"
 		from_host:
 		  $type: port
-		  $default: "{{HOME}}"
+		  $default: "${HOME}"
 		broken:
 		  $type: port
-		  $default: "{{SECRET}}{{NOWHERE}}"
-		uses_static: "{{STATIC}}"
-		uses_broken: "{{BROKEN}}"
+		  $default: "${SECRET}${NOWHERE}"
+		uses_static: "${STATIC}"
+		uses_broken: "${BROKEN}"
 	`, "HOME=/me")
 	f.secrets = map[string]string{"secret://a/b": "s3cr3t"}
 	want := map[string][]diagnostic.Code{
@@ -289,7 +416,7 @@ func TestMaskedChecksOnlyKnownValues(t *testing.T) {
 		}
 	}
 	if got := resolved.Variable(find(t, resolved.Declared, "SECRET")); got.Evaluation !=
-		(value.Evaluation{Kind: value.Secret, Value: "secret://a/b"}) {
+		(value.Evaluation{Kind: value.Secret, Value: "${secret://a/b}"}) {
 		t.Errorf("SECRET = %+v, want its masked reference", got.Evaluation)
 	}
 }
@@ -300,9 +427,9 @@ func TestValueReadsOnlyDependencies(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(`
-		used: secret://a/used
-		unused: secret://a/unused
-		url: "{{USED}}{{USED}}"
+		used: ${secret://a/used}
+		unused: ${secret://a/unused}
+		url: "${USED}${USED}"
 	`)
 	f.secrets = map[string]string{"secret://a/used": "u", "secret://a/unused": "n"}
 	resolved := f.resolve(t, true)
@@ -312,14 +439,14 @@ func TestValueReadsOnlyDependencies(t *testing.T) {
 			t.Fatalf("URL = %q, %v; want uu", got, err)
 		}
 	}
-	want := map[string]int{"secret://a/used": 1, "{{USED}}{{USED}}": 1}
+	want := map[string]int{"secret://a/used": 1}
 	if !maps.Equal(f.evaluated, want) {
 		t.Errorf("evaluated = %v, want %v", f.evaluated, want)
 	}
 }
 
-// TestValidateSettings verifies effective affixes and patterns are judged per
-// project without overrides.
+// TestValidateSettings verifies effective affixes are judged per project without
+// overrides.
 func TestValidateSettings(t *testing.T) {
 	t.Parallel()
 
@@ -338,9 +465,5 @@ func TestValidateSettings(t *testing.T) {
 		err, ErrInvalidAffix,
 	) {
 		t.Errorf("inherited prefix error = %v, want ErrInvalidAffix", err)
-	}
-	pattern := workspace.Settings{ReferencePattern: ptr("(")}
-	if err := ValidateSettings(ws(good, pattern)); err == nil {
-		t.Error("invalid project pattern accepted")
 	}
 }

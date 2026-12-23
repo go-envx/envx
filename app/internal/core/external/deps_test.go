@@ -79,9 +79,9 @@ func (passthrough) Resolve(raw, _ string) (string, error) {
 	return raw, nil
 }
 
-// Evaluate classifies raw as a resolved config value.
+// Evaluate returns raw as a resolved secret.
 func (passthrough) Evaluate(raw, _ string) value.Evaluation {
-	return value.Evaluation{Kind: value.Config, Value: raw, Resolved: true}
+	return value.Evaluation{Kind: value.Secret, Value: raw, Resolved: true}
 }
 
 // shortTimeout keeps blocking-provider tests fast.

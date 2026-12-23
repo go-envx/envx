@@ -33,12 +33,12 @@ type AvailabilityChecker interface {
 	CheckAvailable() error
 }
 
-// ValueResolver dereferences and diagnoses values that are not external
-// references.
+// ValueResolver dereferences and diagnoses references that are not to an external
+// provider.
 type ValueResolver interface {
 	// Resolve materializes raw under the resolver's reveal policy.
 	Resolve(raw, environment string) (string, error)
-	// Evaluate classifies and diagnoses raw without returning an error.
+	// Evaluate diagnoses raw without returning an error.
 	Evaluate(raw, environment string) value.Evaluation
 }
 

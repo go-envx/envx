@@ -52,7 +52,7 @@ func TestPackWritesMinimalBundle(t *testing.T) {
 		a: prod
 		token:
 		  $internal: true
-		  production: secret://shared/token
+		  production: ${secret://shared/token}
 	`)
 	t.Run("all projects", func(t *testing.T) {
 		t.Parallel()
@@ -65,7 +65,7 @@ func TestPackWritesMinimalBundle(t *testing.T) {
 				b: base
 				token:
 				  $internal: true
-				  production: secret://shared/token
+				  production: ${secret://shared/token}
 			`),
 			"web.yaml":          web,
 			"envx.secrets.yaml": "shared/token=t0k\n",
@@ -114,7 +114,7 @@ func TestPackUsesDefaultFilenames(t *testing.T) {
 	f := newFixture(t, "production")
 	f.ws.Path = f.write(t, "config.yaml", "")
 	f.project("app", "env/app")
-	f.write(t, "env/app.yaml", "TOKEN: secret://shared/token\n")
+	f.write(t, "env/app.yaml", "TOKEN: ${secret://shared/token}\n")
 	f.useStore(t, "private/vault.yaml", secrets.Group{
 		Name: "shared", Values: map[string]string{"token": "t0k"},
 	})

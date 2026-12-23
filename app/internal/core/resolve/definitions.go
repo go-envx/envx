@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-envx/envx/v3/app/internal/core/diagnostic"
 	"github.com/go-envx/envx/v3/app/internal/core/namespace"
+	"github.com/go-envx/envx/v3/app/internal/core/resolve/syntax"
 	"github.com/go-envx/envx/v3/app/internal/core/workspace"
 	"github.com/go-envx/envx/v3/app/internal/lib/severity"
 )
@@ -24,6 +25,8 @@ type Pipeline struct {
 	projects map[string]workspace.Project
 	// settings holds the workspace-level settings.
 	settings workspace.Settings
+	// schemes maps each supported secret-reference scheme to whether it is enabled.
+	schemes map[string]bool
 	// conflictLevel is the configured severity for NAMESPACE_KEY_CONFLICT.
 	conflictLevel severity.Level
 	// deps holds the adapters.
@@ -55,6 +58,7 @@ func New(ws workspace.Workspace, deps Dependencies) (*Pipeline, error) {
 		environments:  slices.Clone(ws.Environments),
 		projects:      projects,
 		settings:      cloneSettings(ws.Settings),
+		schemes:       ws.Secrets.Schemes(),
 		conflictLevel: conflictLevel,
 		deps:          deps,
 	}, nil
@@ -164,6 +168,35 @@ func (d *Definitions) Specs() map[string]namespace.Spec {
 		specs[name] = definitions[len(definitions)-1].spec
 	}
 	return specs
+}
+
+// SecretReferences lists the secret references, such as "secret://group/key", in
+// every value that specs can resolve to, in name order.
+func (d *Definitions) SecretReferences(specs map[string]namespace.Spec) []string {
+	grammar := d.grammar()
+	var references []string
+	for _, name := range slices.Sorted(maps.Keys(specs)) {
+		for _, value := range specs[name].Values() {
+			references = append(references, grammar.Secrets(value.Text)...)
+		}
+	}
+	return references
+}
+
+// grammar returns the reference syntax that the project's values use.
+func (d *Definitions) grammar() syntax.Grammar {
+	var enabled []string
+	for scheme, ok := range d.pipeline.schemes {
+		if ok {
+			enabled = append(enabled, scheme)
+		}
+	}
+	return syntax.New(enabled...)
+}
+
+// settings returns the project's effective settings.
+func (d *Definitions) settings() settings {
+	return newSettings(d.overrides, d.projectSettings, d.pipeline.settings)
 }
 
 // checkConflicts returns an error naming every variable that more than one

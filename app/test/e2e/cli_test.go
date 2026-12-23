@@ -288,8 +288,8 @@ func TestKeypairRotateMultipleGroups(t *testing.T) {
 		    includes: [env/app]
 	`)
 	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
-		ALPHA: secret://alpha/val
-		BETA: secret://beta/val
+		ALPHA: ${secret://alpha/val}
+		BETA: ${secret://beta/val}
 	`)
 	for _, g := range []string{"alpha", "beta"} {
 		mustEnvx(t, nil, "keypair", "generate", g, "--config", cfg)
@@ -354,8 +354,8 @@ func TestKeypairRotateAll(t *testing.T) {
 		    includes: [env/app]
 	`)
 	writeYAML(t, filepath.Join(work, "env", "app.yaml"), `
-		ALPHA: secret://alpha/val
-		ZETA: secret://zeta/val
+		ALPHA: ${secret://alpha/val}
+		ZETA: ${secret://zeta/val}
 	`)
 	mustEnvx(t, nil, "keypair", "generate", "zeta", "--cipher", "nacl-box", "--config", cfg)
 	mustEnvx(t, nil, "secrets", "set", "zeta", "val", "v-zeta", "--config", cfg)

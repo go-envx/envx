@@ -116,6 +116,9 @@ type Variable struct {
 	// Declared is the namespace's own value as declared, even when a host value
 	// replaces it; empty when the namespace sets none.
 	Declared string
+	// SecretReferences lists the secret references in Declared, such as
+	// "secret://group/key", in order.
+	SecretReferences []string
 	// Evaluation is the value's classification and most severe finding.
 	Evaluation value.Evaluation
 	// Findings lists every distinct finding.

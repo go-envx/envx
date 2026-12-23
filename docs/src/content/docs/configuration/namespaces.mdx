@@ -53,7 +53,7 @@ Namespace files are envx's replacement for `.env` files and managing configurati
     db_url:
       $required: true
       $type: url
-      $default: postgres://{{DB_HOST}}/app
+      $default: postgres://${DB_HOST}/app
 
     # Omitted outside development
     debug_sql:
@@ -108,7 +108,7 @@ api_key:
 
 <SchemaMeta type="bool" />
 
-Marks a helper variable used only to build other variables with [`{{VAR}}` substitution](../../concepts/variable-substitution/).
+Marks a helper variable used only to build other variables with [`${VAR}` substitution](../../concepts/variable-substitution/).
 
 - **Default:** `false`
 
@@ -122,7 +122,7 @@ db_host:
 
 db_url:
   $type: url
-  $default: postgres://app@{{DB_HOST}}/app
+  $default: postgres://app@${DB_HOST}/app
 ```
 
 ## Value constraints
@@ -231,7 +231,7 @@ A variable holds a single value, as an environment variable does, so a YAML list
 # env/app.yaml
 allowed_hosts: app.example.com,admin.example.com
 
-database_hosts: "{{PRIMARY_HOST}},{{REPLICA_HOST}}"
+database_hosts: ${PRIMARY_HOST},${REPLICA_HOST}
 
 feature_flags:
   $type: json
