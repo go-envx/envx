@@ -2,6 +2,7 @@ package env
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -98,20 +99,24 @@ func TestDiffValues(t *testing.T) {
 	}
 }
 
-// TestDiffHostPinned verifies a host value pinning a key on both sides hides
-// the file difference.
-func TestDiffHostPinned(t *testing.T) {
+// TestDiffIgnoresHost verifies host values hide neither a changed key nor one
+// that only one environment sets.
+func TestDiffIgnoresHost(t *testing.T) {
 	t.Parallel()
 
-	s, _ := diffFixture(t, "HOST=pinned")
-	result, err := s.Diff(DiffParams{EnvironmentB: "production"})
+	params := DiffParams{EnvironmentB: "production"}
+	s, _ := diffFixture(t)
+	want, err := s.Diff(params)
 	if err != nil {
 		t.Fatalf("Diff: %v", err)
 	}
-	for _, c := range result.Changed {
-		if c.Key == "HOST" {
-			t.Errorf("HOST reported as changed: %+v", c)
-		}
+	pinned, _ := diffFixture(t, "HOST=pinned", "ADDED=pinned")
+	got, err := pinned.Diff(params)
+	if err != nil {
+		t.Fatalf("Diff with host values: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Diff with host values = %+v, want %+v", got, want)
 	}
 }
 

@@ -12,6 +12,10 @@ import (
 // most other filesystems; pack errors rather than produce a longer name.
 const maxFilenameLen = 255
 
+// stemPrefix starts every namespace filename, so none can be the manifest, the
+// secrets store, or a name that Windows reserves, such as "aux.yaml".
+const stemPrefix = "envx-"
+
 // namespaceFile is one selected project's generated namespace.
 type namespaceFile struct {
 	// project is the manifest project name.
@@ -63,14 +67,14 @@ func (s *Service) planNamespaces(
 	return files, nil
 }
 
-// assignStems maps each project to a unique, filesystem-safe filename stem that
-// cannot name the manifest, suffixing "-2", "-3", … in order. Stems differ by
-// more than case, so they stay distinct on case-insensitive filesystems.
+// assignStems maps each project to a unique, filesystem-safe filename stem,
+// suffixing "-2", "-3", … in order. Stems differ by more than case, so they stay
+// distinct on case-insensitive filesystems.
 func assignStems(projects []project) (map[string]string, error) {
-	used := map[string]bool{strings.TrimSuffix(bundleManifestName, ".yaml"): true}
+	used := make(map[string]bool, len(projects))
 	stems := make(map[string]string, len(projects))
 	for _, p := range projects {
-		base := sanitizeName(p.name)
+		base := stemPrefix + sanitizeName(p.name)
 		candidate := base
 		for n := 2; used[strings.ToLower(candidate)]; n++ {
 			candidate = fmt.Sprintf("%s-%d", base, n)

@@ -144,16 +144,16 @@ func TestPackCommandWritesBundle(t *testing.T) {
 	if factory.configPath != cfg {
 		t.Errorf("factory configPath = %q, want %q", factory.configPath, cfg)
 	}
-	if !strings.Contains(stdout, "  app.yaml\n") {
+	if !strings.Contains(stdout, "  envx-app.yaml\n") {
 		t.Errorf("summary missing packed file, got %q", stdout)
 	}
 	//nolint:gosec // test temp dir
-	packed, err := os.ReadFile(filepath.Join(out, "app.yaml"))
+	packed, err := os.ReadFile(filepath.Join(out, "envx-app.yaml"))
 	if err != nil {
-		t.Fatalf("reading packed app.yaml: %v", err)
+		t.Fatalf("reading packed envx-app.yaml: %v", err)
 	}
 	if got := string(packed); got != "a: prod\n" {
-		t.Errorf("packed app.yaml = %q, want only the production value", got)
+		t.Errorf("packed envx-app.yaml = %q, want only the production value", got)
 	}
 }
 
@@ -169,7 +169,8 @@ func TestPackCommandProjectFlag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pack: %v", err)
 	}
-	if !strings.Contains(stdout, "web.yaml") || strings.Contains(stdout, "app.yaml") {
+	if !strings.Contains(stdout, "envx-web.yaml") ||
+		strings.Contains(stdout, "envx-app.yaml") {
 		t.Errorf("summary = %q, want only the web project's files", stdout)
 	}
 }
@@ -250,7 +251,7 @@ func TestOutputPackReportsFilesAndRunHint(t *testing.T) {
 	err := outputPack(printer.NewPlain(&out, &errOut), pack.PackResult{
 		OutDir:       "/dist",
 		ManifestFile: "envx.yaml",
-		Files:        []string{"app.yaml", "envx.yaml"},
+		Files:        []string{"envx-app.yaml", "envx.yaml"},
 		Environments: []string{"production"},
 		Projects:     []string{"app"},
 	})
@@ -261,7 +262,7 @@ func TestOutputPackReportsFilesAndRunHint(t *testing.T) {
 	got := out.String()
 	wants := []string{
 		"Packed 2 files into /dist for environments [production]:",
-		"  app.yaml",
+		"  envx-app.yaml",
 		"envx run app --env production --config " +
 			filepath.FromSlash("/dist/envx.yaml") + " -- <command>",
 	}

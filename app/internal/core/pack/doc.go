@@ -12,12 +12,12 @@
 // decrypts at runtime with a key supplied through the environment.
 //
 // All files sit at the bundle root. A project's includes are merged into
-// "<project>.yaml", with a later include replacing an earlier one's variable as
+// "envx-<project>.yaml", with a later include replacing an earlier one's variable as
 // a whole, exactly as resolution does. A key two includes declare fails the pack
 // when namespaceKeyConflict is an error, since the merged file could no longer
 // report it. Filenames are sanitized from project names and disambiguated
-// against each other and the manifest. The secrets store is shared, so packing
-// one project per output yields per-project secret isolation.
+// against each other. The secrets store is shared, so packing one project per
+// output yields per-project secret isolation.
 //
 // # Pipeline
 //

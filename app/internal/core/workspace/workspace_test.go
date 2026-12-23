@@ -150,3 +150,47 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+// TestValidateDefaultEnvironment verifies a workspace or project default must be
+// declared, while an empty one counts as unset.
+func TestValidateDefaultEnvironment(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// global and project are the default environments; empty is set but blank.
+		global, project string
+		// want is the expected error; empty expects success.
+		want string
+	}{
+		{name: "blank"},
+		{name: "declared", global: "staging", project: "production"},
+		{
+			name: "undeclared workspace default", global: "prdo", project: "production",
+			want: `manifest: settings.env: environment "prdo" is not declared`,
+		},
+		{
+			name: "undeclared project default", global: "staging", project: "prdo",
+			want: `manifest: project "web": settings.env: environment "prdo" is not declared`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ws := testWorkspace()
+			ws.Settings.Env = &tt.global
+			web := ws.Projects["web"]
+			web.Settings.Env = &tt.project
+			ws.Projects["web"] = web
+
+			var got string
+			if err := ws.Validate(); err != nil {
+				got = err.Error()
+			}
+			if got != tt.want {
+				t.Errorf("Validate() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

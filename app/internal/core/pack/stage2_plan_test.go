@@ -60,14 +60,14 @@ func TestPackWritesMinimalBundle(t *testing.T) {
 			Environments: []string{"production"},
 		})
 		checkFiles(t, got, map[string]string{
-			"api.yaml": testutil.YAML(`
+			"envx-api.yaml": testutil.YAML(`
 				a: prod
 				b: base
 				token:
 				  $internal: true
 				  production: ${secret://shared/token}
 			`),
-			"web.yaml":          web,
+			"envx-web.yaml":     web,
 			"envx.secrets.yaml": "shared/token=t0k\n",
 			"envx.yaml": testutil.YAML(`
 				environments:
@@ -75,10 +75,10 @@ func TestPackWritesMinimalBundle(t *testing.T) {
 				projects:
 				  api:
 				    includes:
-				      - api
+				      - envx-api
 				  web:
 				    includes:
-				      - web
+				      - envx-web
 				validate:
 				  publicKeyIsMissing: "off"
 			`),
@@ -91,7 +91,7 @@ func TestPackWritesMinimalBundle(t *testing.T) {
 			Projects:     []string{"web"},
 		})
 		checkFiles(t, got, map[string]string{
-			"web.yaml":          web,
+			"envx-web.yaml":     web,
 			"envx.secrets.yaml": "shared/token=t0k\n",
 			"envx.yaml": testutil.YAML(`
 				environments:
@@ -99,7 +99,7 @@ func TestPackWritesMinimalBundle(t *testing.T) {
 				projects:
 				  web:
 				    includes:
-				      - web
+				      - envx-web
 				validate:
 				  publicKeyIsMissing: "off"
 			`),
@@ -119,9 +119,9 @@ func TestPackUsesDefaultFilenames(t *testing.T) {
 		Name: "shared", Values: map[string]string{"token": "t0k"},
 	})
 	got := slices.Sorted(maps.Keys(f.packFiles(t, PackParams{})))
-	if want := []string{"app.yaml", "envx.secrets.yaml", "envx.yaml"}; !slices.Equal(
-		got, want,
-	) {
+	if want := []string{
+		"envx-app.yaml", "envx.secrets.yaml", "envx.yaml",
+	}; !slices.Equal(got, want) {
 		t.Errorf("bundle files = %v, want %v", got, want)
 	}
 }
@@ -140,10 +140,10 @@ func TestPackMergesIncludes(t *testing.T) {
 	f.write(t, "../outside.yaml", "outside: 3\n")
 	f.write(t, "env/odd.yaml.yaml", "odd: 4\n")
 
-	got := f.packFiles(t, PackParams{})["app.yaml"]
+	got := f.packFiles(t, PackParams{})["envx-app.yaml"]
 	want := "kept: env\nodd: \"4\"\noutside: \"3\"\nPORT: \"2\"\n"
 	if got != want {
-		t.Errorf("app.yaml:\n%s\nwant:\n%s", got, want)
+		t.Errorf("envx-app.yaml:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -191,8 +191,8 @@ func TestPackRejectsInvalidNamespace(t *testing.T) {
 	}
 }
 
-// TestAssignStems verifies filenames are sanitized, never name the manifest,
-// and stay distinct even on case-insensitive filesystems.
+// TestAssignStems verifies filenames are prefixed, sanitized, and distinct even on
+// case-insensitive filesystems.
 func TestAssignStems(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -201,26 +201,21 @@ func TestAssignStems(t *testing.T) {
 		want     map[string]string
 	}{
 		{
-			name:     "safe names",
-			projects: []string{"api", "secrets"},
-			want:     map[string]string{"api": "api", "secrets": "secrets"},
-		},
-		{
-			name:     "manifest and store names",
-			projects: []string{"Envx", "envx", "envx.secrets"},
+			name:     "reserved elsewhere",
+			projects: []string{"aux", "envx", "secrets"},
 			want: map[string]string{
-				"Envx": "Envx-2", "envx": "envx-3", "envx.secrets": "envx_secrets",
+				"aux": "envx-aux", "envx": "envx-envx", "secrets": "envx-secrets",
 			},
 		},
 		{
 			name:     "sanitized collision",
 			projects: []string{"a/b", "a:b"},
-			want:     map[string]string{"a/b": "a_b", "a:b": "a_b-2"},
+			want:     map[string]string{"a/b": "envx-a_b", "a:b": "envx-a_b-2"},
 		},
 		{
 			name:     "case collision",
 			projects: []string{"API", "api"},
-			want:     map[string]string{"API": "API", "api": "api-2"},
+			want:     map[string]string{"API": "envx-API", "api": "envx-api-2"},
 		},
 	}
 	for _, tt := range tests {
@@ -240,7 +235,7 @@ func TestAssignStems(t *testing.T) {
 		})
 	}
 
-	_, err := assignStems([]project{{name: strings.Repeat("p", 251)}})
+	_, err := assignStems([]project{{name: strings.Repeat("p", 246)}})
 	if err == nil || !strings.Contains(err.Error(), "filename limit") {
 		t.Errorf("overlong name err = %v, want a filename-limit error", err)
 	}

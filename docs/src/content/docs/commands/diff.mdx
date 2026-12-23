@@ -15,6 +15,8 @@ envx diff <project> <env-a> <env-b>
 
 `diff` compares declared values and never resolves secrets: `${...}` references are compared as written.
 
+Only namespace files are compared. Host variables, including those in the [local env file](../../concepts/local-env/), are ignored, so the result is the same on every machine. To see which source wins for a key on yours, use [`explain`](../explain/).
+
 Use `--output json` for machine-readable output.
 
 The table prefixes each row with a sign: `+` for a key only in `env-b`, `-` for a key only in `env-a`, and `~` for a key whose value differs. The JSON object has matching `added`, `removed`, and `changed` arrays; an empty one is omitted.
@@ -27,7 +29,7 @@ The table prefixes each row with a sign: `+` for a key only in `env-b`, `-` for 
 | `<env-a>` | The first environment to compare. |
 | `<env-b>` | The second environment to compare. |
 
-Because the environments are given as arguments, `diff` does not take an `--env` flag.
+Because the environments are given as arguments, `diff` does not take an `--env` flag. It has no `--overload` flag because it ignores host variables.
 
 ## Examples
 
@@ -90,6 +92,5 @@ The examples below use the same `api` workspace, comparing its two environments.
 | `--output`, `-o` | | Output format: `table` (default) or `json`. |
 | `--prefix` | `ENVX_PREFIX` | Prefix prepended to every key. |
 | `--suffix` | `ENVX_SUFFIX` | Suffix appended to every key. |
-| `--overload` | `ENVX_OVERLOAD` | Prefer file values over host variables in `${VAR}` substitution. |
 
 Plus the [global flags](../overview/#global-flags). The setting flags map to [settings](../../configuration/schema/#settings-2) and override the values in `envx.yaml`.

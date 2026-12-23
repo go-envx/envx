@@ -14,7 +14,7 @@ envx pack --out <dir>
 `pack` generates a minimal bundle of the workspace for the environments and projects you select. It runs through the ordinary `envx run --config` pipeline and contains:
 
 - `envx.yaml`: a manifest listing only the selected environments and projects.
-- `<project>.yaml`: one namespace file per project, with all of its `includes` merged.
+- `envx-<project>.yaml`: one namespace file per project, with all of its `includes` merged. Characters in the project name that are unsafe in a filename are replaced, so `a/b` becomes `envx-a_b.yaml`.
 - `envx.secrets.yaml`: the secrets store, filtered to only the values those files reference.
 
 A bundle is a build artifact, so its files are generated rather than copied:
@@ -26,7 +26,7 @@ Nothing is decrypted. The bundle leaves out private keys, public keys, the [loca
 
 Includes merge as they do at runtime: a later include replaces an earlier one's variable. By default, a variable declared by two includes of one project fails the pack. See [`namespaceKeyConflict`](../../configuration/schema/#validate) to allow it.
 
-The pack also fails if a selected project's `prefix` or `suffix` is invalid, because the bundle could not run. The settings of projects you don't select are not checked.
+The pack also fails if a selected project's `prefix` or `suffix` is invalid, because the bundle could not run. The settings of projects you don't select are not checked. A default [`env`](../../configuration/schema/#env) that you don't select is left out, so the bundle defaults to an environment it holds.
 
 A workspace without a secrets store packs normally. If the store's path exists but is not a readable file, the pack fails instead of leaving the secrets out.
 
@@ -79,22 +79,22 @@ The examples below pack this workspace:
     # All projects, all environments (default)
     envx pack --out ./dist
       # dist/
-      # ├── api.yaml
+      # ├── envx-api.yaml
+      # ├── envx-worker.yaml
       # ├── envx.secrets.yaml
-      # ├── envx.yaml
-      # └── worker.yaml
+      # └── envx.yaml
 
     # 1 project, 1 environment
     envx pack -e production -p api --out ./dist
       # dist/
-      # ├── api.yaml
+      # ├── envx-api.yaml
       # ├── envx.secrets.yaml
       # └── envx.yaml
     ```
   </Fragment>
 </ExampleBox>
 
-The second command writes this `api.yaml`, and an `envx.secrets.yaml` holding only `production/db_password`:
+The second command writes this `envx-api.yaml`, and an `envx.secrets.yaml` holding only `production/db_password`:
 
 ```yaml
 db_host: db.internal

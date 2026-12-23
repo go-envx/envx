@@ -42,7 +42,8 @@ type DiffResult struct {
 }
 
 // Diff compares the declared literals of two environments over one read of the
-// included namespaces without resolving secrets. Host-only keys are excluded.
+// included namespaces without resolving secrets. Host values are ignored: one
+// would win on both sides, so it could only hide a difference.
 func (s *Service) Diff(params DiffParams) (DiffResult, error) {
 	definitions, err := s.pipeline.Open(resolve.OpenParams{
 		Project: params.Project, Overrides: params.Options,
@@ -89,9 +90,9 @@ func (s *Service) Diff(params DiffParams) (DiffResult, error) {
 func (s *Service) diffSide(
 	definitions *resolve.Definitions, environment string,
 ) (map[string]string, error) {
-	declared, err := definitions.Declare(
-		resolve.DeclareParams{Environment: environment},
-	)
+	declared, err := definitions.Declare(resolve.DeclareParams{
+		Environment: environment, IgnoreHostOverrides: true,
+	})
 	if err != nil {
 		return nil, err
 	}

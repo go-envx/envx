@@ -37,16 +37,16 @@ func TestPackThenRun(t *testing.T) {
 
 	// The bundle merges each project's includes into one file holding only the
 	// selected environment's values.
-	packedBytes, err := os.ReadFile(filepath.Join(dist, "api-core.yaml"))
+	packedBytes, err := os.ReadFile(filepath.Join(dist, "envx-api-core.yaml"))
 	if err != nil {
-		t.Fatalf("reading packed api-core.yaml: %v", err)
+		t.Fatalf("reading packed envx-api-core.yaml: %v", err)
 	}
 	packed := string(packedBytes)
 	if !strings.Contains(packed, "host: dev-db.local") {
-		t.Errorf("packed api-core.yaml missing the development value:\n%s", packed)
+		t.Errorf("packed envx-api-core.yaml missing the development value:\n%s", packed)
 	}
 	if strings.Contains(packed, "prod") {
-		t.Errorf("packed api-core.yaml retained a production value:\n%s", packed)
+		t.Errorf("packed envx-api-core.yaml retained a production value:\n%s", packed)
 	}
 
 	// The bundle runs through the ordinary pipeline under --config.
@@ -56,6 +56,38 @@ func TestPackThenRun(t *testing.T) {
 	}, helper(t, "printenv", "APP_NAME")...)...)
 	if got := strings.TrimSpace(res.stdout); got != "api-core" {
 		t.Errorf("child APP_NAME from bundle = %q, want api-core", got)
+	}
+}
+
+// TestUndeclaredDefaultEnvironment verifies a misspelled default environment
+// fails every command, so a bundle never silently runs another one.
+func TestUndeclaredDefaultEnvironment(t *testing.T) {
+	t.Parallel()
+
+	work := t.TempDir()
+	cfg := filepath.Join(work, "envx.yaml")
+	writeYAML(t, cfg, `
+		environments: [dev, prod]
+		settings: {env: prdo}
+		projects:
+		  app:
+		    includes: [app]
+	`)
+	writeYAML(t, filepath.Join(work, "app.yaml"), `
+		foo: {dev: a, prod: b}
+	`)
+	dist := filepath.Join(work, "dist")
+	for _, args := range [][]string{
+		{"get", "app", "FOO", "--env", "dev"}, {"validate"}, {"pack", "--out", dist},
+	} {
+		res := envx(t, nil, append(args, "--config", cfg)...)
+		if res.code == 0 || !strings.Contains(res.stderr, `environment "prdo" is not declared`) {
+			t.Errorf("envx %v exited %d, want an undeclared environment error\n%s",
+				args, res.code, res.stderr)
+		}
+	}
+	if _, err := os.Stat(dist); !os.IsNotExist(err) {
+		t.Errorf("stat bundle = %v, want nothing published", err)
 	}
 }
 

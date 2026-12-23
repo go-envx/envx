@@ -45,6 +45,16 @@ type outcome struct {
 	structural bool
 }
 
+// addError records err as the variable's error, or among its others when it
+// already has one.
+func (o *outcome) addError(err *VariableError) {
+	if o.err == nil {
+		o.err = err
+		return
+	}
+	o.err.Others = append(o.err.Others, err)
+}
+
 // Resolve prepares to evaluate the environment, revealing plaintext only when
 // reveal is set. Nothing is decrypted until a variable is read.
 func (d *Declared) Resolve(reveal bool) (*Resolved, error) {
@@ -215,7 +225,7 @@ func (r *Resolved) masked(d *Declaration) string {
 }
 
 // checkSecrets records the finding of each distinct secret reference and, when
-// revealing, fails on the first one without a value. Among several references,
+// revealing, a failure for each one without a value. Among several references,
 // each finding's message names its own.
 func (r *Resolved) checkSecrets(d *Declaration, o *outcome, references []string) {
 	seen := make(map[string]bool, len(references))
@@ -235,14 +245,14 @@ func (r *Resolved) checkSecrets(d *Declaration, o *outcome, references []string)
 			}
 			o.findings = append(o.findings, r.locate(d, found))
 		}
-		if r.reveal && !secret.Resolved && o.err == nil {
+		if r.reveal && !secret.Resolved {
 			r.failSecret(d, o, reference, secret.Diagnostic)
 		}
 	}
 }
 
-// checkVariables records a finding for each distinct variable reference that has
-// no value.
+// checkVariables records a finding and a failure for each distinct variable
+// reference that has no value.
 func (r *Resolved) checkVariables(d *Declaration, o *outcome) {
 	seen := make(map[string]bool)
 	for _, name := range r.grammar.Variables(d.text) {
@@ -254,6 +264,7 @@ func (r *Resolved) checkVariables(d *Declaration, o *outcome) {
 			found := r.finding(d, diagnostic.UnresolvedVariableReference, err.Error())
 			found.Reference = name
 			o.findings = append(o.findings, found)
+			o.addError(&VariableError{Variable: d.Location, Code: found.Code, Err: err})
 		}
 	}
 }
@@ -295,14 +306,13 @@ func (r *Resolved) failSecret(
 		found.Reference = reference
 		o.findings = append(o.findings, found)
 	}
-	o.err = &VariableError{Variable: d.Location, Code: found.Code, Err: err}
+	o.addError(&VariableError{Variable: d.Location, Code: found.Code, Err: err})
 }
 
 // compose classifies o.text and substitutes its references, failing on a cycle,
-// a reference without a value, or a dependency that is not usable. Masked, it
-// also records every other reference without a value, so one problem never hides
-// another. Revealed, a cycle leaves its secrets unread, since nothing could use
-// them.
+// a reference without a value, or a dependency that is not usable. It also records
+// every other reference without a value, so one problem never hides another.
+// Revealed, a cycle leaves its secrets unread, since nothing could use them.
 func (r *Resolved) compose(d *Declaration, o *outcome) {
 	secrets := r.grammar.Secrets(o.text)
 	switch {
@@ -330,6 +340,7 @@ func (r *Resolved) compose(d *Declaration, o *outcome) {
 
 	r.checkSecrets(d, o, secrets)
 	if o.err != nil {
+		r.checkVariables(d, o)
 		return
 	}
 
@@ -366,9 +377,6 @@ func (r *Resolved) compose(d *Declaration, o *outcome) {
 		r.checkVariables(d, o)
 	case err != nil:
 		o.known, o.structural = false, true
-		o.err = &VariableError{
-			Variable: d.Location, Code: diagnostic.UnresolvedVariableReference, Err: err,
-		}
 		r.checkVariables(d, o)
 	default:
 		o.text = text

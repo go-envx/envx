@@ -22,6 +22,9 @@ const (
 		never resolved, so changing a reference is visible even
 		when both references resolve to the same value, and no secret is decrypted
 		or fetched. Use --output=json for machine-readable output.
+
+		Only namespace files are compared. Host variables are ignored, so the
+		result is the same on every machine.
 	`
 	diffExample = `
 		envx diff api-service development production
@@ -71,7 +74,7 @@ func NewDiffCommand(f Factory) *cobra.Command {
 	}
 
 	outputFlag.Bind(cmd)
-	workspacecli.BindSettings(cmd, "env")
+	workspacecli.BindSettings(cmd, "env", "overload")
 
 	return cmd
 }

@@ -33,17 +33,20 @@ func TestDiffCommandOutput(t *testing.T) {
 	}
 }
 
-// TestDiffCommandRejectsEnvFlag verifies --env is not accepted, since both
-// environments are positional.
-func TestDiffCommandRejectsEnvFlag(t *testing.T) {
+// TestDiffCommandRejectsUnusedFlags verifies --env is not accepted, since both
+// environments are positional, nor --overload, since host values are ignored.
+func TestDiffCommandRejectsUnusedFlags(t *testing.T) {
 	t.Parallel()
 
-	_, _, err := execute(
-		t, NewDiffCommand(newFakeFactory()),
-		"app", "development", "production", "--env", "production",
-	)
-	if err == nil || !strings.Contains(err.Error(), "unknown flag: --env") {
-		t.Fatalf("err = %v, want an unknown --env flag error", err)
+	for _, flag := range []string{"--env=production", "--overload"} {
+		_, _, err := execute(
+			t, NewDiffCommand(newFakeFactory()),
+			"app", "development", "production", flag,
+		)
+		name, _, _ := strings.Cut(flag, "=")
+		if err == nil || !strings.Contains(err.Error(), "unknown flag: "+name) {
+			t.Errorf("err = %v, want an unknown %s flag error", err, name)
+		}
 	}
 }
 

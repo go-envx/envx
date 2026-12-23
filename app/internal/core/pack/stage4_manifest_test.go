@@ -47,8 +47,8 @@ func TestPackReducesManifest(t *testing.T) {
 	})
 
 	checkFiles(t, got, map[string]string{
-		"jobs.yaml":   "port: \"8080\"\n",
-		"worker.yaml": "port: \"8080\"\n",
+		"envx-jobs.yaml":   "port: \"8080\"\n",
+		"envx-worker.yaml": "port: \"8080\"\n",
 		"envx.yaml": testutil.YAML(`
 			environments:
 			  - production
@@ -57,12 +57,12 @@ func TestPackReducesManifest(t *testing.T) {
 			projects:
 			  jobs:
 			    includes:
-			      - jobs
+			      - envx-jobs
 			    settings:
 			      env: production
 			  worker:
 			    includes:
-			      - worker
+			      - envx-worker
 			    settings:
 			      prefix: api
 			secrets:

@@ -330,6 +330,75 @@ func TestJoinErrorsReportsRootCauses(t *testing.T) {
 	}
 }
 
+// TestJoinErrorsKeepsIndependentFailures verifies a variable's own failures are
+// each reported once, even when another variable explains its main error.
+func TestJoinErrorsKeepsIndependentFailures(t *testing.T) {
+	t.Parallel()
+
+	missing := func(variable, reference string) string {
+		return variable + `: references "` + reference + `", which is set in ` +
+			"neither the project's namespaces nor the host environment"
+	}
+	const cycle = "circular reference: a -> b -> a\n" +
+		"  a  env/app.yaml:1\n  b  env/app.yaml:2"
+	tests := []struct {
+		name string
+		yaml string
+		want []string
+	}{
+		{
+			name: "failed dependency",
+			yaml: `
+				a: "${B}/${GONE}/${GONE}/${LOST}"
+				b: "${NOWHERE}"
+			`,
+			want: []string{
+				missing("a (env/app.yaml:1)", "GONE"),
+				missing("a (env/app.yaml:1)", "LOST"),
+				missing("b (env/app.yaml:2)", "NOWHERE"),
+			},
+		},
+		{
+			name: "cycle",
+			yaml: `
+				a: "${B}${GONE}"
+				b: "${A}${LOST}"
+			`,
+			want: []string{
+				cycle,
+				missing("a (env/app.yaml:1)", "GONE"),
+				missing("b (env/app.yaml:2)", "LOST"),
+			},
+		},
+		{
+			name: "missing secrets",
+			yaml: `a: "${secret://a/x}${secret://a/y}${GONE}"`,
+			want: []string{
+				"a (env/app.yaml:1): secret://a/x is not stored",
+				"a (env/app.yaml:1): secret://a/y is not stored",
+				missing("a (env/app.yaml:1)", "GONE"),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			resolved := newFixture(tt.yaml).resolve(t, true)
+			var errs []error
+			for _, declaration := range resolved.All() {
+				if _, err := resolved.Value(declaration); err != nil {
+					errs = append(errs, err)
+				}
+			}
+			want := strings.Join(tt.want, "\n")
+			if err := JoinErrors(errs); err == nil || err.Error() != want {
+				t.Errorf("joined as\n%v\nwant\n%s", err, want)
+			}
+		})
+	}
+}
+
 // TestEvaluationOrderIndependent verifies a variable's result never depends on
 // which variable was evaluated first, even among overlapping cycles.
 func TestEvaluationOrderIndependent(t *testing.T) {

@@ -40,8 +40,8 @@ Beyond the global flags, most commands share a common set. The flags in the top 
 | [`--env`](../../configuration/schema/#env), `-E` | ✓ | ✓ | ✓ | | ✓ | |
 | [`--prefix`](../../configuration/schema/#prefix) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`--suffix`](../../configuration/schema/#suffix) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [`--overload`](../../configuration/schema/#overload) | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| [`--overload`](../../configuration/schema/#overload) | ✓ | ✓ | ✓ | | ✓ | |
 | **Command-line only** | | | | | | |
 | `--output`, `-o` | | | ✓ | ✓ | ✓ | ✓ |
 
-`diff` compares two environments given as positional arguments, and `validate` checks every declared environment, so neither accepts `--env`. `validate` also omits `--overload` because it checks declared namespace definitions independently of host overrides. The `--output` flag selects `table` or `json` on `explain`, `diff`, and `validate`; on `emit` it names a file to write instead. `create`, `pack`, `secrets`, and `keypair` are not shown because they take no settings flags; see their pages for their own flags.
+`diff` compares two environments given as positional arguments, and `validate` checks every declared environment, so neither accepts `--env`. Both also omit `--overload` because they read declared namespace definitions independently of host overrides. The `--output` flag selects `table` or `json` on `explain`, `diff`, and `validate`; on `emit` it names a file to write instead. `create`, `pack`, `secrets`, and `keypair` are not shown because they take no settings flags; see their pages for their own flags.

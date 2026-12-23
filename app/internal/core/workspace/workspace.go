@@ -170,8 +170,9 @@ func (w *Workspace) LookupProject(name string) (Project, bool) {
 
 // Validate enforces the workspace's structural constraints: at least one
 // environment and one project must be declared, every project must have at least
-// one include, and no include entry may be empty. It reads only the declared
-// schema and performs no I/O.
+// one include, no include entry may be empty, and every setting that names an
+// environment must name a declared one. It reads only the declared schema and
+// performs no I/O.
 func (w *Workspace) Validate() error {
 	if len(w.Environments) == 0 {
 		return errors.New("manifest: environments list must not be empty")
@@ -202,6 +203,10 @@ func (w *Workspace) Validate() error {
 		}
 	}
 
+	if err := checkDefaultEnvironments(w); err != nil {
+		return err
+	}
+
 	// Reject an unknown check or an invalid severity in the validate block so a
 	// typo fails at load rather than being silently ignored.
 	if _, err := diagnostic.Resolve(w.ValidateSeverities); err != nil {
@@ -224,6 +229,26 @@ func (w *Workspace) Validate() error {
 		}
 	}
 
+	return nil
+}
+
+// checkDefaultEnvironments rejects a workspace or project default environment that
+// is not declared. An empty default counts as unset.
+func checkDefaultEnvironments(w *Workspace) error {
+	undeclared := func(env *string) bool {
+		return env != nil && *env != "" && !w.HasEnvironment(*env)
+	}
+	if env := w.Settings.Env; undeclared(env) {
+		return fmt.Errorf("manifest: settings.env: environment %q is not declared", *env)
+	}
+	for _, name := range slices.Sorted(maps.Keys(w.Projects)) {
+		if env := w.Projects[name].Settings.Env; undeclared(env) {
+			return fmt.Errorf(
+				"manifest: project %q: settings.env: environment %q is not declared",
+				name, *env,
+			)
+		}
+	}
 	return nil
 }
 

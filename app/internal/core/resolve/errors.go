@@ -38,6 +38,9 @@ type VariableError struct {
 	// Secondary reports that another variable's error already explains this one:
 	// a dependency failed, or the cycle is reported by another member.
 	Secondary bool
+	// Others lists the variable's own further failures, which neither Err nor
+	// another variable's error reports.
+	Others []error
 }
 
 // Error names the variable and its cause. A cycle is described by its members,
@@ -142,14 +145,18 @@ func (e *CircularReferenceError) Unwrap() error {
 }
 
 // JoinErrors joins errs, dropping secondary variable errors so each root cause
-// is reported once. It returns nil when errs holds no error.
+// is reported once, and adding each variable's other failures. It returns nil
+// when errs holds no error.
 func JoinErrors(errs []error) error {
 	primary := make([]error, 0, len(errs))
 	for _, err := range errs {
-		if ve, ok := errors.AsType[*VariableError](err); ok && ve.Secondary {
-			continue
+		failure, ok := errors.AsType[*VariableError](err)
+		if !ok || !failure.Secondary {
+			primary = append(primary, err)
 		}
-		primary = append(primary, err)
+		if ok {
+			primary = append(primary, failure.Others...)
+		}
 	}
 	if len(primary) == 0 {
 		primary = errs
