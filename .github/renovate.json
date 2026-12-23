@@ -11,9 +11,6 @@
   "devcontainer": {
     "enabled": false
   },
-  "constraints": {
-    "mise": ">=2026.7.12"
-  },
   "packageRules": [
     {
       "description": "Group non-major Go updates",
