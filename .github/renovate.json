@@ -1,0 +1,52 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits"],
+  "timezone": "America/Chicago",
+  "schedule": ["* 0-5 * * 4"],
+  "minimumReleaseAge": "3 days",
+  "labels": ["dependencies"],
+  "vulnerabilityAlerts": { "enabled": false },
+  "devcontainer": { "enabled": false },
+  "packageRules": [
+    {
+      "description": "Group non-major Go updates",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "go non-major"
+    },
+    {
+      "description": "npm packages only build the docs and tooling, so none of them are user-facing fixes",
+      "matchManagers": ["npm"],
+      "semanticCommitType": "chore"
+    },
+    {
+      "description": "Group non-major npm updates",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm non-major"
+    },
+    {
+      "description": "Group non-major GitHub Actions updates",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "actions non-major"
+    },
+    {
+      "description": "Group non-major mise tool updates",
+      "matchManagers": ["mise"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "mise non-major"
+    },
+    {
+      "description": "New golangci-lint releases can add failing checks, so keep them from blocking other tools",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["golangci-lint"],
+      "groupName": null
+    },
+    {
+      "description": "Container registries may not report release timestamps, which would hold updates forever",
+      "matchDatasources": ["docker"],
+      "minimumReleaseAge": null
+    }
+  ]
+}
